@@ -298,7 +298,11 @@ is installed only on a click.
    release with all its files. Without `-Publish` it only fills `dist\`, but it
    changes the version in `Cargo.toml` all the same: put that back after a trial,
    and never install a trial that carries the coming version, as it wouldn't
-   update to the real one.
+   update to the real one. The same `-Notes` go on top of `CHANGELOG.md` as
+   `# X.Y.Z (date)` (a trial adds them too: take them out again), and the app
+   shows them in Settings, What's new (`settings/notes.rs`). Write the notes
+   as the release page should read; the "Which file do I need?" section is
+   left out in the app.
 4. A release always has these six files, under exactly these names:
    `PixelPerch-Setup.exe`, `PixelPerch-portable-x64.zip`, `update.json`, and
    `PixelPerch-Setup-arm64.exe`, `PixelPerch-portable-arm64.zip`,
@@ -637,6 +641,10 @@ Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
   access or a OneDrive folder that is away. They are kept in
   `data\screenshots` instead (`keep_in` in `tools/capture.rs`). The Tools tab
   lists both folders, and its folder button opens the newest one's.
+- **What's new** in Settings, Data & about (`settings/notes.rs` reads
+  `CHANGELOG.md`, built in; `settings/notes_view.rs` draws it): a page of its
+  own, not in the sidebar (it has no room for one more), with the versions as
+  chips and Back. A build shows no version newer than itself.
 - Merged from contributors (#309, #310, #311): tests of the install page for
   every build and of `has_font`, and `render::blur_behind` (transparency on and
   Windows 11) beside `transparency_enabled` (the switch alone).
