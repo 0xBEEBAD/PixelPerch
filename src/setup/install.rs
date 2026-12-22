@@ -361,6 +361,10 @@ fn remove_files(dir: &Path, data: bool) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::windows::process::CommandExt;
+
+    /// Starts a console program without a window.
+    const CREATE_NO_WINDOW: u32 = windows::Win32::System::Threading::CREATE_NO_WINDOW.0;
 
     #[test]
     fn a_staged_file_is_new_held_unchanged_and_still_starts() {
@@ -372,7 +376,8 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), cmd);
         assert!(OpenOptions::new().write(true).open(&path).is_err(), "nobody may change it while held");
         assert!(std::fs::remove_file(&path).is_err(), "nor take it away");
-        let ran = Command::new(&path).args(["/c", "exit", "0"]).status().unwrap();
+        // Hidden: a console program flashes a window otherwise.
+        let ran = Command::new(&path).args(["/c", "exit", "0"]).creation_flags(CREATE_NO_WINDOW).status().unwrap();
         assert!(ran.success());
         drop(held);
         // Each stage is a folder of its own.
@@ -447,7 +452,7 @@ mod tests {
     fn a_running_program_can_be_replaced() {
         let d = folder("running");
         std::fs::copy(r"C:\Windows\System32\PING.EXE", d.join(EXE)).unwrap();
-        let mut child = Command::new(d.join(EXE)).args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let mut child = Command::new(d.join(EXE)).args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).creation_flags(CREATE_NO_WINDOW).spawn().unwrap();
         let busy = free(&d.join(EXE)).is_err();
         let done = put(b"new", &d);
         let _ = child.kill();
