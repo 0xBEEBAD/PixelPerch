@@ -281,9 +281,15 @@ const BUTTON_H: f32 = 30.0;
 const BUTTON_ROOM: f32 = 16.0;
 
 /// A button at (`x`, `y`); returns where it is.
+/// How wide `button` draws `label`.
+pub fn button_w(p: &Painter, label: &str) -> f32 {
+    let st = TextStyle { size: 13.0, color: WHITE, align: Align::Center, ..TextStyle::default() };
+    p.text_width(label, &st).ceil() + 2.0 * BUTTON_ROOM
+}
+
 pub fn button(p: &mut Painter, ptr: &Pointer, x: f32, y: f32, label: &str) -> RectF {
     let st = TextStyle { size: 13.0, color: WHITE, align: Align::Center, ..TextStyle::default() };
-    let b = RectF { x, y, w: p.text_width(label, &st).ceil() + 2.0 * BUTTON_ROOM, h: BUTTON_H };
+    let b = RectF { x, y, w: button_w(p, label), h: BUTTON_H };
     let look = ptr.look(b);
     let fill = match look {
         Look::Idle => 0x0F,

@@ -770,3 +770,6 @@ This replaces your settings, notes, tasks and reminders.	現在の設定、メ�
 The backup couldn't be saved.	バックアップを保存できませんでした。
 This is no PixelPerch backup, or it is damaged.	PixelPerch のバックアップではないか、壊れています。
 The backup couldn't be restored. Nothing was changed.	バックアップを復元できませんでした。何も変更されていません。
+What's new	新機能
+Everything that changed in each version	各バージョンで変わったこと
+Back	戻る

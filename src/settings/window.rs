@@ -38,6 +38,8 @@ use super::apps::{self, AppsHit};
 use super::calendars::{self, CalHit, PROVIDERS};
 use super::edit::{SaveError, toml_array, toml_string};
 use crate::calendar::feeds::{self, Check};
+use super::notes::{self, Release};
+use super::notes_view::{self, NotesHit};
 use super::model::{Control, Page, Row, cards, chosen_language, languages, needs, pages, slider_toml, slider_value, toggle_panel};
 use super::widgets::{self, INSET, Look, Pointer, R_CARD, R_CONTROL, WHITE, faint, lit};
 use crate::backup;
@@ -135,6 +137,11 @@ enum Hit {
     Channel,
     CheckUpdate,
     InstallUpdate,
+    /// Open What's new, on the newest version.
+    WhatsNew,
+    Notes(NotesHit),
+    /// From What's new back to Data & about.
+    NotesBack,
     Cal(CalHit),
     Apps(AppsHit),
 }
@@ -186,6 +193,12 @@ struct View {
     size: (f32, f32),
     /// The switch flipped last: its table, key, the side it went to, and when.
     flip: Option<(&'static str, &'static str, bool, Instant)>,
+    /// What's new is open, on this version (its place in `releases`).
+    notes: Option<usize>,
+    /// The versions' notes, read while What's new is open.
+    releases: Vec<Release>,
+    /// How tall What's new was drawn, for its scrolling.
+    notes_h: Cell<f32>,
 }
 
 /// Opens the Settings window, or brings it forward if it is already open.
@@ -403,7 +416,7 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None },
+            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0) },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -636,6 +649,7 @@ impl Win {
         };
         match hit {
             Hit::Nav(i) => {
+                self.view.close_notes();
                 self.view.page = i;
                 self.view.scroll = 0.0;
                 self.view.apps_said = None;
@@ -690,6 +704,16 @@ impl Win {
                 }
             }
             Hit::ForgetBackup => backup::forget(),
+            Hit::WhatsNew => {
+                self.view.releases = notes::releases();
+                self.view.notes = Some(0);
+                self.view.scroll = 0.0;
+            }
+            Hit::Notes(NotesHit::Version(i)) => {
+                self.view.notes = Some(i);
+                self.view.scroll = 0.0;
+            }
+            Hit::NotesBack => self.view.close_notes(),
             Hit::Project => shell_open(crate::update::PAGE),
             Hit::Support => shell_open(crate::update::SPONSOR),
             Hit::Channel => shell_open(crate::update::CHANNEL),
@@ -818,7 +842,42 @@ impl View {
             p.round_rect(RectF { x: 0.0, y: 0.0, w, h }, 0.0, SOLID);
         }
         self.draw_sidebar(p, h, hits);
-        self.draw_page(p, RectF { x: SIDEBAR_W, y: 0.0, w: w - SIDEBAR_W, h }, hits);
+        let area = RectF { x: SIDEBAR_W, y: 0.0, w: w - SIDEBAR_W, h };
+        match self.notes {
+            Some(shown) => self.draw_notes(p, area, shown, hits),
+            None => self.draw_page(p, area, hits),
+        }
+    }
+
+    /// What's new: its title and Back, then the versions and one's notes.
+    fn draw_notes(&self, p: &mut Painter, area: RectF, shown: usize, hits: &mut Vec<(RectF, Hit)>) {
+        let (x, w) = (area.x + PAD, self.content_w());
+        let title = TextStyle { size: 28.0, weight: 600, color: WHITE, ..TextStyle::default() };
+        p.text(tr("What's new"), RectF { x, y: TITLE_Y, w, h: 38.0 }, &title);
+        let sub = TextStyle { size: 13.0, color: faint(0xA8), ..TextStyle::default() };
+        p.text(tr("Everything that changed in each version"), RectF { x, y: SUBTITLE_Y, w, h: 20.0 }, &sub);
+        let back = tr("Back");
+        let b = widgets::button(p, &self.ptr, x + w - widgets::button_w(p, back), TITLE_Y + 4.0, back);
+        hits.push((b, Hit::NotesBack));
+        let view = RectF { x: area.x, y: TOP, w: area.w, h: area.h - TOP };
+        if self.scroll > 0.0 {
+            widgets::hairline(p, area.x, TOP - 1.0, area.w);
+        }
+        p.push_clip(view);
+        let mut got = Vec::new();
+        let used = notes_view::draw(p, &self.ptr, x, TOP - self.scroll, w, &self.releases, shown, &mut got);
+        p.pop_clip();
+        self.notes_h.set(used);
+        let shows = |r: RectF| r.y + r.h > view.y && r.y < view.y + view.h;
+        hits.extend(got.into_iter().filter(|(r, _)| shows(*r)).map(|(r, h)| (r, Hit::Notes(h))));
+    }
+
+    /// Back from What's new to the page it was opened from.
+    fn close_notes(&mut self) {
+        self.notes = None;
+        self.releases = Vec::new();
+        self.notes_h.set(0.0);
+        self.scroll = 0.0;
     }
 
     fn draw_sidebar(&self, p: &mut Painter, h: f32, hits: &mut Vec<(RectF, Hit)>) {
@@ -867,10 +926,14 @@ impl View {
 
     /// Keeps the page's scroll within its content.
     fn clamp_scroll(&mut self) {
+        let view_h = self.size.1 - TOP;
+        if self.notes.is_some() {
+            self.scroll = self.scroll.clamp(0.0, (self.notes_h.get() - view_h + BOTTOM_ROOM).max(0.0));
+            return;
+        }
         let page = &self.pages[self.page];
         let (_, rows) = stack(&self.row_heights(), &cards(&page.rows));
         let total = Self::preview_room(page) + rows;
-        let view_h = self.size.1 - TOP;
         self.scroll = self.scroll.clamp(0.0, (total - view_h + BOTTOM_ROOM).max(0.0));
     }
 
@@ -1343,9 +1406,9 @@ const BUTTON_GAP: f32 = 10.0;
 const BUTTON_ROW: f32 = 40.0;
 
 /// The buttons under the version.
-fn update_buttons(status: &Status) -> [(&'static str, Hit); 4] {
+fn update_buttons(status: &Status) -> [(&'static str, Hit); 5] {
     let (_, label, hit) = update_words(status);
-    [(label, hit), (tr("Project page"), Hit::Project), ("YouTube", Hit::Channel), (tr("Support PixelPerch"), Hit::Support)]
+    [(label, hit), (tr("What's new"), Hit::WhatsNew), (tr("Project page"), Hit::Project), ("YouTube", Hit::Channel), (tr("Support PixelPerch"), Hit::Support)]
 }
 
 /// Which line each button goes on in a card `w` wide. The widths are
@@ -1436,7 +1499,7 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None };
+        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0) };
         v.clamp_scroll();
         v
     }
@@ -1465,6 +1528,33 @@ mod tests {
                 assert!(r.x >= 0.0 && r.x + r.w <= W && r.y + r.h > 0.0, "{}: {h:?} at {r:?}", page.title);
             }
         }
+    }
+
+    #[test]
+    fn whats_new_shows_one_version_at_a_time_and_goes_back() {
+        let mut v = view("Data & about", Pointer::default());
+        let hits = drawn("settings-data", &v);
+        assert!(hits.iter().any(|(_, h)| matches!(h, Hit::WhatsNew)), "the button is in Updates");
+        v.releases = notes::releases();
+        v.notes = Some(0);
+        let hits = drawn("settings-whats-new", &v);
+        assert!(hits.iter().any(|(_, h)| matches!(h, Hit::NotesBack)));
+        let chips = hits.iter().filter(|(_, h)| matches!(h, Hit::Notes(_))).count();
+        assert_eq!(chips, v.releases.len(), "a chip for every version");
+        for (r, h) in &hits {
+            assert!(r.x >= 0.0 && r.x + r.w <= W, "{h:?} at {r:?}");
+        }
+        assert!(v.notes_h.get() > H, "the newest notes are longer than the window: {}", v.notes_h.get());
+        // Scrolled to the end, and no further.
+        v.scroll = 1.0e6;
+        v.clamp_scroll();
+        assert!((v.scroll - (v.notes_h.get() - (H - TOP) + BOTTOM_ROOM)).abs() < 0.5, "{}", v.scroll);
+        drawn("settings-whats-new-end", &v);
+        v.notes = Some(v.releases.len() - 1);
+        v.scroll = 0.0;
+        drawn("settings-whats-new-oldest", &v);
+        v.close_notes();
+        assert!(v.notes.is_none() && v.releases.is_empty());
     }
 
     #[test]

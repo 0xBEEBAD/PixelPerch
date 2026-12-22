@@ -4,5 +4,7 @@ pub mod apps;
 pub mod calendars;
 pub mod edit;
 pub mod model;
+pub mod notes;
+pub mod notes_view;
 pub mod widgets;
 pub mod window;
