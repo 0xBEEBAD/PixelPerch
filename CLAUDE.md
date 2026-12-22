@@ -498,6 +498,19 @@ When trying things in the running app on somebody's PC:
   first Wi-Fi list wait until the user answered its question about location. So
   lists are read on threads of their own, a switch is waited for (`until`), and
   the panel skips states from before its last click (`is_old`).
+- **Run the normal and the Store tests one after the other**, not side by side:
+  both use the same test key in the registry
+  (`controls::registry::tests::both_ways_write_the_same`), and one deletes it
+  while the other reads. That test can also fail in a single full run;
+  `taskbar::clock` has a test that fails on a zh-CN Windows (its day reads
+  "12月22日 周二"). Both still need fixing.
+- **A test that starts a console program** (cmd, ping) flashes a window on the
+  owner's screen unless it starts it with `CREATE_NO_WINDOW`.
+- **`git fetch origin pull/N/head:pr-N` leaves an existing `pr-N` as it was**
+  when the pull request was rewritten. Fetch with a leading `+`
+  (`+pull/N/head:pr-N`) and check the head against `gh pr view`.
+- **A shortcut whose icon file is gone still gets an icon** from the shell: a
+  blank page, with no error. Check the icon file before trusting it (#313).
 
 ## Calendars by link
 
@@ -589,6 +602,56 @@ New in 1.4.0 (2026-12-22):
   #210, #211, #215, #217, #234, #235 (#209), #236, #244, #247, #248, #253, #263, #268, #270,
   #272, #273, #275, #277, #279, #284, #285, #304.
 
+Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
+
+- **Security, from two private advisories** (GHSA-grp4-h77j-fgxm and
+  GHSA-rfh6-5x47-2vq6). Name neither in public before the release; publish
+  both with credit to their reporters after it.
+  - `min_rect` (`taskbar/buttons.rs`): any program can send `HSHELL_GETMINRECT`
+    with any lParam. The SHELLHOOKINFO is read or written only when it lies
+    whole on this thread's stack above the running frame, where Windows puts
+    the real one (`minrect_on_our_stack`), and names a real window of the dock.
+    The real message only comes while Windows' minimise animation is on.
+  - Settings (`settings/window.rs`): the window's state is lent only through
+    `with_win` (and `run`, which uses it), one `&mut Win` at a time. Messages
+    that come back in meanwhile (SetWindowPos, ReleaseCapture) wait in `LATER`
+    and are handled right after. WM_CLOSE is handled outside, and a window
+    destroyed while busy is freed afterwards (`DOOMED`). Never call `state()`
+    anywhere else; borrow nothing across a dialog that pumps messages.
+  - Clipboard: a private item put back keeps the private formats
+    (`watch::write(.., private)`); private file names are sealed like text and
+    never searched; picture names from `history.json` must be plain
+    (`store::plain_name`).
+  - JSON answers are read up to 4 MiB (`Net::json`); `secret::unseal` refuses
+    non-ASCII.
+  - The update setup, the uninstall copy and the package are written by
+    `install::stage_temp`: a new folder of their own in %TEMP%, held open
+    read-only until they have started. Removing the certificate takes only
+    those whose subject is exactly ours.
+- **A pinned web app's blank icon** (#313): a shortcut whose icon file is gone
+  gets the shell's blank page; it now counts as no icon
+  (`shortcut_icon_gone` in `taskbar/icons.rs`). The window's own icon is used,
+  or else the program the shortcut opens, and an app with no icon at all is
+  asked again for a while.
+- **Screenshots that Windows' folder won't take** (#312): Controlled folder
+  access or a OneDrive folder that is away. They are kept in
+  `data\screenshots` instead (`keep_in` in `tools/capture.rs`). The Tools tab
+  lists both folders, and its folder button opens the newest one's.
+- Merged from contributors (#309, #310, #311): tests of the install page for
+  every build and of `has_font`, and `render::blur_behind` (transparency on and
+  Windows 11) beside `transparency_enabled` (the switch alone).
+
+Waiting: #195 and #196 (a folder of your own pictures, and several wallpaper
+sections) are asked to be rebased on `main`. They were tested here on top of
+1.4.0 (branch `try-195-196`). When they come back, keep 1.4.0's `open` flag in
+`wallpaper::look`, and take their folder picker through `with_win` as that
+branch does: GitHub's `main` doesn't have it yet.
+
+Not taken up for now: TrafficMonitor's taskbar window (#294). It finds our own
+`Shell_TrayWnd` first (`taskbar/tray/host.rs`, which must stay first for the
+tray icons), puts itself inside it, and places itself by children ours lacks
+("Start", a real `TrayNotifyWnd`; see its `Win11TaskbarDlg.cpp`).
+
 Updates come about once a week. Open issues and pull requests are looked at
 every 7 days. A pull request does one thing and names its issue (`Fixes #123`).
 Between releases only contributors' pull requests are merged on GitHub; the
@@ -624,3 +687,7 @@ The wiki is a git repository of its own (`PixelPerch.wiki.git`, branch
   game. "Set up" in a portable copy (#253) wasn't tried from start to end, and the
   first person who reported #253 had the right name in the exe, so may have another
   cause.
+- #313 was tested with shortcuts made in a test, not with a real Chrome web app
+  after a cleaner. #312's fallback was tested with a folder that can't be made,
+  not with Controlled folder access; its reporter's idle 5% CPU (a 16 MB second
+  process) is not explained yet.
