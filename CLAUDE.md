@@ -361,6 +361,9 @@ it.
   clipboard text is sealed with DPAPI.
 - **Nothing goes online unasked** except the look for updates, which has a
   switch. New services need a row in the README's "What goes online".
+- **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The
+  island's Task Manager tab stays as it is; no full window replacing Windows'
+  one, and no file manager replacing Explorer. Decline such pull requests.
 - **No features that drive other apps' windows.** A tab with mute and end
   buttons for calls was built and taken out again: it broke with every update
   of the apps. Snap zones and a colour picker were declined too.
