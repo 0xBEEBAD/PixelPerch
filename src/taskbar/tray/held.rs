@@ -143,7 +143,8 @@ impl Finder {
 
 /// Asks the apps of these windows to add their icons again, as Windows does
 /// after Explorer restarts. The window that listens is often another one of
-/// the same app, so all its windows are asked.
+/// the same app, so all its windows are asked, the message-only ones too:
+/// Windows' own broadcast never reaches those (#332).
 pub fn ask_again(hwnds: &[u32]) {
     let pid_of = |h: HWND| {
         let mut pid = 0u32;
@@ -157,13 +158,9 @@ pub fn ask_again(hwnds: &[u32]) {
         return;
     }
     let created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
-    let mut after = None;
-    while let Ok(h) = unsafe { FindWindowExW(None, after, None, None) } {
-        if pids.contains(&pid_of(h)) {
-            // Refused by most administrator apps.
-            let _ = unsafe { PostMessageW(Some(h), created, WPARAM(0), LPARAM(0)) };
-        }
-        after = Some(h);
+    for (h, _) in window_pids().into_iter().filter(|(_, pid)| pids.contains(pid)) {
+        // Refused by most administrator apps.
+        let _ = unsafe { PostMessageW(Some(HWND(wide_handle(h) as *mut _)), created, WPARAM(0), LPARAM(0)) };
     }
 }
 
