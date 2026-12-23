@@ -4,7 +4,7 @@
 use windows::Win32::Graphics::DirectWrite::{DWRITE_TEXT_METRICS, IDWriteTextLayout};
 
 use super::notes::{Block, Release};
-use super::widgets::{self, INSET, Pointer, WHITE, faint};
+use super::widgets::{self, INSET, Pointer, faint, ink, window_accent};
 use crate::config::Rgba;
 use crate::layout::RectF;
 use crate::ui::painter::{Align, Painter, TextStyle};
@@ -82,7 +82,8 @@ fn chips(p: &mut Painter, ptr: &Pointer, x: f32, y: f32, w: f32, releases: &[Rel
 /// The version's lines, laid out `w` wide from the top: the title, its date,
 /// then every block. The pieces, and how tall they are together.
 fn lay_out(p: &Painter, r: &Release, w: f32) -> (Vec<Piece>, f32) {
-    let accent = Rgba(p.theme.accent.0, p.theme.accent.1, p.theme.accent.2, 0xFF);
+    // On a light window too (#318): dark words, a darker accent.
+    let accent = window_accent(p.theme.accent);
     let style = |size: f32, weight: u16, color: Rgba| TextStyle { size, weight, color, align: Align::Left, ..TextStyle::default() };
     let mut pieces = Vec::new();
     let mut y = 0.0;
@@ -93,12 +94,12 @@ fn lay_out(p: &Painter, r: &Release, w: f32) -> (Vec<Piece>, f32) {
         pieces.push(Piece { x: indent, y, lines, color: st.color, bullet: bullet.then_some(st) });
         y += h;
     };
-    add(&format!("PixelPerch {}", r.version), style(20.0, 600, WHITE), 0.0, 0.0, false);
+    add(&format!("PixelPerch {}", r.version), style(20.0, 600, ink()), 0.0, 0.0, false);
     add(&r.date, style(12.5, 400, faint(0x9E)), 0.0, 2.0, false);
     for b in &r.blocks {
         match b {
             Block::Text(s) => add(s, style(14.0, 400, faint(0xE6)), 0.0, 12.0, false),
-            Block::Heading(s) => add(s, style(17.0, 600, WHITE), 0.0, 22.0, false),
+            Block::Heading(s) => add(s, style(17.0, 600, ink()), 0.0, 22.0, false),
             Block::Group(s) => add(s, style(14.0, 600, accent), 0.0, 14.0, false),
             Block::Point(s, depth) => add(s, style(13.5, 400, faint(0xD8)), f32::from(*depth) * INDENT + BULLET_W, 6.0, true),
         }
