@@ -422,6 +422,14 @@ it.
   more kinds of glass (#300: Opacity does it); a closed island that makes way for
   the pointer (#303); a text size (#301: Windows' own display scale does it); and
   filters by type in Search (#306: equally good matches already put apps first).
+- **Declined in the days before 1.4.1**, mostly to stay light: a plugin system
+  (#329), Google Tasks (#331: needs a sign-in), the wheel over the notch (#326),
+  hiding single blocks of a tab (#328), usage bars for AI plans (#317), Alt+drag
+  for windows (#333), screenshot markup, text recognition and scrolling capture
+  (#338, #339), always on top (#340), resizing, renaming and what locks a file
+  (#341), plain Print Screen (#337), hiding the dock's battery (#327), tray icons in
+  the island (#327), apps in the island (#323), our own Start menu (#336), and any
+  server on the network (#324).
 - **Open, but not in 1.4.0:** calling a tucked dock when another screen lies right
   past its edge (#305). The pointer is gone before `EDGE_MS` are over, and holding
   it there means watching every mouse move.
@@ -509,12 +517,8 @@ When trying things in the running app on somebody's PC:
   first Wi-Fi list wait until the user answered its question about location. So
   lists are read on threads of their own, a switch is waited for (`until`), and
   the panel skips states from before its last click (`is_old`).
-- **Run the normal and the Store tests one after the other**, not side by side:
-  both use the same test key in the registry
-  (`controls::registry::tests::both_ways_write_the_same`), and one deletes it
-  while the other reads. That test can also fail in a single full run;
-  `taskbar::clock` has a test that fails on a zh-CN Windows (its day reads
-  "12月22日 周二"). Both still need fixing.
+- The normal and the Store tests can run side by side (each run has its own
+  test key in the registry). With a game running they take minutes, not one.
 - **A test that starts a console program** (cmd, ping) flashes a window on the
   owner's screen unless it starts it with `CREATE_NO_WINDOW`.
 - **`git fetch origin pull/N/head:pr-N` leaves an existing `pr-N` as it was**
@@ -652,6 +656,20 @@ Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
   `CHANGELOG.md`, built in; `settings/notes_view.rs` draws it): a page of its
   own, not in the sidebar (it has no room for one more), with the versions as
   chips and Back. A build shows no version newer than itself.
+- **Start** (`winwatch::open_start`): the Windows key, which other Start menus
+  wait for (#330); Explorer is asked only with a fullscreen or administrator's
+  window in front, which may keep the key (#209).
+- **An administrator's windows** take no message from us, not even one to close
+  (`winwatch::is_administrators`): Close window and End task are left out (#281).
+- **A silent player** (`player_row` in `music/panel.rs`): its stream runs at peak 0
+  and a program it started plays (Spotifast's soloist.exe, #236).
+- **A notification's app without a window** gets a click on its tray icon before
+  it is started again (`go_to` in `search/running.rs`, #284). Which chat it was
+  about can't be passed on: Windows gives other apps no way to.
+- **Tray icons of apps opened before the dock** (`held::ask_again`, #332): their
+  message-only windows are asked too. One that never answers keeps our menu.
+- **Sign-in on energy saver** (`launch::let_screens_settle`, #319): waits 15 to
+  45 seconds for the screens. Never reproduced here.
 - Merged from contributors (#309, #310, #311): tests of the install page for
   every build and of `has_font`, and `render::blur_behind` (transparency on and
   Windows 11) beside `transparency_enabled` (the switch alone).
