@@ -430,7 +430,7 @@ it.
   (#341), plain Print Screen (#337), hiding the dock's battery (#327), tray icons in
   the island (#327), apps in the island (#323), our own Start menu (#336), and any
   server on the network (#324).
-- **Open, but not in 1.4.0:** calling a tucked dock when another screen lies right
+- **Not planned for now (closed):** calling a tucked dock when another screen lies right
   past its edge (#305). The pointer is gone before `EDGE_MS` are over, and holding
   it there means watching every mouse move.
 - **Windows 10 was declined once (#111) and is now in**, on GitHub and in the Store:
