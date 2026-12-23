@@ -489,6 +489,12 @@ pub fn enabled() -> bool {
     ENABLED.get()
 }
 
+/// The icons by the clock, as the dock has them now (on the UI thread).
+pub fn tray_apps() -> traybar::TrayApps {
+    let all = HOST.with(|h| h.try_borrow().ok().and_then(|h| h.as_ref()?.tray.as_ref().map(tray::host::TrayHost::snapshot)));
+    traybar::TrayApps::new(all.unwrap_or_default())
+}
+
 /// Tells the dock whether the island is paused (App on the UI thread).
 pub fn set_paused(paused: bool) {
     PAUSED.with(|p| p.set(paused));

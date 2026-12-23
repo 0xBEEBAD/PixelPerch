@@ -91,8 +91,8 @@ impl TaskLine {
     }
 }
 
-/// An app's menu: pin or unpin, and close what is open; with `end_task`
-/// (Windows' own switch for it), end it too.
+/// An app's menu: pin or unpin, and close its `windows` that can be closed;
+/// with `end_task` (Windows' own switch for it), end it too.
 fn task_lines(pinned: bool, windows: usize, end_task: bool) -> Vec<TaskLine> {
     let pin = if pinned { TaskLine::Unpin } else { TaskLine::Pin };
     let mut v = match windows {
@@ -599,7 +599,10 @@ impl Host {
         // The icons have their own time: a slow list doesn't take it.
         let deadline = std::time::Instant::now() + jumplist::LOAD_BUDGET;
         let anchor = self.bars[i].part_on_screen(BarHit::Task(g));
-        let base_lines = task_lines(group.pin.is_some(), group.windows.len(), windows_offers_end_task());
+        // Windows lets nobody but an administrator close or end those of a
+        // program run as one: not offered, rather than doing nothing (#281).
+        let closable = group.windows.iter().filter(|w| !winwatch::is_administrators(**w)).count();
+        let base_lines = task_lines(group.pin.is_some(), closable, windows_offers_end_task());
         let fixed_items = 1 + base_lines.len();
         let section_meta: Vec<(usize, bool, bool)> = jl
             .sections

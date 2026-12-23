@@ -48,6 +48,29 @@ fn guid_of(id: TrayId) -> Option<u128> {
     }
 }
 
+/// The icons by the clock whose clicks can be passed on, to go to an app that
+/// has no window open (#284).
+pub struct TrayApps(Vec<Icon>);
+
+impl TrayApps {
+    pub(super) fn new(all: Vec<Icon>) -> TrayApps {
+        TrayApps(all.into_iter().filter(|i| i.callback != 0 && !i.exe.is_empty()).collect())
+    }
+
+    /// Clicks the icon of the program `exe`, once or twice; false without one.
+    pub fn click(&self, exe: &str, double: bool) -> bool {
+        let kind = if double { TrayClick::Double } else { TrayClick::Left };
+        self.0.iter().find(|i| same_program(&i.exe, exe)).is_some_and(|i| post_click(i, kind, cursor()))
+    }
+}
+
+/// The same program file, by its name: a tray icon's path can begin with a
+/// folder's GUID.
+fn same_program(a: &str, b: &str) -> bool {
+    let name = |p: &str| p.rsplit(['\\', '/']).next().unwrap_or_default().to_ascii_lowercase();
+    !name(a).is_empty() && name(a) == name(b)
+}
+
 fn cursor() -> (i32, i32) {
     let mut p = POINT::default();
     unsafe {

@@ -384,17 +384,34 @@ pub fn close_start() {
     }
 }
 
-/// Opens Windows' Start menu via Explorer's taskbar window so the dock
-/// never steals foreground from the active app and elevated or fullscreen
-/// windows cannot drop or swallow a synthetic Win key.
+/// Opens the Start menu with the Windows key, which other Start menus wait
+/// for too (#330). A program run as administrator or in fullscreen can keep
+/// that key from Windows (#209): with one in front, Explorer is asked instead.
 pub fn open_start() {
-    if let Some(tray) = super::explorer::explorer_main_tray() {
-        unsafe {
+    match super::explorer::explorer_main_tray().filter(|_| keeps_the_key(unsafe { GetForegroundWindow() })) {
+        Some(tray) => unsafe {
             let _ = PostMessageW(Some(tray), WM_SYSCOMMAND, WPARAM(SC_TASKLIST as usize), LPARAM(0));
-        }
-    } else {
-        crate::controls::system::send_keys(&[VK_LWIN.0]);
+        },
+        None => crate::controls::system::send_keys(&[VK_LWIN.0]),
     }
+}
+
+/// Whether the Windows key may not get past `front`.
+fn keeps_the_key(front: HWND) -> bool {
+    if front.is_invalid() {
+        return false;
+    }
+    // Maximised, a window can be as large as the screen too.
+    let fullscreen = !unsafe { IsZoomed(front) }.as_bool() && crate::monitors::fills_its_screen(front);
+    fullscreen || is_administrators(front.0 as isize)
+}
+
+/// Whether a window is of a program run as administrator: Windows takes no
+/// messages for it from an ordinary program, not even one to close (#281).
+pub fn is_administrators(h: isize) -> bool {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(HWND(h as *mut _), Some(&mut pid)) };
+    pid != 0 && crate::taskmgr::sys::needs_admin(pid)
 }
 
 /// Moves Search, when it is in front, to `spot` (its new top-left, physical
