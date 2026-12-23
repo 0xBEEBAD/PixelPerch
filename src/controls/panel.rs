@@ -298,6 +298,8 @@ const CHIP_H: f32 = 24.0;
 const VOLUME_CARD_H: f32 = CARD_PAD + CARD_ICON + ROW_GAP + BAR_H + ROW_GAP + CHIP_H + CARD_PAD;
 /// The brightness card's: icon and heading over its slider.
 const BRIGHTNESS_BODY_H: f32 = CARD_ICON + ROW_GAP + BAR_H;
+/// The least the brightness card needs, drawn close together (see `spread`).
+const BRIGHTNESS_MIN_H: f32 = CARD_ICON + BAR_H + 9.0;
 const CARD_RADIUS: f32 = 14.0;
 const TILE_RADIUS: f32 = 10.0;
 const LABEL_H: f32 = 20.0;
@@ -574,7 +576,9 @@ impl ControlsPanel {
         card(p, r);
         let (level, muted) = st.volume.unwrap_or((0.0, false));
         let has = st.volume.is_some();
-        let btn = RectF { x: r.x + CARD_PAD, y: r.y + CARD_PAD, w: CARD_ICON, h: CARD_ICON };
+        // Without room for the output's row, what is left stands halfway down.
+        let (pad, gap) = if r.h < VOLUME_CARD_H { spread(r.h) } else { (CARD_PAD, ROW_GAP) };
+        let btn = RectF { x: r.x + CARD_PAD, y: r.y + pad, w: CARD_ICON, h: CARD_ICON };
         let (bg, fg) = if muted { (fade(DANGER, 0x38), DANGER) } else { (fade(theme.text, 0x18), theme.text) };
         p.round_rect(btn, CARD_ICON / 2.0, bg);
         p.icon(volume_glyph(level, muted), btn, CARD_GLYPH, fg);
@@ -582,12 +586,12 @@ impl ControlsPanel {
             hits.push(HitRegion { rect: btn, action: Action::Ctl(CtlAction::SpeakerMute), drag: false });
         }
         heading(p, r, btn, tr("Volume"), has.then(|| percent(level)).as_deref());
-        let bar = RectF { x: r.x + 14.0, y: btn.y + btn.h + ROW_GAP, w: r.w - 28.0, h: BAR_H };
+        let bar = RectF { x: r.x + 14.0, y: btn.y + btn.h + gap, w: r.w - 28.0, h: BAR_H };
         draw_slider(p, bar, level, has && !muted, Slider::Volume, has, hits);
-        let chip = RectF { x: r.x + CARD_PAD, y: bar.y + bar.h + ROW_GAP, w: r.w - 2.0 * CARD_PAD - APPS_BTN - 6.0, h: CHIP_H };
-        if chip.y + chip.h > r.y + r.h {
+        if r.h < VOLUME_CARD_H {
             return;
         }
+        let chip = RectF { x: r.x + CARD_PAD, y: bar.y + bar.h + ROW_GAP, w: r.w - 2.0 * CARD_PAD - APPS_BTN - 6.0, h: CHIP_H };
         let apps = RectF { x: chip.x + chip.w + 6.0, w: APPS_BTN, ..chip };
         p.round_rect(apps, 12.0, fade(theme.text, 0x10));
         p.icon(GLYPH_APPS, apps, 11.0, theme.subtext);
@@ -608,9 +612,8 @@ impl ControlsPanel {
         card(p, r);
         let has = st.brightness.is_some();
         let level = st.brightness.unwrap_or(0.0);
-        // Halfway down the card, never above its padding.
-        let top = r.y + ((r.h - BRIGHTNESS_BODY_H) / 2.0).max(CARD_PAD).floor();
-        let ico = RectF { x: r.x + CARD_PAD, y: top, w: CARD_ICON, h: CARD_ICON };
+        let (pad, gap) = spread(r.h);
+        let ico = RectF { x: r.x + CARD_PAD, y: r.y + pad, w: CARD_ICON, h: CARD_ICON };
         p.round_rect(ico, CARD_ICON / 2.0, fade(theme.text, 0x18));
         p.icon(GLYPH_SUN, ico, CARD_GLYPH, if has { theme.text } else { theme.subtext });
         // With more than one screen, a chip in the percentage's place names
@@ -627,7 +630,7 @@ impl ControlsPanel {
             }
             None => heading(p, r, ico, tr("Brightness"), has.then(|| percent(level)).as_deref()),
         }
-        let row = RectF { x: r.x + 14.0, y: ico.y + ico.h + ROW_GAP, w: r.w - 28.0, h: BAR_H };
+        let row = RectF { x: r.x + 14.0, y: ico.y + ico.h + gap, w: r.w - 28.0, h: BAR_H };
         let bar = brightness_bar(row, st.screens > 1 && st.screen.is_some());
         if has {
             draw_slider(p, bar, level, true, Slider::Brightness, true, hits);
@@ -1026,8 +1029,6 @@ fn screen_name(s: crate::controls::display::Screen) -> String {
     }
 }
 
-/// The volume card as tall as what is on it, brightness under it with the
-/// rest (#36: its slider ran into its bottom edge).
 /// Where a page's six tiles go in `r`: three across, two down, centred top
 /// to bottom, each a button with its label under it.
 fn tile_cells(r: RectF) -> Vec<RectF> {
@@ -1041,8 +1042,21 @@ fn tile_cells(r: RectF) -> Vec<RectF> {
         .collect()
 }
 
+/// Where a heading and its slider stand in a card `h` tall: how far down the
+/// heading starts, and the gap between the two. Halfway down, and closer
+/// together in a low island, so the slider never leaves its card.
+fn spread(h: f32) -> (f32, f32) {
+    let spare = (h - CARD_ICON - BAR_H).max(0.0);
+    let gap = ROW_GAP.min(spare / 5.0);
+    (((spare - gap) / 2.0).floor(), gap)
+}
+
+/// The volume card as tall as what is on it, brightness under it with the
+/// rest (#36: its slider ran into its bottom edge). In a low island the
+/// output's row goes, and the two share the height.
 fn left_cards(left: RectF) -> (RectF, RectF) {
-    let vol_h = VOLUME_CARD_H.min((left.h * 0.6).floor());
+    let both = left.h - GAP;
+    let vol_h = if both >= VOLUME_CARD_H + BRIGHTNESS_MIN_H { VOLUME_CARD_H } else { (both / 2.0).floor() };
     (RectF { h: vol_h, ..left }, RectF { y: left.y + vol_h + GAP, h: left.h - vol_h - GAP, ..left })
 }
 
@@ -1584,6 +1598,37 @@ mod tests {
     }
 
     #[test]
+    fn both_sliders_stay_in_their_cards_at_every_island_height() {
+        // Open heights from 200 to 400 leave the column 106 to 306.
+        for tall in (106..=306).step_by(10) {
+            let left = RectF { x: 0.0, y: 0.0, w: 220.0, h: tall as f32 };
+            let (v, b) = left_cards(left);
+            assert_eq!(b.y + b.h, left.h, "{tall}");
+            for c in [v, b] {
+                let (pad, gap) = spread(c.h);
+                assert!(pad >= 2.0 && gap >= 1.0, "{tall}: {pad} {gap}");
+                assert!(pad + CARD_ICON + gap + BAR_H <= c.h - 2.0, "{tall}: the slider leaves its card");
+            }
+        }
+    }
+
+    #[test]
+    fn a_low_island_draws_both_sliders_above_the_footer() {
+        use crate::controls::display::Screen;
+        let mut c = ControlsPanel::new();
+        c.state = Some(ControlsState { volume: Some((0.0, true)), brightness: Some(1.0), battery: Some((100, true)), screen: Some(Screen::BuiltIn), screens: 2, ..state() });
+        for h in [142u32, 162, 182, 202] {
+            let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: h as f32 };
+            let mut hits = Vec::new();
+            crate::ui::painter::shot::take(&format!("controls-low-{h}"), 528, h, |p| c.draw(p, area, &mut hits));
+            let foot = area.h - FOOT_H;
+            let sliders: Vec<RectF> = hits.iter().filter(|x| matches!(x.action, Action::Ctl(CtlAction::Slider(_)))).map(|x| x.rect).collect();
+            assert_eq!(sliders.len(), 2, "{h}");
+            assert!(sliders.iter().all(|s| s.y + s.h <= foot), "{h}: {sliders:?}");
+        }
+    }
+
+    #[test]
     fn the_brightness_percentage_has_room_beside_the_slider_with_several_screens() {
         let row = RectF { x: 14.0, y: 50.0, w: 192.0, h: BAR_H };
         assert_eq!(brightness_bar(row, false), row);
@@ -1610,7 +1655,7 @@ mod tests {
 
     #[test]
     fn an_app_slider_being_dragged_keeps_its_place() {
-        let app = |level| crate::controls::audio::AppVolume { key: "k".into(), name: "App".into(), level, muted: false, active: false };
+        let app = |level| crate::controls::audio::AppVolume { key: "k".into(), name: "App".into(), level, ..Default::default() };
         let incoming = ControlsState { apps: vec![app(0.1)], ..state() };
         assert_eq!(merged(incoming, Some((Slider::App(0), 0.7))).apps[0].level, 0.7);
     }
@@ -1650,7 +1695,7 @@ mod tests {
             name: name.into(),
             level: 0.6,
             muted,
-            active: false,
+            ..Default::default()
         };
         let mut c = ControlsPanel::new();
         c.state = Some(ControlsState { apps: vec![app("a.exe", "Alpha", false), app("b.exe", "Beta", true)], ..state() });
