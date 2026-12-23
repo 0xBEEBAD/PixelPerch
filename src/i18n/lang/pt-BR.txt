@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	Não foi possível restaur
 What's new	Novidades
 Everything that changed in each version	Tudo o que mudou em cada versão
 Back	Voltar
+Light under the pointer	Luz sob o ponteiro
+The light square behind the icon you point at	O quadrado claro atrás do ícone apontado

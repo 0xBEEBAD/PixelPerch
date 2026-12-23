@@ -684,6 +684,8 @@ pub struct TaskbarCfg {
     pub badges: bool,
     /// Icons grow under the pointer.
     pub zoom: bool,
+    /// The light square behind the icon under the pointer (#322).
+    pub highlight: bool,
     /// How fast it moves.
     pub speed: BarSpeed,
     /// On a dock down a side: start its icons at the top or centre them.
@@ -754,6 +756,7 @@ impl Default for TaskbarCfg {
             tray: BarMonitors::Primary,
             badges: true,
             zoom: true,
+            highlight: true,
             speed: BarSpeed::Normal,
             vertical_align: VerticalAlign::Centre,
             desktop: false,

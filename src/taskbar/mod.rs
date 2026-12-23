@@ -873,6 +873,7 @@ impl Host {
             chevron,
             desktop: self.cfg.desktop,
             desktop_line: self.cfg.desktop_line,
+            highlight: self.cfg.highlight,
         }.with_tray(self.bar_has_tray(i))
     }
 

@@ -774,3 +774,5 @@ The backup couldn't be restored. Nothing was changed.	לא ניתן היה לש�
 What's new	מה חדש
 Everything that changed in each version	כל מה שהשתנה בכל גרסה
 Back	חזרה
+Light under the pointer	אור מתחת למצביע
+The light square behind the icon you point at	הריבוע הבהיר מאחורי הסמל שמצביעים עליו

@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	No se pudo restaurar la co
 What's new	Novedades
 Everything that changed in each version	Todo lo que cambió en cada versión
 Back	Atrás
+Light under the pointer	Luz bajo el puntero
+The light square behind the icon you point at	El cuadrado claro detrás del icono que señalas

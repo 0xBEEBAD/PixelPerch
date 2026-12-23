@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	Không thể khôi phục 
 What's new	Có gì mới
 Everything that changed in each version	Mọi thay đổi trong từng phiên bản
 Back	Quay lại
+Light under the pointer	Ánh sáng dưới con trỏ
+The light square behind the icon you point at	Ô vuông sáng phía sau biểu tượng bạn trỏ vào

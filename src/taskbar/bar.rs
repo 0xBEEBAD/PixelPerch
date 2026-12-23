@@ -229,6 +229,8 @@ pub struct BarScene {
     pub desktop: bool,
     /// Its short line; without it the strip shows only under the pointer.
     pub desktop_line: bool,
+    /// With the light square behind the part under the pointer (#322).
+    pub highlight: bool,
 }
 
 impl BarScene {
@@ -835,7 +837,9 @@ impl Bar {
         let vertical = self.side.is_vertical();
         // It glides straight to the size its icon is growing to.
         let full = self.lens.on.then(|| self.thick + rest_swell() + BUMP);
-        let cell = part.and_then(|hv| self.hits.iter().find(|(_, h)| *h == hv)).map(|(r, hit)| {
+        let on = self.scene.as_ref().is_none_or(|sc| sc.highlight);
+        let lit = part.filter(|p| lights_up(*p, on));
+        let cell = lit.and_then(|hv| self.hits.iter().find(|(_, h)| *h == hv)).map(|(r, hit)| {
             let cell = match full {
                 Some(t) if vertical => RectF { x: 0.0, w: t, ..*r },
                 Some(t) => RectF { y: 0.0, h: t, ..*r },
@@ -1137,6 +1141,12 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
 fn badge_rect(icon: RectF, w: f32) -> RectF {
     let w = (w + 6.0).max(BADGE_H);
     RectF { x: icon.x + icon.w + BADGE_OVER - w, y: icon.y - BADGE_OVER, w, h: BADGE_H }
+}
+
+/// Whether `part` gets the light square under the pointer. The Show desktop
+/// strip always does: without its line, nothing else shows where it is.
+fn lights_up(part: BarHit, on: bool) -> bool {
+    on || part == BarHit::Desktop
 }
 
 /// The square behind an icon (hovered, or its app in front): centred on it,
@@ -1476,7 +1486,7 @@ mod tests {
             lang: Some(super::super::lang::LangLabel { lang: "ZHO".into(), region: "CN".into() }),
             battery: Some((80, true)), net: Some(Net::Wired), net_rates: Some((1.0, 2.0)),
             sound: Some(Sound::of(0.5, false)), quick: true, tray: vec![None], chevron: Some(false),
-            desktop: true, desktop_line: true,
+            desktop: true, desktop_line: true, highlight: true,
             tasks: vec![TaskCell { icon: None, large: None, running: true, active: false, flashing: false, badge: None }],
         };
         let main = make().with_tray(true);
@@ -1630,6 +1640,14 @@ mod tests {
     }
 
     #[test]
+    fn without_the_light_only_the_show_desktop_strip_still_shows_itself() {
+        for part in [BarHit::Start, BarHit::Search, BarHit::Task(0), BarHit::Tray(0), BarHit::Clock] {
+            assert!(lights_up(part, true) && !lights_up(part, false), "{part:?}");
+        }
+        assert!(lights_up(BarHit::Desktop, true) && lights_up(BarHit::Desktop, false));
+    }
+
+    #[test]
     fn the_show_desktop_line_is_in_the_middle_of_its_light() {
         let middle = |r: RectF| (r.x + r.w / 2.0, r.y + r.h / 2.0);
         for (side, strip) in [(Side::Bottom, RectF { x: 500.0, y: 0.0, w: 22.0, h: 48.0 }), (Side::Left, RectF { x: 0.0, y: 500.0, w: 48.0, h: 22.0 })] {
@@ -1698,6 +1716,7 @@ mod tests {
                 chevron: Some(false),
                 desktop: true,
                 desktop_line: true,
+                highlight: true,
             };
             let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS };
             paint(p, &parts, RectF { x: 0.0, y: h - thick, w, h: thick }, &scene, &look);

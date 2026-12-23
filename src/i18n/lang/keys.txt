@@ -265,6 +265,7 @@ LibreOffice couldn't convert that file
 LibreOffice isn't there any more
 LibreOffice took too long
 Light
+Light under the pointer
 Line on Show desktop
 Links
 Live captions
@@ -580,6 +581,7 @@ The clipboard has no link or program path.
 The closed island stays a thin line; hover it to see the music
 The dock sits in the middle of this edge
 The last ones show here
+The light square behind the icon you point at
 The link didn't answer: check the internet connection, or copy it again.
 The notch already shows the time when nothing is playing
 The one playing

@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	无法恢复备份。没�
 What's new	更新内容
 Everything that changed in each version	每个版本的全部更新
 Back	返回
+Light under the pointer	指针下的亮块
+The light square behind the icon you point at	指针所指图标后面的浅色方块

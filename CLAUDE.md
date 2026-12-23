@@ -656,6 +656,9 @@ Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
   `CHANGELOG.md`, built in; `settings/notes_view.rs` draws it): a page of its
   own, not in the sidebar (it has no room for one more), with the versions as
   chips and Back. A build shows no version newer than itself.
+- **Light under the pointer** (`[taskbar] highlight`, `lights_up` in `bar.rs`,
+  #322): off, no light square follows the pointer on the dock. Show desktop's
+  strip keeps its light, and the app in front keeps its square.
 - **Start** (`winwatch::open_start`): the Windows key, which other Start menus
   wait for (#330); Explorer is asked only with a fullscreen or administrator's
   window in front, which may keep the key (#209).

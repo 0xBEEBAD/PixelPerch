@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	बैकअप पुन�
 What's new	नया क्या है
 Everything that changed in each version	हर संस्करण में जो कुछ बदला
 Back	वापस
+Light under the pointer	पॉइंटर के नीचे रोशनी
+The light square behind the icon you point at	जिस आइकन पर पॉइंटर है उसके पीछे का हल्का चौकोर

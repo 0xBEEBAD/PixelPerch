@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	Yedek geri yüklenemedi. H
 What's new	Yenilikler
 Everything that changed in each version	Her sürümde değişen her şey
 Back	Geri
+Light under the pointer	İşaretçinin altındaki ışık
+The light square behind the icon you point at	İşaret ettiğiniz simgenin arkasındaki açık renkli kare

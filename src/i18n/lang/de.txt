@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	Die Sicherung konnte nicht
 What's new	Neuigkeiten
 Everything that changed in each version	Alles, was sich in jeder Version geändert hat
 Back	Zurück
+Light under the pointer	Licht unter dem Zeiger
+The light square behind the icon you point at	Das helle Quadrat hinter dem Symbol, auf das du zeigst

@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	バックアップを復�
 What's new	新機能
 Everything that changed in each version	各バージョンで変わったこと
 Back	戻る
+Light under the pointer	ポインターの下の光
+The light square behind the icon you point at	ポインターを合わせたアイコンの後ろの明るい四角

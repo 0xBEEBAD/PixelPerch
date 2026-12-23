@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	La sauvegarde n’a pas pu
 What's new	Nouveautés
 Everything that changed in each version	Tout ce qui a changé dans chaque version
 Back	Retour
+Light under the pointer	Lumière sous le pointeur
+The light square behind the icon you point at	Le carré clair derrière l'icône pointée

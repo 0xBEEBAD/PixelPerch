@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	Не удалось вос
 What's new	Что нового
 Everything that changed in each version	Всё, что изменилось в каждой версии
 Back	Назад
+Light under the pointer	Подсветка под указателем
+The light square behind the icon you point at	Светлый квадрат за значком, на который вы указываете

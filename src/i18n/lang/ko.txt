@@ -773,3 +773,5 @@ The backup couldn't be restored. Nothing was changed.	백업을 복원하지 못
 What's new	새로운 기능
 Everything that changed in each version	버전마다 바뀐 모든 것
 Back	뒤로
+Light under the pointer	포인터 아래의 빛
+The light square behind the icon you point at	포인터로 가리킨 아이콘 뒤의 밝은 사각형
