@@ -14,7 +14,7 @@ use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWi
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     ChangeWindowMessageFilterEx, DeregisterShellHookWindow, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, EnumWindows, FindWindowExW, GA_ROOT,
-    GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetForegroundWindow, GetPropW, GetWindow, GetWindowLongPtrW,
+    GW_OWNER, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, GetAncestor, GetClassNameW, GetForegroundWindow, GetPropW, GetWindow, GetWindowLongPtrW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible, MSGFLT_ALLOW, OBJID_WINDOW, PostMessageW,
     IsIconic, IsZoomed, RegisterShellHookWindow, RegisterWindowMessageW, SC_RESTORE, SC_TASKLIST, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, ShowWindow,
     GetWindowRect, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, SwitchToThisWindow, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WM_SYSCOMMAND, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
@@ -401,9 +401,19 @@ fn keeps_the_key(front: HWND) -> bool {
     if front.is_invalid() {
         return false;
     }
-    // Maximised, a window can be as large as the screen too.
-    let fullscreen = !unsafe { IsZoomed(front) }.as_bool() && crate::monitors::fills_its_screen(front);
+    // Maximised, an ordinary window can be as large as the screen too; one
+    // without a title bar is a fullscreen app all the same.
+    let titled = unsafe { GetWindowLongPtrW(front, GWL_STYLE) } as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+    let ordinary = unsafe { IsZoomed(front) }.as_bool() && titled;
+    let fullscreen = !ordinary && crate::monitors::fills_its_screen(front);
     fullscreen || is_administrators(front.0 as isize)
+}
+
+/// The program file of a window.
+pub fn program_of(h: isize) -> Option<String> {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(HWND(h as *mut _), Some(&mut pid)) };
+    exe_path(pid)
 }
 
 /// Whether a window is of a program run as administrator: Windows takes no

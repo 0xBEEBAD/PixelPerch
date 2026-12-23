@@ -379,8 +379,9 @@ pub fn app_name(app_id: &str) -> String {
 /// None when nothing matches, and the caller keeps the master volume.
 /// While music plays, a player that isn't heard itself is skipped: its sound
 /// comes from another program of its own. One it started itself (`started`)
-/// takes its place, or else only the main volume reaches it (#236).
-fn player_row<'a>(apps: &'a [AppVolume], app_id: &str, playing: bool, started: &dyn Fn(&AppVolume, &AppVolume) -> bool) -> Option<&'a AppVolume> {
+/// takes its place while it is heard, and keeps it through a silent moment
+/// (`last`: the row before); or else only the main volume reaches it (#236).
+fn player_row<'a>(apps: &'a [AppVolume], app_id: &str, playing: bool, last: Option<&str>, started: &dyn Fn(&AppVolume, &AppVolume) -> bool) -> Option<&'a AppVolume> {
     let id = app_id.to_ascii_lowercase();
     // Firefox publishes a hash of its install path instead of its name.
     let id = if id == "308046b0af4a39cb" { "firefox".to_string() } else { id };
@@ -396,13 +397,13 @@ fn player_row<'a>(apps: &'a [AppVolume], app_id: &str, playing: bool, started: &
     }
     // Its stream may run and still be silent, as Spotifast's does.
     let player = apps.iter().find(named)?;
-    apps.iter().find(|a| a.active && a.key != player.key && started(player, a)).or(own)
+    let sounds = |a: &AppVolume| a.active && (a.peak > 0.0 || last == Some(a.key.as_str()));
+    apps.iter().find(|a| a.key != player.key && sounds(a) && started(player, a)).or(own)
 }
 
 /// Whether a program of `player`'s started one of `helper`'s, itself or
-/// through another.
-fn started_by(player: &AppVolume, helper: &AppVolume) -> bool {
-    let all = crate::tools::office::processes();
+/// through another. `all`: the running programs, with their parents.
+fn started_by(all: &[(u32, u32, String)], player: &AppVolume, helper: &AppVolume) -> bool {
     helper.pids.iter().any(|pid| descends(*pid, &player.pids, &|p| all.iter().find(|(id, ..)| *id == p).map(|(_, parent, _)| *parent)))
 }
 
@@ -478,10 +479,15 @@ impl MusicPanel {
     /// the slider moves that player and not everything; else the master.
     fn refresh_volume(&mut self) {
         self.audio = Audio::new().ok();
-        self.volume_key = None;
+        let last = self.volume_key.take();
         self.volume = self.audio.as_ref().and_then(Audio::volume);
         let row = match (&self.audio, &self.snap) {
-            (Some(audio), Some(snap)) => player_row(&audio.apps(), &snap.app_id, snap.playing, &started_by).map(|r| (r.level, r.muted, r.key.clone())),
+            (Some(audio), Some(snap)) => {
+                // Read once, and only for a player that is silent itself.
+                let all = std::cell::OnceCell::new();
+                let started = |p: &AppVolume, h: &AppVolume| started_by(all.get_or_init(crate::tools::office::processes), p, h);
+                player_row(&audio.apps(), &snap.app_id, snap.playing, last.as_deref(), &started).map(|r| (r.level, r.muted, r.key.clone()))
+            }
             _ => None,
         };
         if let Some((level, muted, key)) = row {
@@ -981,7 +987,7 @@ mod tests {
     fn the_player_row_is_found_by_program_name() {
         let app = |key: &str| AppVolume { key: key.into(), name: String::new(), level: 0.5, active: true, ..Default::default() };
         let apps = vec![app(r"c:\apps\Spotify.exe"), app(r"c:\apps\chrome.exe"), app(r"c:\apps\msedge.exe"), app(r"c:\apps\firefox.exe")];
-        let key = |id| player_row(&apps, id, true, &|_, _| false).map(|r| r.key.as_str());
+        let key = |id| player_row(&apps, id, true, None, &|_, _| false).map(|r| r.key.as_str());
         assert_eq!(key("Spotify.exe"), Some(r"c:\apps\Spotify.exe"));
         assert_eq!(key("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), Some(r"c:\apps\Spotify.exe"));
         assert_eq!(key("Chrome"), Some(r"c:\apps\chrome.exe"));
@@ -994,7 +1000,7 @@ mod tests {
     #[test]
     fn a_playing_player_that_is_silent_itself_leaves_the_slider_on_the_main_volume() {
         let app = |active| AppVolume { key: r"c:\apps\Spotifast.exe".into(), name: String::new(), level: 0.5, active, ..Default::default() };
-        let player_row = |apps: &[AppVolume], id: &str, playing| player_row(apps, id, playing, &|_, _| false).cloned();
+        let player_row = |apps: &[AppVolume], id: &str, playing| player_row(apps, id, playing, None, &|_, _| false).cloned();
         // Its sound comes from another program of its own (#236): only the main volume changes it.
         assert!(player_row(&[app(false)], "Spotifast.exe", true).is_none());
         assert!(player_row(&[app(true)], "Spotifast.exe", true).is_some());
@@ -1008,13 +1014,19 @@ mod tests {
         // As measured by the reporter (#236): running, at peak 0, and its child plays.
         let apps = [app(r"c:\a\chrome.exe", 0.4, 30), app(r"c:\s\soloist.exe", 0.3, 20), app(r"c:\s\spotifast.exe", 0.0, 10)];
         let started = |p: &AppVolume, h: &AppVolume| descends(h.pids[0], &p.pids, &|pid| (pid == 20).then_some(10));
-        let row = |apps: &[AppVolume], playing| player_row(apps, "Spotifast.exe", playing, &started).map(|a| a.key.clone());
-        assert_eq!(row(&apps, true).as_deref(), Some(r"c:\s\soloist.exe"), "never another app's sound");
+        let after = |apps: &[AppVolume], last: Option<&str>| player_row(apps, "Spotifast.exe", true, last, &started).map(|a| a.key.clone());
+        let row = |apps: &[AppVolume]| after(apps, None);
+        assert_eq!(row(&apps).as_deref(), Some(r"c:\s\soloist.exe"), "never another app's sound");
+        // A silent moment: the one that played keeps the slider, and one that
+        // only happens to be running doesn't take it.
+        let quiet = [app(r"c:\s\soloist.exe", 0.0, 20), app(r"c:\s\spotifast.exe", 0.0, 10)];
+        assert_eq!(after(&quiet, Some(r"c:\s\soloist.exe")).as_deref(), Some(r"c:\s\soloist.exe"));
+        assert_eq!(row(&quiet).as_deref(), Some(r"c:\s\spotifast.exe"));
         // Heard itself, it keeps its own slider.
         let loud = [app(r"c:\s\soloist.exe", 0.3, 20), app(r"c:\s\spotifast.exe", 0.2, 10)];
-        assert_eq!(row(&loud, true).as_deref(), Some(r"c:\s\spotifast.exe"));
+        assert_eq!(row(&loud).as_deref(), Some(r"c:\s\spotifast.exe"));
         // A quiet moment of an ordinary player.
-        assert_eq!(row(&[app(r"c:\s\spotifast.exe", 0.0, 10)], true).as_deref(), Some(r"c:\s\spotifast.exe"));
+        assert_eq!(row(&[app(r"c:\s\spotifast.exe", 0.0, 10)]).as_deref(), Some(r"c:\s\spotifast.exe"));
     }
 
     #[test]

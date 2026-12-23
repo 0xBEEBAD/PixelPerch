@@ -296,6 +296,8 @@ const BAR_H: f32 = 16.0;
 const CHIP_H: f32 = 24.0;
 /// The volume card's contents: icon and heading, slider, then the output.
 const VOLUME_CARD_H: f32 = CARD_PAD + CARD_ICON + ROW_GAP + BAR_H + ROW_GAP + CHIP_H + CARD_PAD;
+/// The same with little under the output, for an island a bit lower.
+const VOLUME_CARD_LOW_H: f32 = VOLUME_CARD_H - 6.0;
 /// The brightness card's: icon and heading over its slider.
 const BRIGHTNESS_BODY_H: f32 = CARD_ICON + ROW_GAP + BAR_H;
 /// The least the brightness card needs, drawn close together (see `spread`).
@@ -577,7 +579,8 @@ impl ControlsPanel {
         let (level, muted) = st.volume.unwrap_or((0.0, false));
         let has = st.volume.is_some();
         // Without room for the output's row, what is left stands halfway down.
-        let (pad, gap) = if r.h < VOLUME_CARD_H { spread(r.h) } else { (CARD_PAD, ROW_GAP) };
+        let outputs = r.h >= VOLUME_CARD_LOW_H;
+        let (pad, gap) = if !outputs { spread(r.h) } else { (CARD_PAD, ROW_GAP) };
         let btn = RectF { x: r.x + CARD_PAD, y: r.y + pad, w: CARD_ICON, h: CARD_ICON };
         let (bg, fg) = if muted { (fade(DANGER, 0x38), DANGER) } else { (fade(theme.text, 0x18), theme.text) };
         p.round_rect(btn, CARD_ICON / 2.0, bg);
@@ -588,7 +591,7 @@ impl ControlsPanel {
         heading(p, r, btn, tr("Volume"), has.then(|| percent(level)).as_deref());
         let bar = RectF { x: r.x + 14.0, y: btn.y + btn.h + gap, w: r.w - 28.0, h: BAR_H };
         draw_slider(p, bar, level, has && !muted, Slider::Volume, has, hits);
-        if r.h < VOLUME_CARD_H {
+        if !outputs {
             return;
         }
         let chip = RectF { x: r.x + CARD_PAD, y: bar.y + bar.h + ROW_GAP, w: r.w - 2.0 * CARD_PAD - APPS_BTN - 6.0, h: CHIP_H };
@@ -1056,7 +1059,8 @@ fn spread(h: f32) -> (f32, f32) {
 /// output's row goes, and the two share the height.
 fn left_cards(left: RectF) -> (RectF, RectF) {
     let both = left.h - GAP;
-    let vol_h = if both >= VOLUME_CARD_H + BRIGHTNESS_MIN_H { VOLUME_CARD_H } else { (both / 2.0).floor() };
+    let room = (both - BRIGHTNESS_MIN_H).floor().min(VOLUME_CARD_H);
+    let vol_h = if room >= VOLUME_CARD_LOW_H { room } else { (both / 2.0).floor() };
     (RectF { h: vol_h, ..left }, RectF { y: left.y + vol_h + GAP, h: left.h - vol_h - GAP, ..left })
 }
 
@@ -1604,7 +1608,10 @@ mod tests {
             let left = RectF { x: 0.0, y: 0.0, w: 220.0, h: tall as f32 };
             let (v, b) = left_cards(left);
             assert_eq!(b.y + b.h, left.h, "{tall}");
-            for c in [v, b] {
+            // Outputs and apps stay in reach from an open height of 240 on.
+            assert_eq!(v.h >= VOLUME_CARD_LOW_H, tall >= 146, "{tall}");
+            let sliders = if tall >= 146 { vec![b] } else { vec![v, b] };
+            for c in sliders {
                 let (pad, gap) = spread(c.h);
                 assert!(pad >= 2.0 && gap >= 1.0, "{tall}: {pad} {gap}");
                 assert!(pad + CARD_ICON + gap + BAR_H <= c.h - 2.0, "{tall}: the slider leaves its card");

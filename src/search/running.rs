@@ -147,7 +147,7 @@ pub fn launch_in_background(work: impl FnOnce() + Send + 'static) -> bool {
 }
 
 /// How long an app gets to show its window after a click on its tray icon.
-const TRAY_WAIT: std::time::Duration = std::time::Duration::from_millis(1200);
+const TRAY_WAIT: std::time::Duration = std::time::Duration::from_millis(2000);
 const TRAY_STEP: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// The program whose tray icon opens an app without a window. An app from
@@ -176,9 +176,16 @@ pub fn go_to(id: &str, name: &str) {
             return winwatch::activate(h);
         }
         if let Some(exe) = tray_program(&id, &keys) {
-            // Some open on one click, some on two.
+            // Some open on one click, some on two. Anything of the app's in
+            // front (a menu, a small window) is its answer: a second click
+            // would close it again.
+            let answered = || winwatch::foreground().and_then(winwatch::program_of).is_some_and(|p| crate::taskbar::same_program(&p, exe));
             for double in [false, true] {
                 if !icons.click(exe, double) {
+                    // Not there after all, or gone after the first click.
+                    if double {
+                        return;
+                    }
                     break;
                 }
                 let since = std::time::Instant::now();
@@ -187,6 +194,13 @@ pub fn go_to(id: &str, name: &str) {
                     if let Some(h) = open() {
                         return winwatch::activate(h);
                     }
+                    if answered() {
+                        return;
+                    }
+                }
+                if double {
+                    // It runs: started again it would ask to sign in anew.
+                    return log::debug("a notification's app didn't answer the clicks on its icon");
                 }
             }
         }

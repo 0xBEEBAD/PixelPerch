@@ -54,19 +54,22 @@ pub struct TrayApps(Vec<Icon>);
 
 impl TrayApps {
     pub(super) fn new(all: Vec<Icon>) -> TrayApps {
-        TrayApps(all.into_iter().filter(|i| i.callback != 0 && !i.exe.is_empty()).collect())
+        TrayApps(all.into_iter().filter(|i| i.callback != 0 && !i.hidden && !i.exe.is_empty()).collect())
     }
 
     /// Clicks the icon of the program `exe`, once or twice; false without one.
     pub fn click(&self, exe: &str, double: bool) -> bool {
         let kind = if double { TrayClick::Double } else { TrayClick::Left };
-        self.0.iter().find(|i| same_program(&i.exe, exe)).is_some_and(|i| post_click(i, kind, cursor()))
+        // The very file first: two programs can have one name.
+        let exact = self.0.iter().filter(|i| i.exe.eq_ignore_ascii_case(exe));
+        let named = self.0.iter().filter(|i| !i.exe.eq_ignore_ascii_case(exe) && same_program(&i.exe, exe));
+        exact.chain(named).any(|i| post_click(i, kind, cursor()))
     }
 }
 
 /// The same program file, by its name: a tray icon's path can begin with a
 /// folder's GUID.
-fn same_program(a: &str, b: &str) -> bool {
+pub fn same_program(a: &str, b: &str) -> bool {
     let name = |p: &str| p.rsplit(['\\', '/']).next().unwrap_or_default().to_ascii_lowercase();
     !name(a).is_empty() && name(a) == name(b)
 }

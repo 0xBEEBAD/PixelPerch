@@ -489,6 +489,8 @@ pub fn enabled() -> bool {
     ENABLED.get()
 }
 
+pub use traybar::same_program;
+
 /// The icons by the clock, as the dock has them now (on the UI thread).
 pub fn tray_apps() -> traybar::TrayApps {
     let all = HOST.with(|h| h.try_borrow().ok().and_then(|h| h.as_ref()?.tray.as_ref().map(tray::host::TrayHost::snapshot)));
