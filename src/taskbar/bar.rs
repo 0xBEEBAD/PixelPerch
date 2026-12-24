@@ -1053,13 +1053,12 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
         task(p, cell, bin, scene.accent, look);
     }
     let faint = Rgba(theme.subtext.0, theme.subtext.1, theme.subtext.2, 0x50);
-    let d = parts.divider;
-    let line = if side.is_vertical() {
-        RectF { x: d.x + d.w * 0.3, y: d.y + d.h / 2.0, w: d.w * 0.4, h: 1.0 }
-    } else {
-        RectF { x: d.x + d.w / 2.0, y: d.y + d.h * 0.3, w: 1.0, h: d.h * 0.4 }
-    };
-    if d.w > 0.0 && d.h > 0.0 {
+    for d in parts.bin_divider.into_iter().chain([parts.divider]).filter(|d| has_room(*d)) {
+        let line = if side.is_vertical() {
+            RectF { x: d.x + d.w * 0.3, y: d.y + d.h / 2.0, w: d.w * 0.4, h: 1.0 }
+        } else {
+            RectF { x: d.x + d.w / 2.0, y: d.y + d.h * 0.3, w: 1.0, h: d.h * 0.4 }
+        };
         p.round_rect(line, 0.5, faint);
     }
     if let (Some(cell), Some(open)) = (parts.chevron, scene.chevron) {

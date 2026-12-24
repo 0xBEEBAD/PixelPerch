@@ -45,7 +45,9 @@ pub struct DockParts {
     pub tasks: Vec<RectF>,
     /// Shown when not every app fits; lists the rest.
     pub more: Option<RectF>,
-    /// The Recycle Bin, after the apps, when it's switched on (#364).
+    /// The Recycle Bin, between two lines after the apps, when it's switched
+    /// on (#364): the slot of the line before it, and its own.
+    pub bin_divider: Option<RectF>,
     pub bin: Option<RectF>,
     pub divider: RectF,
     /// The "^" button for tray icons kept off the dock.
@@ -123,8 +125,9 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let (battery_len, clock_len) = (battery_len * k, clock_len * k);
     let battery_len = if battery { battery_len } else { 0.0 };
     let clock_len = if clock { clock_len } else { 0.0 };
-    // With nothing after it, there is nothing to divide.
-    let divider_len = if tray > 0 || chevron || mic || lang || net || sound || quick || battery || clock || desktop { DIVIDER } else { 0.0 };
+    // With nothing after it, there is nothing to divide; the bin has a line
+    // on both sides.
+    let divider_len = if bin || tray > 0 || chevron || mic || lang || net || sound || quick || battery || clock || desktop { DIVIDER } else { 0.0 };
     let desktop_len = if desktop { DESKTOP_W } else { 0.0 };
     let mic_len = if mic { tray_w } else { 0.0 };
     let net_len = match (net, net_speed, vertical) {
@@ -144,7 +147,7 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let tail = divider_len + if chevron { chevron_w } else { 0.0 } + tray_w * tray as f32 + mic_len + lang_len + icons_len + battery_len + clock_len + desktop_len;
     let search_len = if search { button } else { 0.0 };
     let start_len = if no_start { 0.0 } else { button };
-    let bin_len = if bin { button } else { 0.0 };
+    let bin_len = if bin { DIVIDER + button } else { 0.0 };
     let fixed = DOCK_PAD + start_len + search_len + bin_len + tail + DOCK_PAD;
 
     // When the apps don't fit, keep a slot for "more".
@@ -164,9 +167,10 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let search = search.then(|| take(search_len));
     let task_cells = (0..shown).map(|_| take(button)).collect();
     let more = more.then(|| take(button));
-    let bin = bin.then(|| take(bin_len));
+    let bin_divider = bin.then(|| take(DIVIDER));
+    let bin = bin.then(|| take(button));
     let divider = take(divider_len);
-    let mut parts = DockParts { start, search, tasks: task_cells, more, bin, divider, ..DockParts::default() };
+    let mut parts = DockParts { start, search, tasks: task_cells, more, bin_divider, bin, divider, ..DockParts::default() };
     for item in status_order {
         match item {
             StatusItem::Tray => {
@@ -188,7 +192,7 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
 }
 
 /// The same dock stretched to `span` (DIP): Start and the apps
-/// centred on it, and from the divider on at its far end, as Windows'
+/// centred on it, and from the Recycle Bin or the divider on at its far end, as Windows'
 /// taskbar has them. Apps that can't be centred stop before the divider.
 /// Down a side dock with `top`, Start and the apps stay at the top instead,
 /// and new apps are added below the last one, so no gap opens above them.
@@ -198,7 +202,7 @@ pub fn stretch(parts: &DockParts, span: f32, vertical: bool, top: bool) -> DockP
         return parts.clone();
     }
     let along = |r: &RectF| if vertical { (r.y, r.h) } else { (r.x, r.w) };
-    let last = parts.bin.or(parts.more).or(parts.tasks.last().copied()).unwrap_or(parts.start);
+    let last = parts.more.or(parts.tasks.last().copied()).unwrap_or(parts.start);
     let (from, _) = along(&parts.start);
     let (at, len) = along(&last);
     let head = if vertical && top { 0.0 } else { ((span - from - (at + len)) / 2.0).clamp(0.0, room) };
@@ -210,7 +214,8 @@ pub fn stretch(parts: &DockParts, span: f32, vertical: bool, top: bool) -> DockP
         search: parts.search.map(h),
         tasks: parts.tasks.iter().copied().map(h).collect(),
         more: parts.more.map(h),
-        bin: parts.bin.map(h),
+        bin_divider: parts.bin_divider.map(t),
+        bin: parts.bin.map(t),
         divider: t(parts.divider),
         chevron: parts.chevron.map(t),
         tray: parts.tray.iter().copied().map(t).collect(),
@@ -236,6 +241,7 @@ impl DockParts {
             search: self.search.map(m),
             tasks: self.tasks.iter().copied().map(m).collect(),
             more: self.more.map(m),
+            bin_divider: self.bin_divider.map(m),
             bin: self.bin.map(m),
             divider: m(self.divider),
             chevron: self.chevron.map(m),
@@ -290,33 +296,37 @@ mod tests {
     }
 
     #[test]
-    fn the_recycle_bin_stands_after_the_apps_and_never_makes_way_for_them() {
+    fn the_recycle_bin_stands_between_two_lines_after_the_apps_and_never_makes_way_for_them() {
         for vertical in [false, true] {
             let at = |r: RectF| if vertical { (r.y, r.h) } else { (r.x, r.w) };
             let with = |tasks, max| layout_dock(48.0, max, vertical, Contents { tasks, bin: true, clock: true, ..Contents::default() }, BUTTON_W);
             let p = with(3, 2000.0);
-            let (last, bin, divider) = (at(p.tasks[2]), at(p.bin.unwrap()), at(p.divider));
-            assert_eq!((bin.0, bin.1), (last.0 + last.1, BUTTON_W));
-            assert_eq!(divider.0, bin.0 + bin.1);
+            let (last, line, bin, divider) = (at(p.tasks[2]), at(p.bin_divider.unwrap()), at(p.bin.unwrap()), at(p.divider));
+            assert_eq!(line, (last.0 + last.1, DIVIDER));
+            assert_eq!(bin, (line.0 + line.1, BUTTON_W));
+            assert_eq!(divider, (bin.0 + bin.1, DIVIDER));
+            let alone = layout_dock(48.0, 2000.0, vertical, Contents { tasks: 3, bin: true, ..Contents::default() }, BUTTON_W);
+            assert_eq!(at(alone.divider).1, DIVIDER, "with nothing after it too");
             let without = layout_dock(48.0, 2000.0, vertical, Contents { tasks: 3, clock: true, ..Contents::default() }, BUTTON_W);
-            assert_eq!((p.len, without.bin), (without.len + BUTTON_W, None));
+            assert_eq!((p.len, without.bin, without.bin_divider), (without.len + DIVIDER + BUTTON_W, None, None));
             // Too many apps: "more", then the bin, still within the screen.
             let full = with(30, 500.0);
-            let (more, bin) = (at(full.more.unwrap()), at(full.bin.unwrap()));
-            assert_eq!(bin.0, more.0 + more.1);
+            let (more, line) = (at(full.more.unwrap()), at(full.bin_divider.unwrap()));
+            assert_eq!(line.0, more.0 + more.1);
             assert!(full.len <= 500.0 && !full.tasks.is_empty());
         }
     }
 
     #[test]
-    fn on_a_full_width_dock_the_recycle_bin_stays_with_the_apps() {
+    fn on_a_full_width_dock_the_recycle_bin_keeps_both_its_lines() {
         for vertical in [false, true] {
             let at = |r: RectF| if vertical { r.y } else { r.x };
             let fit = layout_dock(48.0, 2000.0, vertical, Contents { tasks: 3, bin: true, clock: true, ..Contents::default() }, BUTTON_W);
             let full = stretch(&fit, 1500.0, vertical, false);
-            assert_eq!(at(full.bin.unwrap()) - at(full.tasks[2]), BUTTON_W);
-            let (start, end) = (at(full.start), at(full.bin.unwrap()) + BUTTON_W);
-            assert!((start + end - 1500.0).abs() < 0.01, "centred with it: {start} {end}");
+            let bin = at(full.bin.unwrap());
+            assert_eq!((at(full.bin_divider.unwrap()), at(full.divider)), (bin - DIVIDER, bin + BUTTON_W));
+            let (start, end) = (at(full.start), at(full.tasks[2]) + BUTTON_W);
+            assert!((start + end - 1500.0).abs() < 0.01, "the apps alone are centred: {start} {end}");
         }
     }
 

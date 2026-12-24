@@ -671,7 +671,9 @@ Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
   #322): off, no light square follows the pointer on the dock. Show desktop's
   strip keeps its light, and the app in front keeps its square.
 - **The Recycle Bin on the dock** (`[taskbar] recycle_bin`, off at first,
-  `taskbar/bin.rs`, #364): after the apps, before the divider. Windows deletes,
+  `taskbar/bin.rs`, #364): between two lines after the apps, on a full-width
+  dock at the far end with the status items. Files dragged over the dock grow
+  its icons as the pointer does (`dragged_on`). Windows deletes,
   asks and empties; we never delete a file ourselves. A drop on it must want
   *and* get `DROPEFFECT_MOVE`, and the source is told `NONE` (`reported` in
   `drop.rs`): told of a move, Explorer would delete the originals for good.

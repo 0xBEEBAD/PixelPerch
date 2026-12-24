@@ -125,6 +125,11 @@ impl Host {
     /// them would otherwise make it shrink and grow every time. The hover is
     /// forgotten all the same, so coming back to the button tracks it again.
     pub(super) fn on_bar_left(&mut self, i: usize) {
+        // Windows says so at once while something is dragged over the dock:
+        // the drag itself tells when it leaves.
+        if self.dragged_on == Some(self.bars[i].hwnd.0 as isize) {
+            return;
+        }
         if self.peek.as_ref().is_some_and(|p| p.bar == i) {
             self.hover = None;
             self.tip.hide();

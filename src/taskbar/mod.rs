@@ -196,6 +196,8 @@ enum Deferred {
     BinNews,
     /// Whether anything is in it.
     BinFull(bool),
+    /// Something dragged over a dock (its raw HWND) left it or was dropped.
+    DragLeft(isize),
     /// A shell hook message (code, lParam).
     Shell(usize, isize),
     /// A window was cloaked or uncloaked.
@@ -363,6 +365,8 @@ struct Host {
     flyout_press: Option<drag::FlyoutPress>,
     /// Something dragged over the dock from elsewhere.
     over: drop::DragOver,
+    /// The bar (raw HWND) it is over.
+    dragged_on: Option<isize>,
     /// Win+1 to 9, while ours replaces Windows' taskbar.
     number_keys: Option<numkeys::NumberKeys>,
 }
@@ -413,6 +417,7 @@ fn run(job: Deferred) {
         Deferred::Number(n, new) => slot.iter_mut().for_each(|h| h.on_number(n, new)),
         Deferred::Pins => slot.iter_mut().for_each(Host::on_windows_pins),
         Deferred::Net => slot.iter_mut().for_each(Host::on_net_changed),
+        Deferred::DragLeft(w) => slot.iter_mut().for_each(|h| h.drag_left(HWND(w as *mut _))),
         Deferred::BinNews => slot.iter().for_each(Host::on_bin_news),
         Deferred::BinFull(full) => slot.iter_mut().for_each(|h| h.on_bin_full(full)),
     });
@@ -651,6 +656,7 @@ impl Host {
             press: None,
             flyout_press: None,
             over: drop::DragOver::default(),
+            dragged_on: None,
             number_keys: None,
         };
         if mode == Mode::Real {
@@ -1461,6 +1467,9 @@ impl Host {
             }
             WM_MOUSEMOVE => {
                 let (x, y) = point(lp);
+                // The pointer moves here by itself again: no drag is on, even
+                // if its program ended without a word.
+                self.dragged_on = None;
                 // Whatever the pointer is over, its leaving is heard (a part
                 // also asks for the hover; this leaves that be).
                 track_leave(self.bars[i].hwnd, TME_LEAVE);

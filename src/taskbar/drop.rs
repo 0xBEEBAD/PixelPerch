@@ -25,7 +25,7 @@ use super::buttons::now_ms;
 use super::hide::Place;
 use super::pins::{self, PinTarget};
 use super::tasks::Group;
-use super::{Host, bin, enter};
+use super::{Deferred, Host, bin, enter, run};
 use crate::clipboard::watch::files_in;
 use crate::log;
 
@@ -100,7 +100,8 @@ impl IDropTarget_Impl for Target_Impl {
 
     fn DragLeave(&self) -> Result<()> {
         let hwnd = HWND(self.hwnd as *mut _);
-        enter(|slot| slot.iter_mut().for_each(|h| h.drag_left(hwnd)));
+        // Kept for later while the dock is busy: missed, it would stay swollen.
+        run(Deferred::DragLeft(hwnd.0 as isize));
         Ok(())
     }
 
@@ -111,9 +112,9 @@ impl IDropTarget_Impl for Target_Impl {
         enter(|slot| {
             for h in slot.iter_mut() {
                 h.dropped(hwnd, pt.x, pt.y, &files, agreed);
-                h.drag_left(hwnd);
             }
         });
+        run(Deferred::DragLeft(hwnd.0 as isize));
         // SAFETY: as in `set`.
         if let Some(e) = unsafe { effect.as_mut() } {
             *e = reported(agreed);
@@ -218,6 +219,11 @@ impl Host {
             self.call_out(i);
             return DROPEFFECT_NONE;
         }
+        // The icons grow under a drag as under the pointer; no mouse message
+        // comes meanwhile. The window may move as they do.
+        self.dragged_on = Some(hwnd.0 as isize);
+        let along = if self.side.is_vertical() { y - self.bars[i].rect.top } else { x - self.bars[i].rect.left };
+        self.move_lens(i, Some(along));
         let (x, y) = (x - self.bars[i].rect.left, y - self.bars[i].rect.top);
         let part = self.bars[i].hit(x, y);
         self.set_hover(i, part);
@@ -246,9 +252,11 @@ impl Host {
         }
     }
 
-    fn drag_left(&mut self, hwnd: HWND) {
+    pub(super) fn drag_left(&mut self, hwnd: HWND) {
         self.over = DragOver::default();
+        self.dragged_on = None;
         if let Some(i) = self.bar_index(hwnd) {
+            self.move_lens(i, None);
             self.set_hover(i, None);
         }
     }
@@ -328,6 +336,57 @@ mod tests {
         assert_eq!(within(DROPEFFECT_COPY, DROPEFFECT_LINK), DROPEFFECT_COPY);
         assert_eq!(within(all, DROPEFFECT_LINK), DROPEFFECT_LINK);
         assert_eq!(within(all, DROPEFFECT_NONE), DROPEFFECT_NONE);
+    }
+
+    /// Files held over the bin of a preview dock: it grows and stays grown
+    /// until they leave. Nothing is dropped.
+    /// Run: cargo test live_the_bin_grows_under_a_drag -- --ignored
+    #[test]
+    #[ignore = "shows a dock on screen for a moment"]
+    fn live_the_bin_grows_under_a_drag() {
+        use super::super::{HOST, WM_MOUSELEAVE, shutdown, sync};
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, SendMessageW};
+        let pump = |ms| {
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+            let mut m = MSG::default();
+            while std::time::Instant::now() < until {
+                while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                    unsafe { DispatchMessageW(&m) };
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        };
+        let _queue = crate::ui_thread().unwrap();
+        let dev = crate::render::device::RenderDevice::new().unwrap();
+        let (tx, _rx) = crate::events::EventSender::new(HWND::default());
+        let mut cfg = crate::config::Config::default();
+        (cfg.taskbar.preview, cfg.taskbar.recycle_bin, cfg.taskbar.autohide) = (true, true, false);
+        sync(&cfg, &dev, &tx);
+        pump(400);
+        let look = || {
+            HOST.with_borrow(|h| {
+                let b = &h.as_ref().unwrap().bars[0];
+                let r = b.part_on_screen(BarHit::Bin).unwrap();
+                (b.hwnd, b.lens.strength, ((r.left + r.right) / 2, (r.top + r.bottom) / 2))
+            })
+        };
+        let (hwnd, before, (x, y)) = look();
+        let carried = |can_recycle| Carried { files: true, can_pin: false, can_recycle };
+        let over = |c| enter(|slot| slot.as_mut().map(|h| h.drag_over(hwnd, x, y, c))).flatten().unwrap();
+        let wants = (over(carried(true)), over(carried(false)));
+        pump(300);
+        // Windows says the pointer left as soon as a drag comes.
+        unsafe { SendMessageW(hwnd, WM_MOUSELEAVE, Some(WPARAM(0)), Some(LPARAM(0))) };
+        over(carried(true));
+        pump(300);
+        let (_, during, _) = look();
+        run(Deferred::DragLeft(hwnd.0 as isize));
+        pump(400);
+        let (_, after, _) = look();
+        shutdown();
+        assert_eq!((before, during, after), (0.0, 1.0, 0.0));
+        assert_eq!(wants, (DROPEFFECT_MOVE, DROPEFFECT_NONE));
     }
 
     #[test]
