@@ -428,8 +428,9 @@ it.
   for windows (#333), screenshot markup, text recognition and scrolling capture
   (#338, #339), always on top (#340), resizing, renaming and what locks a file
   (#341), plain Print Screen (#337), hiding the dock's battery (#327), tray icons in
-  the island (#327), apps in the island (#323), our own Start menu (#336), and any
-  server on the network (#324).
+  the island (#327), apps in the island (#323), our own Start menu (#336), any
+  server on the network (#324), a chat of our own in the AI tab (#346, #348), and
+  running as administrator (#281: every app opened from the dock would too).
 - **Not planned for now (closed):** calling a tucked dock when another screen lies right
   past its edge (#305). The pointer is gone before `EDGE_MS` are over, and holding
   it there means watching every mouse move.
