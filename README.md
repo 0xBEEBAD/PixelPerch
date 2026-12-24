@@ -10,6 +10,7 @@
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Windows 11 and 10](https://img.shields.io/badge/Windows-11%20%7C%2010-0078D4)
 ![x64 and ARM64](https://img.shields.io/badge/PC-x64%20%7C%20ARM64-0078D4)
+[![CodeRabbit reviews](https://img.shields.io/coderabbit/prs/github/Rover1218/PixelPerch?label=CodeRabbit%20reviews&color=FF570A)](https://www.coderabbit.ai)
 
 <a href="https://apps.microsoft.com/detail/9P2959VB9726"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="220" alt="Get it from Microsoft"></a>
 
@@ -412,8 +413,10 @@ Want to help? Thank you! Here is how it works:
 
 1. Pick an [open issue](https://github.com/Rover1218/PixelPerch/issues), or
    open one first if yours isn't there.
-2. Open a pull request that names it (`Fixes #123`). It gets checked, tested
-   and merged if all is well.
+2. Open a pull request that names it (`Fixes #123`).
+   [CodeRabbit](https://www.coderabbit.ai), an AI reviewer that is free for open
+   source, comments on it first. It can be wrong, so say so if you disagree.
+   Then a person checks it, tests it and merges it if all is well.
 3. **Keep it small: one fix or one feature per pull request**, not 10 or 15
    issues together. Small ones are checked and merged much sooner.
 4. Fill in the pull request template and follow
