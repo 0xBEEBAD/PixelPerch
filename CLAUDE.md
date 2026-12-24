@@ -345,6 +345,10 @@ run it by emulation. What is different from the setup's copy, and why:
   so, knowing that policy 10.2.8 asks for official ways and that night light,
   nearby sharing, energy saver, airplane mode and mono audio have none. If
   Microsoft objects, let that tile open its page in Windows' Settings.
+- **It asks once for a rating** (`rating.rs`, `PopupKind::Rate`; the owner asked for
+  it on 2026-12-24): when the island closes on the seventh day it was opened. The
+  question shows for 12 seconds, a click opens the Store's rating window, and it
+  never comes again. Never offer anything in return for a rating.
 - **It is told before it is removed or updated**: `WM_ENDSESSION` with
   `ENDSESSION_CLOSEAPP`. Then it quits and gives Windows' taskbar back
   (`is_being_closed`). The watchdog can't: Windows ends it too. After an update

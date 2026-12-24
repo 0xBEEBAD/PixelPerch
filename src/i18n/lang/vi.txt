@@ -47,9 +47,11 @@ Bottom	Dưới
 Brightness	Độ sáng
 Built-in screen	Màn hình tích hợp
 Click	Nhấp
+Click here to rate it in the Microsoft Store	Nhấp vào đây để đánh giá trên Microsoft Store
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	Trình quản lý thiết bị
 Disk Management	Quản lý ổ đĩa
+Do you like PixelPerch?	Bạn có thích PixelPerch không?
 Environment variables	Biến môi trường
 Group Policy	Chính sách nhóm
 Hover	Di chuột

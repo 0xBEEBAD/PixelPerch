@@ -76,6 +76,7 @@ Clear sky
 Clear unpinned?
 Clear?
 Click
+Click here to rate it in the Microsoft Store
 Click one to show or hide it in the AI tab
 Click to add
 Clicking an item also pastes it where you were typing
@@ -138,6 +139,7 @@ Disconnect
 Disconnected
 Disk Management
 Display
+Do you like PixelPerch?
 Down and up beside the icon, every second
 Drag all
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc

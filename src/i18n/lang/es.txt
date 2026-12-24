@@ -48,9 +48,11 @@ Bottom	Inferior
 Brightness	Brillo
 Built-in screen	Pantalla integrada
 Click	Hacer clic
+Click here to rate it in the Microsoft Store	Haga clic aquí para valorarlo en Microsoft Store
 Ctrl+Shift+Space	Ctrl+Mayús+Espacio
 Device Manager	Administrador de dispositivos
 Disk Management	Administración de discos
+Do you like PixelPerch?	¿Le gusta PixelPerch?
 Environment variables	Variables de entorno
 Group Policy	Directiva de grupo
 Hover	Pasar el puntero

@@ -48,9 +48,11 @@ Bottom	Bas
 Brightness	Luminosité
 Built-in screen	Écran intégré
 Click	Cliquer
+Click here to rate it in the Microsoft Store	Cliquez ici pour l'évaluer dans le Microsoft Store
 Ctrl+Shift+Space	Ctrl+Maj+Espace
 Device Manager	Gestionnaire de périphériques
 Disk Management	Gestion des disques
+Do you like PixelPerch?	Vous aimez PixelPerch ?
 Environment variables	Variables d’environnement
 Group Policy	Stratégie de groupe
 Hover	Survoler

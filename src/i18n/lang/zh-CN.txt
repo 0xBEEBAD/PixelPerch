@@ -48,9 +48,11 @@ Bottom	底部
 Brightness	亮度
 Built-in screen	内置屏幕
 Click	点击
+Click here to rate it in the Microsoft Store	点击此处，在 Microsoft Store 中评分
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	设备管理器
 Disk Management	磁盘管理
+Do you like PixelPerch?	喜欢 PixelPerch 吗？
 Environment variables	环境变量
 Group Policy	组策略
 Hover	悬停

@@ -49,9 +49,11 @@ Bottom	Alt
 Brightness	Parlaklık
 Built-in screen	Dahili ekran
 Click	Tıkla
+Click here to rate it in the Microsoft Store	Microsoft Store'da puanlamak için buraya tıklayın
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	Aygıt Yöneticisi
 Disk Management	Disk Yönetimi
+Do you like PixelPerch?	PixelPerch'ü beğendiniz mi?
 Environment variables	Ortam değişkenleri
 Group Policy	Grup İlkesi
 Hover	Üzerine gelme

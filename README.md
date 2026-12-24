@@ -361,6 +361,7 @@ the Store has a folder of its own, which **Settings, Data & about** opens.
 | The links of the calendars you follow, always encrypted (their events are not kept) | `calendars.json` |
 | Where the files on the shelf are, not the files themselves | `shelf.json` |
 | How long each app was in front and in the background, for at most 14 days | `screentime.json` |
+| Only in the copy from the Store: on how many days you opened the island, to ask once for a rating | `rating.json` |
 
 Copies from password managers are encrypted, so only your Windows account can
 read them. You can also leave them out, in Settings. The copy from the Store

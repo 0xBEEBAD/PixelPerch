@@ -48,9 +48,11 @@ Bottom	Unten
 Brightness	Helligkeit
 Built-in screen	Integrierter Bildschirm
 Click	Klicken
+Click here to rate it in the Microsoft Store	Hier klicken, um es im Microsoft Store zu bewerten
 Ctrl+Shift+Space	Strg+Umschalt+Leertaste
 Device Manager	Geräte-Manager
 Disk Management	Datenträgerverwaltung
+Do you like PixelPerch?	Gefällt Ihnen PixelPerch?
 Environment variables	Umgebungsvariablen
 Group Policy	Gruppenrichtlinie
 Hover	Darüberfahren

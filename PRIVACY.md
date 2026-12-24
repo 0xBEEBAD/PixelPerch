@@ -1,6 +1,6 @@
 # Privacy
 
-Last changed: 9 December 2026. This is for PixelPerch from the Microsoft Store
+Last changed: 24 December 2026. This is for PixelPerch from the Microsoft Store
 and from GitHub.
 
 **In short:** PixelPerch has no account, no advertising and no tracking. Its
@@ -21,12 +21,13 @@ PC.
 | Files you put on the shelf | to drag them out again | only where they are, not the files |
 | Screenshots you take, wallpapers you pick | to show and use them | until you delete them |
 | The last things you opened from Search | to offer them again | the last 10 |
+| Only in the copy from the Microsoft Store: on how many days you opened the island | to ask you once for a rating in the Store | the number, the last day, and that it has asked |
 
 All of it is in the app's own data folder on your PC, and so are your settings,
 with the place you typed for the weather.
 
 In the copy from the Microsoft Store, text that is kept (clipboard, notes,
-reminders, screen time, the shelf and Search) is encrypted for your Windows
+reminders, screen time, the shelf, Search and the count of days) is encrypted for your Windows
 account. Copies from password managers are left out unless you switch them on.
 In the copy from GitHub, copies from password managers are encrypted, and you
 can leave them out. Pictures and settings are ordinary files in both.

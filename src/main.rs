@@ -32,6 +32,7 @@ mod taskbar;
 mod popups;
 mod presence;
 mod preview;
+mod rating;
 mod render;
 mod screentime;
 mod search;

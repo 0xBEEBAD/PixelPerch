@@ -48,9 +48,11 @@ Bottom	下
 Brightness	明るさ
 Built-in screen	内蔵ディスプレイ
 Click	クリック
+Click here to rate it in the Microsoft Store	ここをクリックして Microsoft Store で評価
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	デバイス マネージャー
 Disk Management	ディスクの管理
+Do you like PixelPerch?	PixelPerch を気に入っていただけましたか?
 Environment variables	環境変数
 Group Policy	グループ ポリシー
 Hover	ホバー

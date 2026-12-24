@@ -48,9 +48,11 @@ Bottom	नीचे
 Brightness	चमक
 Built-in screen	बिल्ट-इन स्क्रीन
 Click	क्लिक करें
+Click here to rate it in the Microsoft Store	Microsoft Store में रेटिंग देने के लिए यहाँ क्लिक करें
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	डिवाइस मैनेजर
 Disk Management	डिस्क प्रबंधन
+Do you like PixelPerch?	क्या आपको PixelPerch पसंद है?
 Environment variables	एनवायरनमेंट वैरिएबल
 Group Policy	समूह नीति
 Hover	होवर
