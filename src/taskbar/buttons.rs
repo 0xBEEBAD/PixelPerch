@@ -21,7 +21,7 @@ use super::jumplist::{self, JumpAction};
 use super::pins::{self, PinTarget};
 use super::tasks::{self, Group, PinKeys, TaskClick, TaskWindow, click_action, matches_pin};
 use super::tray::host::Icon;
-use super::{Host, LANG_MS, TIMER_FADE, TIMER_LANG, TIMER_TRAY_MENU, WM_MOUSEHOVER, WM_MOUSELEAVE, badges, icons, lang, point, relaunch, track_leave, winwatch};
+use super::{Host, LANG_MS, TIMER_FADE, TIMER_LANG, TIMER_TRAY_MENU, WM_MOUSEHOVER, WM_MOUSELEAVE, badges, bin, icons, lang, point, relaunch, track_leave, winwatch};
 use crate::config::{BarApps, BarHide, Rgba};
 use crate::events::AppEvent;
 use crate::layout::{RectF, RectI};
@@ -53,6 +53,7 @@ const GLYPH_PIN: char = '\u{E718}';
 const GLYPH_UNPIN: char = '\u{E77A}';
 const GLYPH_SETTINGS: char = '\u{E713}';
 const GLYPH_OPEN: char = '\u{E8A7}';
+const GLYPH_BIN: char = '\u{E74D}';
 const GLYPH_TASKBAR: char = '\u{E75B}';
 const GLYPH_PAUSE: char = '\u{E769}';
 const GLYPH_PLAY: char = '\u{E768}';
@@ -286,6 +287,8 @@ pub(super) enum MenuCmd {
     Start(String),
     /// Type with this keyboard layout.
     Language(isize),
+    OpenBin,
+    EmptyBin,
 }
 
 pub(super) struct MenuItem {
@@ -310,6 +313,12 @@ impl MenuItem {
     fn separator() -> Self {
         Self { kind: MenuRowKind::Separator, label: String::new(), glyph: None, icon: None, bold: false, cmd: None }
     }
+}
+
+/// The Recycle Bin's menu: nothing to empty, nothing offered.
+fn bin_lines(full: bool) -> &'static [(&'static str, char, MenuCmd)] {
+    const LINES: [(&str, char, MenuCmd); 2] = [(k!("Open"), GLYPH_OPEN, MenuCmd::OpenBin), (k!("Empty Recycle Bin"), GLYPH_BIN, MenuCmd::EmptyBin)];
+    if full { &LINES } else { &LINES[..1] }
 }
 
 fn section_title(raw: &str) -> String {
@@ -378,11 +387,25 @@ impl OpenFlyout {
 }
 
 impl Host {
+    /// The size (px) bar `i` draws app icons at, and the one for its zoom.
+    fn icon_px(&self, i: usize) -> (i32, i32) {
+        let scale = self.bars[i].monitor.scale;
+        (icons::native_icon_px(ICON, scale), LARGE_PX.max(icons::native_icon_px(ICON * 2.0, scale)))
+    }
+
+    /// The Recycle Bin's button, as full as it was last seen.
+    pub(super) fn bin_cell(&mut self, i: usize) -> TaskCell {
+        const KEY: &str = "recycle bin";
+        let (px, large_px) = self.icon_px(i);
+        let sources = bin::icon_sources(self.bin_full);
+        let icon = self.icons.get(&self.dev, KEY, &sources, px);
+        let large = if self.cfg.zoom { self.icons.get_zoom(&self.dev, KEY, &sources, px, large_px) } else { None };
+        TaskCell { icon, large, badge: None, running: false, active: false, flashing: false }
+    }
+
     /// One button per app, for a bar at `scale`.
     pub(super) fn task_cells(&mut self, i: usize) -> Vec<TaskCell> {
-        let scale = self.bars[i].monitor.scale;
-        let px = icons::native_icon_px(ICON, scale);
-        let large_px = LARGE_PX.max(icons::native_icon_px(ICON * 2.0, scale));
+        let (px, large_px) = self.icon_px(i);
         let active = self.tasks.active();
         let groups = self.bar_groups(i);
         let mut out = Vec::with_capacity(groups.len());
@@ -693,6 +716,13 @@ impl Host {
         self.toggle_menu(i, MenuOf::More, items, anchor, flyout::MENU_W);
     }
 
+    /// Right click on the Recycle Bin.
+    pub(super) fn bin_menu(&mut self, i: usize) {
+        let items = bin_lines(self.bin_full).iter().map(|(label, glyph, cmd)| MenuItem::item(tr(label).into(), Some(*glyph), None, false, cmd.clone())).collect();
+        let anchor = self.bars[i].part_on_screen(BarHit::Bin);
+        self.toggle_menu(i, MenuOf::Bin, items, anchor, flyout::MENU_W);
+    }
+
     /// The keyboard languages, the one in use in bold; picking one switches.
     pub(super) fn lang_menu(&mut self, i: usize) {
         // The menu takes the focus: the switch goes to the app in front now.
@@ -834,6 +864,8 @@ impl Host {
             }
             MenuCmd::Run(c) => self.tx.send(AppEvent::Run(c)),
             MenuCmd::Start(exe) => crate::controls::system::open(&exe),
+            MenuCmd::OpenBin => bin::open(),
+            MenuCmd::EmptyBin => bin::empty(),
             MenuCmd::SetAutohide(on) => self.save("autohide", if on { "true" } else { "false" }),
             MenuCmd::Language(hkl) => {
                 lang::switch_to(self.lang_target, hkl);
@@ -1249,6 +1281,13 @@ fn minrect_on_our_stack(p: usize, here: usize, high: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_empty_bin_offers_nothing_to_empty() {
+        let labels = |full| super::bin_lines(full).iter().map(|(label, ..)| *label).collect::<Vec<_>>();
+        assert_eq!(labels(true), ["Open", "Empty Recycle Bin"]);
+        assert_eq!(labels(false), ["Open"]);
+    }
+
     #[test]
     fn a_window_the_dock_restores_has_its_place_while_the_dock_is_busy() {
         use crate::layout::RectI;

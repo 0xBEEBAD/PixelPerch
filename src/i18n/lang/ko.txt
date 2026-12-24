@@ -53,6 +53,7 @@ Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	장치 관리자
 Disk Management	디스크 관리
 Do you like PixelPerch?	PixelPerch가 마음에 드시나요?
+Empty Recycle Bin	휴지통 비우기
 Environment variables	환경 변수
 Group Policy	그룹 정책
 Hover	마우스 올리기
@@ -61,9 +62,11 @@ Network connections	네트워크 연결
 Open island	아일랜드 열기
 Open island key	아일랜드 열기 키
 Opens or closes the island from any app	어떤 앱에서든 아일랜드를 열거나 닫습니다
+Opens with a click; drop files on it to delete them	클릭하면 열리고, 파일을 끌어다 놓으면 삭제됩니다
 Point at the closed island, or click it	닫힌 아일랜드에 마우스를 올리거나 클릭하세요
 Power plans	전원 관리 옵션
 Programs and Features	프로그램 및 기능
+Recycle Bin	휴지통
 Screen {}	화면 {}
 Brightness can't be changed on this screen	이 화면에서는 밝기를 변경할 수 없습니다
 Busy	바쁨

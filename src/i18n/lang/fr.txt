@@ -53,6 +53,7 @@ Ctrl+Shift+Space	Ctrl+Maj+Espace
 Device Manager	Gestionnaire de périphériques
 Disk Management	Gestion des disques
 Do you like PixelPerch?	Vous aimez PixelPerch ?
+Empty Recycle Bin	Vider la Corbeille
 Environment variables	Variables d’environnement
 Group Policy	Stratégie de groupe
 Hover	Survoler
@@ -61,9 +62,11 @@ Network connections	Connexions réseau
 Open island	Ouvrir l'îlot
 Open island key	Touche d'ouverture de l'îlot
 Opens or closes the island from any app	Ouvre ou ferme l'îlot depuis n'importe quelle application
+Opens with a click; drop files on it to delete them	S'ouvre d'un clic ; déposez-y des fichiers pour les supprimer
 Point at the closed island, or click it	Pointer vers l'îlot fermé ou cliquer dessus
 Power plans	Modes de gestion de l’alimentation
 Programs and Features	Programmes et fonctionnalités
+Recycle Bin	Corbeille
 Screen {}	Écran {}
 Brightness can't be changed on this screen	Impossible de modifier la luminosité de cet écran
 Busy	Occupé

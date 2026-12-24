@@ -53,6 +53,7 @@ Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	裝置管理器
 Disk Management	磁碟管理
 Do you like PixelPerch?	喜歡 PixelPerch 嗎？
+Empty Recycle Bin	清理資源回收筒
 Environment variables	環境變數
 Group Policy	群組原則
 Hover	懸停
@@ -61,9 +62,11 @@ Network connections	網路連線
 Open island	開啟島嶼
 Open island key	開啟島嶼的按鍵
 Opens or closes the island from any app	從任何應用程式開啟或關閉島嶼
+Opens with a click; drop files on it to delete them	按一下即可開啟；將檔案拖放到上面即可刪除
 Point at the closed island, or click it	將游標置於關閉的島嶼上，或點選它
 Power plans	電源計畫
 Programs and Features	程式和功能
+Recycle Bin	資源回收筒
 Screen {}	螢幕 {}
 Brightness can't be changed on this screen	無法更改此螢幕的亮度
 Busy	忙碌

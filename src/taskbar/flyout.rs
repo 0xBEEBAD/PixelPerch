@@ -69,6 +69,8 @@ pub enum MenuOf {
     Task(String),
     /// The apps that didn't fit.
     More,
+    /// Right click on the Recycle Bin.
+    Bin,
     /// Right click on the dock itself.
     Dock,
     /// Right click on a tray icon whose app can't be reached.

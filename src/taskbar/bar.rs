@@ -146,6 +146,8 @@ pub enum BarHit {
     Quick,
     Battery,
     Clock,
+    /// The Recycle Bin, after the apps (#364).
+    Bin,
     /// The strip that shows the desktop.
     Desktop,
 }
@@ -220,6 +222,8 @@ pub struct BarScene {
     pub quick: bool,
     /// Every app, pinned ones first. Those that don't fit go under "more".
     pub tasks: Vec<TaskCell>,
+    /// The Recycle Bin, when it's on the dock: drawn as an app is.
+    pub bin: Option<TaskCell>,
     /// The tray icons kept on the dock (a missing picture leaves a gap).
     pub tray: Vec<Option<ID2D1Bitmap1>>,
     /// The "^" button when icons are kept off the dock: whether its
@@ -760,6 +764,7 @@ impl Bar {
         let contents = Contents {
             no_start: !scene.start,
             tasks: scene.tasks.len(),
+            bin: scene.bin.is_some(),
             tray: scene.tray.len(),
             chevron: scene.chevron.is_some(),
             search: scene.search,
@@ -845,7 +850,7 @@ impl Bar {
                 Some(t) => RectF { y: 0.0, h: t, ..*r },
                 None => *r,
             };
-            let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_));
+            let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_) | BarHit::Bin);
             let grows = app && full.is_some();
             let r = match hit {
                 BarHit::Tray(_) | BarHit::Chevron | BarHit::Mic | BarHit::Sound | BarHit::Quick
@@ -957,6 +962,7 @@ pub(super) fn hits_of(p: &DockParts) -> Vec<(RectF, BarHit)> {
     v.extend(p.search.map(|r| (r, BarHit::Search)));
     v.extend(p.tasks.iter().enumerate().map(|(i, r)| (*r, BarHit::Task(i))));
     v.extend(p.more.map(|r| (r, BarHit::More)));
+    v.extend(p.bin.map(|r| (r, BarHit::Bin)));
     v.extend(p.chevron.map(|r| (r, BarHit::Chevron)));
     v.extend(p.tray.iter().enumerate().map(|(i, r)| (*r, BarHit::Tray(i))));
     v.extend(p.mic.map(|r| (r, BarHit::Mic)));
@@ -1042,6 +1048,9 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     }
     if let Some(more) = parts.more {
         p.icon(GLYPH_MORE, more, ICON * 0.75 * look.icons, theme.text);
+    }
+    if let (Some(cell), Some(bin)) = (parts.bin, &scene.bin) {
+        task(p, cell, bin, scene.accent, look);
     }
     let faint = Rgba(theme.subtext.0, theme.subtext.1, theme.subtext.2, 0x50);
     let d = parts.divider;
@@ -1488,12 +1497,13 @@ mod tests {
             sound: Some(Sound::of(0.5, false)), quick: true, tray: vec![None], chevron: Some(false),
             desktop: true, desktop_line: true, highlight: true,
             tasks: vec![TaskCell { icon: None, large: None, running: true, active: false, flashing: false, badge: None }],
+            bin: Some(TaskCell { icon: None, large: None, running: false, active: false, flashing: false, badge: None }),
         };
         let main = make().with_tray(true);
         let second = make().with_tray(false);
         assert!(main.mic.is_some() && main.quick && main.desktop && main.tray.len() == 1);
         assert_eq!(second.clock, main.clock);
-        assert!(second.start && second.search && second.tasks.len() == 1);
+        assert!(second.start && second.search && second.tasks.len() == 1 && second.bin.is_some());
         assert!(second.tray.is_empty() && second.chevron.is_none());
         assert!(second.mic.is_none() && second.lang.is_none() && second.battery.is_none());
         assert!(second.net.is_none() && second.net_rates.is_none() && second.sound.is_none());
@@ -1678,7 +1688,7 @@ mod tests {
             flashing: false,
         };
         let contents = Contents {
-            search: true, tasks: 8, chevron: true, mic: true, lang: true, net: true,
+            search: true, tasks: 8, bin: true, chevron: true, mic: true, lang: true, net: true,
             net_speed: true, battery: true, clock: true, desktop: true, ..Contents::default()
         };
         let w = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
@@ -1712,6 +1722,7 @@ mod tests {
                 sound: Some(Sound::of(0.5, false)),
                 quick: false,
                 tasks,
+                bin: Some(app(p, '\u{E74D}', Rgba(0x64, 0x74, 0x8B, 0xFF), (false, false), None)),
                 tray: Vec::new(),
                 chevron: Some(false),
                 desktop: true,

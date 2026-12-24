@@ -152,6 +152,7 @@ Drop files here	שחרר קבצים כאן
 Drop pictures, videos or documents here	שחרר כאן תמונות, סרטונים או מסמכים
 Duplicate	שכפל
 Dynamic Island and dock	אי דינמי ותחנת עגינה
+Empty Recycle Bin	רוקן את סל המיחזור
 Empty pill	גלולה ריקה
 End	סיים
 End task	סיים משימה
@@ -410,6 +411,7 @@ Open {}	פתח את {}
 Opens or closes the island from any app	פותח או סוגר את האי מכל אפליקציה
 Opens Windows' search	פותח את החיפוש של Windows
 Opens the Search tab from any app	פותח את כרטיסיית החיפוש מכל יישום
+Opens with a click; drop files on it to delete them	נפתח בלחיצה; גררו אליו קבצים כדי למחוק אותם
 Or copy a website's link or a program's path, then press Paste link.	או העתק קישור לאתר או נתיב של תוכנה, ולאחר מכן לחץ על "הדבק קישור".
 Over maximised windows	מעל חלונות מוגדלים
 PC screen only	מסך המחשב בלבד
@@ -460,6 +462,7 @@ Rain	גשם
 Ready to paste; each one is saved in your Screenshots folder too	מוכן להדבקה; כל אחד נשמר גם בתיקיית צילומי המסך שלך
 Recent	אחרונים
 Recovery	שחזור
+Recycle Bin	סל המיחזור
 Reminder	תזכורת
 Remote Desktop	שולחן עבודה מרוחק
 Remove	הסר

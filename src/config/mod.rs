@@ -690,6 +690,8 @@ pub struct TaskbarCfg {
     pub speed: BarSpeed,
     /// On a dock down a side: start its icons at the top or centre them.
     pub vertical_align: VerticalAlign,
+    /// The Recycle Bin after the apps (#364).
+    pub recycle_bin: bool,
     /// A thin strip at the end that shows the desktop.
     pub desktop: bool,
     /// The short line on that strip; it lights up under the pointer either way.
@@ -759,6 +761,7 @@ impl Default for TaskbarCfg {
             highlight: true,
             speed: BarSpeed::Normal,
             vertical_align: VerticalAlign::Centre,
+            recycle_bin: false,
             desktop: false,
             desktop_line: true,
             search: true,
@@ -1197,6 +1200,12 @@ clock = true
         assert!(parse("[music]
 tint = true
 ").unwrap().music.tint);
+    }
+
+    #[test]
+    fn the_recycle_bin_is_on_the_dock_only_when_asked_for() {
+        assert!(!TaskbarCfg::default().recycle_bin);
+        assert!(parse("[taskbar]\nrecycle_bin = true").unwrap().taskbar.recycle_bin);
     }
 
     #[test]

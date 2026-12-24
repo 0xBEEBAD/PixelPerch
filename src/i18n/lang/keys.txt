@@ -150,6 +150,7 @@ Drop files here
 Drop pictures, videos or documents here
 Duplicate
 Dynamic Island and dock
+Empty Recycle Bin
 Empty pill
 End
 End task
@@ -417,6 +418,7 @@ Open {}
 Opens Windows' search
 Opens or closes the island from any app
 Opens the Search tab from any app
+Opens with a click; drop files on it to delete them
 Or copy a website's link or a program's path, then press Paste link.
 Other screen
 Over maximised windows
@@ -469,6 +471,7 @@ Rain
 Ready to paste; each one is saved in your Screenshots folder too
 Recent
 Recovery
+Recycle Bin
 Reminder
 Remote Desktop
 Remove

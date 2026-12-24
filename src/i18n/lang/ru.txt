@@ -53,6 +53,7 @@ Ctrl+Shift+Space	Ctrl+Shift+Пробел
 Device Manager	Диспетчер устройств
 Disk Management	Управление дисками
 Do you like PixelPerch?	Вам нравится PixelPerch?
+Empty Recycle Bin	Очистить корзину
 Environment variables	Переменные среды
 Group Policy	Групповая политика
 Hover	Наведение
@@ -61,9 +62,11 @@ Network connections	Сетевые подключения
 Open island	Открыть остров
 Open island key	Клавиша открытия острова
 Opens or closes the island from any app	Открывает или закрывает остров из любого приложения
+Opens with a click; drop files on it to delete them	Открывается щелчком; перетащите на неё файлы, чтобы удалить их
 Point at the closed island, or click it	Наведите курсор на закрытый остров или нажмите на него
 Power plans	Схемы электропитания
 Programs and Features	Программы и компоненты
+Recycle Bin	Корзина
 Screen {}	Экран {}
 Brightness can't be changed on this screen	Яркость этого экрана нельзя изменить
 Busy	Занят

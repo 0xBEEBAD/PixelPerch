@@ -269,6 +269,7 @@ Windows' taskbar:
 - tray icons (on the main screen or on every one), battery, microphone, and a
   clock if you want one
 - unread notifications counted on the apps
+- the Recycle Bin, if you want it: click to open, drop files on it to delete them
 - at the bottom, top, left or right, on one screen or all
 - hanging from the edge like the island, or floating
 - hidden while a window is maximised, always, or never; an app that flashes for

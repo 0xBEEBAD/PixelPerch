@@ -45,6 +45,8 @@ pub struct DockParts {
     pub tasks: Vec<RectF>,
     /// Shown when not every app fits; lists the rest.
     pub more: Option<RectF>,
+    /// The Recycle Bin, after the apps, when it's switched on (#364).
+    pub bin: Option<RectF>,
     pub divider: RectF,
     /// The "^" button for tray icons kept off the dock.
     pub chevron: Option<RectF>,
@@ -74,6 +76,7 @@ pub struct Contents {
     pub no_start: bool,
     pub search: bool,
     pub tasks: usize,
+    pub bin: bool,
     pub tray: usize,
     pub chevron: bool,
     pub mic: bool,
@@ -92,7 +95,7 @@ pub struct Contents {
 
 impl Contents {
     const EMPTY: Self = Self {
-        no_start: false, search: false, tasks: 0, tray: 0, chevron: false,
+        no_start: false, search: false, tasks: 0, bin: false, tray: 0, chevron: false,
         mic: false, lang: false, net: false, net_speed: false, sound: false,
         quick: false, battery: false, clock: false, desktop: false,
         status_order: DEFAULT_STATUS_ORDER,
@@ -108,7 +111,7 @@ impl Default for Contents {
 /// Lays out a dock `thick` DIPs thick that may be at most `max_len` long,
 /// with Start's and the apps' buttons `button` long.
 pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents, button: f32) -> DockParts {
-    let Contents { no_start, search, tasks, tray, chevron, mic, lang, net, net_speed, sound, quick, battery, clock, desktop, status_order } = contents;
+    let Contents { no_start, search, tasks, bin, tray, chevron, mic, lang, net, net_speed, sound, quick, battery, clock, desktop, status_order } = contents;
     // The status area grows with the apps' icons, so the tray and the rest
     // stay in the same proportion to them.
     let k = button / BUTTON_W;
@@ -141,7 +144,8 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let tail = divider_len + if chevron { chevron_w } else { 0.0 } + tray_w * tray as f32 + mic_len + lang_len + icons_len + battery_len + clock_len + desktop_len;
     let search_len = if search { button } else { 0.0 };
     let start_len = if no_start { 0.0 } else { button };
-    let fixed = DOCK_PAD + start_len + search_len + tail + DOCK_PAD;
+    let bin_len = if bin { button } else { 0.0 };
+    let fixed = DOCK_PAD + start_len + search_len + bin_len + tail + DOCK_PAD;
 
     // When the apps don't fit, keep a slot for "more".
     let (shown, more) = if fixed + button * tasks as f32 <= max_len {
@@ -160,8 +164,9 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let search = search.then(|| take(search_len));
     let task_cells = (0..shown).map(|_| take(button)).collect();
     let more = more.then(|| take(button));
+    let bin = bin.then(|| take(bin_len));
     let divider = take(divider_len);
-    let mut parts = DockParts { start, search, tasks: task_cells, more, divider, ..DockParts::default() };
+    let mut parts = DockParts { start, search, tasks: task_cells, more, bin, divider, ..DockParts::default() };
     for item in status_order {
         match item {
             StatusItem::Tray => {
@@ -193,7 +198,7 @@ pub fn stretch(parts: &DockParts, span: f32, vertical: bool, top: bool) -> DockP
         return parts.clone();
     }
     let along = |r: &RectF| if vertical { (r.y, r.h) } else { (r.x, r.w) };
-    let last = parts.more.or(parts.tasks.last().copied()).unwrap_or(parts.start);
+    let last = parts.bin.or(parts.more).or(parts.tasks.last().copied()).unwrap_or(parts.start);
     let (from, _) = along(&parts.start);
     let (at, len) = along(&last);
     let head = if vertical && top { 0.0 } else { ((span - from - (at + len)) / 2.0).clamp(0.0, room) };
@@ -205,6 +210,7 @@ pub fn stretch(parts: &DockParts, span: f32, vertical: bool, top: bool) -> DockP
         search: parts.search.map(h),
         tasks: parts.tasks.iter().copied().map(h).collect(),
         more: parts.more.map(h),
+        bin: parts.bin.map(h),
         divider: t(parts.divider),
         chevron: parts.chevron.map(t),
         tray: parts.tray.iter().copied().map(t).collect(),
@@ -230,6 +236,7 @@ impl DockParts {
             search: self.search.map(m),
             tasks: self.tasks.iter().copied().map(m).collect(),
             more: self.more.map(m),
+            bin: self.bin.map(m),
             divider: m(self.divider),
             chevron: self.chevron.map(m),
             tray: self.tray.iter().copied().map(m).collect(),
@@ -279,6 +286,37 @@ mod tests {
                 assert_eq!(cells.map(|r| r.x), [6.0, 42.0, 55.0, 81.0, 111.0, 141.0, 171.0, 219.0, 295.0, 325.0, 355.0, 417.0, 491.0]);
                 assert_eq!(p.len, 519.0);
             }
+        }
+    }
+
+    #[test]
+    fn the_recycle_bin_stands_after_the_apps_and_never_makes_way_for_them() {
+        for vertical in [false, true] {
+            let at = |r: RectF| if vertical { (r.y, r.h) } else { (r.x, r.w) };
+            let with = |tasks, max| layout_dock(48.0, max, vertical, Contents { tasks, bin: true, clock: true, ..Contents::default() }, BUTTON_W);
+            let p = with(3, 2000.0);
+            let (last, bin, divider) = (at(p.tasks[2]), at(p.bin.unwrap()), at(p.divider));
+            assert_eq!((bin.0, bin.1), (last.0 + last.1, BUTTON_W));
+            assert_eq!(divider.0, bin.0 + bin.1);
+            let without = layout_dock(48.0, 2000.0, vertical, Contents { tasks: 3, clock: true, ..Contents::default() }, BUTTON_W);
+            assert_eq!((p.len, without.bin), (without.len + BUTTON_W, None));
+            // Too many apps: "more", then the bin, still within the screen.
+            let full = with(30, 500.0);
+            let (more, bin) = (at(full.more.unwrap()), at(full.bin.unwrap()));
+            assert_eq!(bin.0, more.0 + more.1);
+            assert!(full.len <= 500.0 && !full.tasks.is_empty());
+        }
+    }
+
+    #[test]
+    fn on_a_full_width_dock_the_recycle_bin_stays_with_the_apps() {
+        for vertical in [false, true] {
+            let at = |r: RectF| if vertical { r.y } else { r.x };
+            let fit = layout_dock(48.0, 2000.0, vertical, Contents { tasks: 3, bin: true, clock: true, ..Contents::default() }, BUTTON_W);
+            let full = stretch(&fit, 1500.0, vertical, false);
+            assert_eq!(at(full.bin.unwrap()) - at(full.tasks[2]), BUTTON_W);
+            let (start, end) = (at(full.start), at(full.bin.unwrap()) + BUTTON_W);
+            assert!((start + end - 1500.0).abs() < 0.01, "centred with it: {start} {end}");
         }
     }
 

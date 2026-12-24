@@ -1,13 +1,14 @@
 //! Files dragged onto the dock: dropped on an app they open with it;
 //! resting on a running app brings its window forward, to drop them there;
-//! a program or shortcut dropped beside the apps is pinned.
+//! a program or shortcut dropped beside the apps is pinned; anything dropped
+//! on the Recycle Bin goes into it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, POINTL};
 use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance, DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
 use windows::Win32::System::Ole::{
-    CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, RegisterDragDrop, ReleaseStgMedium,
+    CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, RegisterDragDrop, ReleaseStgMedium,
     RevokeDragDrop,
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
@@ -24,7 +25,7 @@ use super::buttons::now_ms;
 use super::hide::Place;
 use super::pins::{self, PinTarget};
 use super::tasks::Group;
-use super::{Host, enter};
+use super::{Host, bin, enter};
 use crate::clipboard::watch::files_in;
 use crate::log;
 
@@ -43,9 +44,10 @@ pub(super) struct DragOver {
 #[implement(IDropTarget)]
 struct Target {
     hwnd: isize,
-    /// The drag carries files; some could be pinned.
+    /// The drag carries files; some could be pinned; all could be recycled.
     has_files: AtomicBool,
     can_pin: AtomicBool,
+    can_recycle: AtomicBool,
 }
 
 /// What a drag brings.
@@ -53,6 +55,7 @@ struct Target {
 struct Carried {
     files: bool,
     can_pin: bool,
+    can_recycle: bool,
 }
 
 fn hdrop_format() -> FORMATETC {
@@ -71,7 +74,11 @@ pub fn dropped_files(data: &IDataObject) -> Vec<String> {
 impl Target {
     fn over(&self, pt: &POINTL) -> DROPEFFECT {
         let hwnd = HWND(self.hwnd as *mut _);
-        let carried = Carried { files: self.has_files.load(Ordering::Relaxed), can_pin: self.can_pin.load(Ordering::Relaxed) };
+        let carried = Carried {
+            files: self.has_files.load(Ordering::Relaxed),
+            can_pin: self.can_pin.load(Ordering::Relaxed),
+            can_recycle: self.can_recycle.load(Ordering::Relaxed),
+        };
         enter(|slot| slot.as_mut().map(|h| h.drag_over(hwnd, pt.x, pt.y, carried))).flatten().unwrap_or(DROPEFFECT_NONE)
     }
 }
@@ -81,6 +88,7 @@ impl IDropTarget_Impl for Target_Impl {
         let files = data.as_ref().map(dropped_files).unwrap_or_default();
         self.has_files.store(!files.is_empty(), Ordering::Relaxed);
         self.can_pin.store(pinnable(&files).next().is_some(), Ordering::Relaxed);
+        self.can_recycle.store(bin::takes(&files), Ordering::Relaxed);
         self.set(effect, pt);
         Ok(())
     }
@@ -97,34 +105,51 @@ impl IDropTarget_Impl for Target_Impl {
     }
 
     fn Drop(&self, data: Ref<IDataObject>, _keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
-        self.set(effect, pt);
+        let agreed = self.set(effect, pt);
         let files = data.as_ref().map(dropped_files).unwrap_or_default();
         let hwnd = HWND(self.hwnd as *mut _);
         enter(|slot| {
             for h in slot.iter_mut() {
-                h.dropped(hwnd, pt.x, pt.y, &files);
+                h.dropped(hwnd, pt.x, pt.y, &files, agreed);
                 h.drag_left(hwnd);
             }
         });
+        // SAFETY: as in `set`.
+        if let Some(e) = unsafe { effect.as_mut() } {
+            *e = reported(agreed);
+        }
         Ok(())
     }
 }
 
 impl Target_Impl {
     /// What a drop here would do, within what the source allows.
-    fn set(&self, effect: *mut DROPEFFECT, pt: &POINTL) {
+    fn set(&self, effect: *mut DROPEFFECT, pt: &POINTL) -> DROPEFFECT {
         let want = self.over(pt);
         // SAFETY: OLE passes a valid effect for the call (checked anyway).
-        if let Some(e) = unsafe { effect.as_mut() } {
-            let allowed = DROPEFFECT(e.0 & want.0);
-            *e = if allowed.0 == 0 && want.0 != 0 { DROPEFFECT(e.0 & DROPEFFECT_COPY.0) } else { allowed };
-        }
+        let Some(e) = (unsafe { effect.as_mut() }) else { return DROPEFFECT_NONE };
+        *e = within(*e, want);
+        *e
     }
+}
+
+/// What the dock wants to do with a drag, within what its source `offers`.
+/// Opening and pinning leave the files where they are, so a copy does too;
+/// the bin takes them away, and only from a source that lets them go.
+fn within(offers: DROPEFFECT, want: DROPEFFECT) -> DROPEFFECT {
+    let allowed = DROPEFFECT(offers.0 & want.0);
+    if allowed.0 == 0 && want.0 != 0 && want != DROPEFFECT_MOVE { DROPEFFECT(offers.0 & DROPEFFECT_COPY.0) } else { allowed }
+}
+
+/// What the source hears was done. Never a move: it would then delete the
+/// files itself, for good, while Windows is still putting them in the bin.
+fn reported(done: DROPEFFECT) -> DROPEFFECT {
+    if done == DROPEFFECT_MOVE { DROPEFFECT_NONE } else { done }
 }
 
 /// Lets `hwnd` take drags.
 pub(super) fn accept(hwnd: HWND) {
-    let target: IDropTarget = Target { hwnd: hwnd.0 as isize, has_files: AtomicBool::new(false), can_pin: AtomicBool::new(false) }.into();
+    let target: IDropTarget = Target { hwnd: hwnd.0 as isize, has_files: AtomicBool::new(false), can_pin: AtomicBool::new(false), can_recycle: AtomicBool::new(false) }.into();
     if let Err(e) = unsafe { RegisterDragDrop(hwnd, &target) } {
         log::debug(&format!("taskbar: no drops: {e}"));
     }
@@ -144,7 +169,7 @@ fn quoted(path: &str) -> String {
 
 /// Only whole paths go on a command line: never a switch, a quote or a
 /// control character.
-fn sound(path: &str) -> bool {
+pub(super) fn sound(path: &str) -> bool {
     let whole = path.starts_with(r"\\") || path.as_bytes().get(1..3) == Some(&b":\\"[..]);
     whole && !path.chars().any(|c| c.is_control() || c == '"')
 }
@@ -198,6 +223,9 @@ impl Host {
         self.set_hover(i, part);
         let Some(BarHit::Task(g)) = part else {
             self.over = DragOver::default();
+            if part == Some(BarHit::Bin) {
+                return if carried.can_recycle { DROPEFFECT_MOVE } else { DROPEFFECT_NONE };
+            }
             return if carried.can_pin { DROPEFFECT_LINK } else { DROPEFFECT_NONE };
         };
         let Some(group) = self.bar_groups(i).get(g).cloned() else { return DROPEFFECT_NONE };
@@ -225,13 +253,22 @@ impl Host {
         }
     }
 
-    fn dropped(&mut self, hwnd: HWND, x: i32, y: i32, files: &[String]) {
-        let files: Vec<String> = files.iter().filter(|f| sound(f)).cloned().collect();
+    /// Files dropped at (`x`, `y`), with what their source `agreed` to.
+    fn dropped(&mut self, hwnd: HWND, x: i32, y: i32, files: &[String], agreed: DROPEFFECT) {
         let Some(i) = self.bar_index(hwnd) else { return };
+        let part = self.bars[i].hit(x - self.bars[i].rect.left, y - self.bars[i].rect.top);
+        if part == Some(BarHit::Bin) || agreed == DROPEFFECT_MOVE {
+            // Only where both say so: nothing else ever deletes a file.
+            if part == Some(BarHit::Bin) && agreed == DROPEFFECT_MOVE {
+                bin::recycle(files.to_vec());
+            }
+            return;
+        }
+        let files: Vec<String> = files.iter().filter(|f| sound(f)).cloned().collect();
         if files.is_empty() {
             return;
         }
-        match self.bars[i].hit(x - self.bars[i].rect.left, y - self.bars[i].rect.top) {
+        match part {
             Some(BarHit::Task(g)) => {
                 if let Some(group) = self.bar_groups(i).get(g).cloned()
                     && !self.open_files(&group, &files)
@@ -279,6 +316,25 @@ mod tests {
     fn only_whole_paths_are_passed_to_programs() {
         assert!(sound(r"C:\a.txt") && sound(r"\\server\share\a.txt"));
         assert!(!sound("-switch") && !sound(r"a.txt") && !sound("C:\\a\" /evil") && !sound("C:\\a\nb"));
+    }
+
+    #[test]
+    fn the_bin_takes_files_only_from_a_source_that_lets_them_go() {
+        let all = DROPEFFECT(DROPEFFECT_COPY.0 | DROPEFFECT_MOVE.0 | DROPEFFECT_LINK.0);
+        assert_eq!(within(all, DROPEFFECT_MOVE), DROPEFFECT_MOVE);
+        let copies = DROPEFFECT(DROPEFFECT_COPY.0 | DROPEFFECT_LINK.0);
+        assert_eq!(within(copies, DROPEFFECT_MOVE), DROPEFFECT_NONE, "a browser's download stays");
+        // Pinning and opening take a copy where a link isn't offered.
+        assert_eq!(within(DROPEFFECT_COPY, DROPEFFECT_LINK), DROPEFFECT_COPY);
+        assert_eq!(within(all, DROPEFFECT_LINK), DROPEFFECT_LINK);
+        assert_eq!(within(all, DROPEFFECT_NONE), DROPEFFECT_NONE);
+    }
+
+    #[test]
+    fn a_source_never_hears_of_a_move_and_deletes_nothing_itself() {
+        assert_eq!(reported(DROPEFFECT_MOVE), DROPEFFECT_NONE);
+        assert_eq!(reported(DROPEFFECT_COPY), DROPEFFECT_COPY);
+        assert_eq!(reported(DROPEFFECT_LINK), DROPEFFECT_LINK);
     }
 
     #[test]

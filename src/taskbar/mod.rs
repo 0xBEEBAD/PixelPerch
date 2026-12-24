@@ -17,6 +17,7 @@ mod net;
 mod ontop;
 pub mod badges;
 pub mod bar;
+mod bin;
 mod buttons;
 pub mod clock;
 mod drag;
@@ -73,7 +74,7 @@ use windows::core::w;
 
 use crate::config::{BatteryOpens, Config, TaskbarCfg, Theme};
 use crate::controls::system::send_keys;
-use crate::events::{AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_APPBAR, WM_APP_NET, WM_APP_NUMBER, WM_APP_PINS, WM_APP_TASKS};
+use crate::events::{AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_APPBAR, WM_APP_BIN, WM_APP_BIN_FULL, WM_APP_NET, WM_APP_NUMBER, WM_APP_PINS, WM_APP_TASKS};
 use windows::Win32::UI::Shell::ABN_POSCHANGED;
 use crate::layout::RectI;
 use crate::log;
@@ -119,6 +120,8 @@ const TIMER_NET_LIVE: usize = 16;
 const TIMER_TRAY_MENU: usize = 17;
 /// The docks come above other topmost windows once the windows have settled.
 const TIMER_RAISE: usize = 18;
+/// A look into the Recycle Bin once it has settled.
+const TIMER_BIN: usize = 19;
 /// Longer than Windows takes to bring every window back after Win+D.
 const RAISE_MS: u32 = 700;
 const LANG_MS: u32 = 300;
@@ -189,6 +192,10 @@ enum Deferred {
     Pins,
     /// The network connection changed.
     Net,
+    /// The Recycle Bin changed.
+    BinNews,
+    /// Whether anything is in it.
+    BinFull(bool),
     /// A shell hook message (code, lParam).
     Shell(usize, isize),
     /// A window was cloaked or uncloaked.
@@ -233,6 +240,7 @@ enum RightMenu {
     WinX,
     Task(usize),
     Tray(usize),
+    Bin,
     Nothing,
     Dock,
 }
@@ -242,6 +250,7 @@ fn right_menu(hit: Option<BarHit>) -> RightMenu {
         Some(BarHit::Start) => RightMenu::WinX,
         Some(BarHit::Task(g)) => RightMenu::Task(g),
         Some(BarHit::Tray(k)) => RightMenu::Tray(k),
+        Some(BarHit::Bin) => RightMenu::Bin,
         Some(BarHit::More) => RightMenu::Nothing,
         _ => RightMenu::Dock,
     }
@@ -308,6 +317,10 @@ struct Host {
     speed: Option<net::Speed>,
     /// The speed that always shows, when it is on.
     live: Option<net::Live>,
+    /// Whether anything is in the Recycle Bin, as its button last showed it.
+    bin_full: bool,
+    /// News of the Recycle Bin, while it is on the dock.
+    bin_watch: Option<bin::Watch>,
     /// Battery and power source notifications, on the first bar.
     power: Vec<HPOWERNOTIFY>,
     /// Running windows and pins, grouped into buttons.
@@ -400,6 +413,8 @@ fn run(job: Deferred) {
         Deferred::Number(n, new) => slot.iter_mut().for_each(|h| h.on_number(n, new)),
         Deferred::Pins => slot.iter_mut().for_each(Host::on_windows_pins),
         Deferred::Net => slot.iter_mut().for_each(Host::on_net_changed),
+        Deferred::BinNews => slot.iter().for_each(Host::on_bin_news),
+        Deferred::BinFull(full) => slot.iter_mut().for_each(|h| h.on_bin_full(full)),
     });
 }
 
@@ -444,6 +459,7 @@ fn sync_in_place(h: &mut Host, cfg: &Config, pins_changed: bool) {
         h.close_flyout();
     }
     h.arm_live_speed();
+    h.watch_bin();
     h.redraw_all();
     h.keep_space();
     h.refresh_hiding();
@@ -539,6 +555,14 @@ pub fn route(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
             QUEUE.with_borrow_mut(|q| q.push_back(Deferred::Net));
             return Some(LRESULT(0));
         }
+        if msg == WM_APP_BIN {
+            QUEUE.with_borrow_mut(|q| q.push_back(Deferred::BinNews));
+            return Some(LRESULT(0));
+        }
+        if msg == WM_APP_BIN_FULL {
+            QUEUE.with_borrow_mut(|q| q.push_back(Deferred::BinFull(wp.0 != 0)));
+            return Some(LRESULT(0));
+        }
         if msg == WM_APP_PINS {
             QUEUE.with_borrow_mut(|q| q.push_back(Deferred::Pins));
             return Some(LRESULT(0));
@@ -603,6 +627,8 @@ impl Host {
             net: net::link(),
             speed: None,
             live: None,
+            bin_full: false,
+            bin_watch: None,
             power: Vec::new(),
             tasks: TaskList::new(),
             front: None,
@@ -657,6 +683,7 @@ impl Host {
         h.refresh_hiding();
         h.arm_clock();
         h.arm_live_speed();
+        h.watch_bin();
         h.watch_power();
         Some(h)
     }
@@ -717,6 +744,7 @@ impl Host {
         self.icons.clear();
         self.unwatch_power();
         self.unwatch_tasks();
+        self.bin_watch = None;
         self.bars.clear();
         self.add_bars(geometry::wanted_monitors(&monitors::enumerate(), self.cfg.monitors));
         self.report_to_first_bar();
@@ -729,6 +757,7 @@ impl Host {
         self.arm_clock();
         self.watch_power();
         self.watch_tasks();
+        self.watch_bin();
         self.place_tray();
     }
 
@@ -858,6 +887,7 @@ impl Host {
     fn scene(&mut self, i: usize) -> BarScene {
         let hwnd = self.bars[i].hwnd;
         let tasks = self.task_cells(i);
+        let bin = self.cfg.recycle_bin.then(|| self.bin_cell(i));
         let (tray, chevron) = self.tray_scene(i);
         BarScene {
             clock: self.cfg.clock.then(|| if self.side.is_vertical() { clock::clock_text_short() } else { clock::clock_text() }),
@@ -874,6 +904,7 @@ impl Host {
             sound: self.sound.filter(|_| self.cfg.sound),
             quick: self.cfg.quick.shows(self.battery.is_some()),
             tasks,
+            bin,
             tray,
             chevron,
             desktop: self.cfg.desktop,
@@ -1376,6 +1407,9 @@ impl Host {
             WM_APP_NUMBER => self.on_number(wp.0, lp.0 != 0),
             WM_APP_PINS => self.on_windows_pins(),
             WM_APP_NET => self.on_net_changed(),
+            WM_APP_BIN => self.on_bin_news(),
+            WM_APP_BIN_FULL => self.on_bin_full(wp.0 != 0),
+            WM_TIMER if wp.0 == TIMER_BIN => self.on_bin_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_NET => self.on_speed_timer(),
             WM_TIMER if wp.0 == TIMER_NET_LIVE => self.on_live_timer(),
             // The end of a drag isn't a click.
@@ -1482,6 +1516,7 @@ impl Host {
                     RightMenu::WinX => send_keys(&WIN_X),
                     RightMenu::Task(g) => self.task_menu(i, g),
                     RightMenu::Tray(k) => self.click_tray(i, k, msg),
+                    RightMenu::Bin => self.bin_menu(i),
                     RightMenu::Nothing => {}
                     RightMenu::Dock => self.dock_menu(i, x, y),
                 }
@@ -1591,6 +1626,7 @@ fn click(h: BarHit, tx: &EventSender, battery: BatteryOpens, quick_was_open: boo
         BarHit::Clock => send_keys(&[win, u16::from(b'N')]),
         BarHit::Desktop => send_keys(&[win, u16::from(b'D')]),
         BarHit::Mic => crate::controls::system::open(tray::MIC_SETTINGS),
+        BarHit::Bin => bin::open(),
         BarHit::Battery | BarHit::Quick | BarHit::Sound => match battery {
             BatteryOpens::Island => tx.send(AppEvent::OpenControls),
             BatteryOpens::Windows => quick::toggle(quick_was_open),
@@ -1611,6 +1647,7 @@ impl Drop for Host {
         self.flyout = None;
         self.fading.clear();
         self.unwatch_power();
+        self.bin_watch = None;
         if let Some(w) = self.watching.take() {
             winwatch::stop(HWND(w as *mut _));
             SHELL_MSG.set(0);
@@ -1684,7 +1721,7 @@ mod tests {
 
     #[test]
     fn the_dock_timers_never_share_an_id() {
-        let ids = [TIMER_CLOCK, TIMER_FADE, TIMER_EXPLORER, TIMER_LENS, TIMER_LOOK, TIMER_SPACE, TIMER_DEAD, TIMER_LANG, TIMER_NET, TIMER_LANG_WATCH, TIMER_NET_LIVE, TIMER_TRAY_MENU, TIMER_RAISE];
+        let ids = [TIMER_CLOCK, TIMER_FADE, TIMER_EXPLORER, TIMER_LENS, TIMER_LOOK, TIMER_SPACE, TIMER_DEAD, TIMER_LANG, TIMER_NET, TIMER_LANG_WATCH, TIMER_NET_LIVE, TIMER_TRAY_MENU, TIMER_RAISE, TIMER_BIN, peekbar::TIMER_PEEK, peekbar::TIMER_AIM, tuck::TIMER_EDGE, tuck::TIMER_AWAY];
         let mut seen = std::collections::HashSet::new();
         assert!(ids.iter().all(|i| seen.insert(*i)), "{ids:?}");
         // Win+Space changes it without a reliable word from Windows (#37),
@@ -1704,6 +1741,7 @@ mod tests {
         assert_eq!(right_menu(Some(BarHit::Start)), RightMenu::WinX);
         assert_eq!(right_menu(Some(BarHit::Task(2))), RightMenu::Task(2));
         assert_eq!(right_menu(Some(BarHit::More)), RightMenu::Nothing);
+        assert_eq!(right_menu(Some(BarHit::Bin)), RightMenu::Bin);
         assert_eq!(right_menu(None), RightMenu::Dock, "an empty part keeps the dock's menu");
         assert_eq!(right_menu(Some(BarHit::Clock)), RightMenu::Dock);
         assert_eq!(WIN_X, [VK_LWIN.0, b'X' as u16]);

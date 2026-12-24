@@ -52,6 +52,7 @@ Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	Trình quản lý thiết bị
 Disk Management	Quản lý ổ đĩa
 Do you like PixelPerch?	Bạn có thích PixelPerch không?
+Empty Recycle Bin	Dọn sạch Thùng rác
 Environment variables	Biến môi trường
 Group Policy	Chính sách nhóm
 Hover	Di chuột
@@ -60,9 +61,11 @@ Network connections	Kết nối mạng
 Open island	Mở đảo
 Open island key	Phím mở đảo
 Opens or closes the island from any app	Mở hoặc đóng đảo từ bất kỳ ứng dụng nào
+Opens with a click; drop files on it to delete them	Mở bằng một cú nhấp; thả tệp vào để xóa
 Point at the closed island, or click it	Di chuột vào đảo đã đóng hoặc nhấp vào đó
 Power plans	Gói nguồn điện
 Programs and Features	Chương trình và tính năng
+Recycle Bin	Thùng rác
 Screen {}	Màn hình {}
 Brightness can't be changed on this screen	Không thể đổi độ sáng trên màn hình này
 Busy	Bận

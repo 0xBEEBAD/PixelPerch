@@ -53,6 +53,7 @@ Ctrl+Shift+Space	Ctrl+Mayús+Espacio
 Device Manager	Administrador de dispositivos
 Disk Management	Administración de discos
 Do you like PixelPerch?	¿Le gusta PixelPerch?
+Empty Recycle Bin	Vaciar Papelera de reciclaje
 Environment variables	Variables de entorno
 Group Policy	Directiva de grupo
 Hover	Pasar el puntero
@@ -61,9 +62,11 @@ Network connections	Conexiones de red
 Open island	Abrir isla
 Open island key	Tecla para abrir la isla
 Opens or closes the island from any app	Abre o cierra la isla desde cualquier aplicación
+Opens with a click; drop files on it to delete them	Se abre con un clic; suelta archivos encima para eliminarlos
 Point at the closed island, or click it	Apunte a la isla cerrada o haga clic en ella
 Power plans	Planes de energía
 Programs and Features	Programas y características
+Recycle Bin	Papelera de reciclaje
 Screen {}	Pantalla {}
 Brightness can't be changed on this screen	No se puede cambiar el brillo de esta pantalla
 Busy	Ocupado

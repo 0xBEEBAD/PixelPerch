@@ -53,6 +53,7 @@ Ctrl+Shift+Space	Strg+Umschalt+Leertaste
 Device Manager	Geräte-Manager
 Disk Management	Datenträgerverwaltung
 Do you like PixelPerch?	Gefällt Ihnen PixelPerch?
+Empty Recycle Bin	Papierkorb leeren
 Environment variables	Umgebungsvariablen
 Group Policy	Gruppenrichtlinie
 Hover	Darüberfahren
@@ -61,9 +62,11 @@ Network connections	Netzwerkverbindungen
 Open island	Insel öffnen
 Open island key	Taste zum Öffnen der Insel
 Opens or closes the island from any app	Öffnet oder schließt die Insel aus jeder beliebigen App
+Opens with a click; drop files on it to delete them	Öffnet sich mit einem Klick; Dateien zum Löschen darauf ziehen
 Point at the closed island, or click it	Zeiger auf die geschlossene Insel bewegen oder darauf klicken
 Power plans	Energiesparpläne
 Programs and Features	Programme und Features
+Recycle Bin	Papierkorb
 Screen {}	Bildschirm {}
 Brightness can't be changed on this screen	Helligkeit ist auf diesem Bildschirm nicht änderbar
 Busy	Gebucht

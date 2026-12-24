@@ -54,6 +54,7 @@ Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	Aygıt Yöneticisi
 Disk Management	Disk Yönetimi
 Do you like PixelPerch?	PixelPerch'ü beğendiniz mi?
+Empty Recycle Bin	Geri Dönüşüm Kutusu'nu boşalt
 Environment variables	Ortam değişkenleri
 Group Policy	Grup İlkesi
 Hover	Üzerine gelme
@@ -62,9 +63,11 @@ Network connections	Ağ bağlantıları
 Open island	Adayı aç
 Open island key	Ada açma tuşu
 Opens or closes the island from any app	Herhangi bir uygulamadan adayı açar veya kapatır
+Opens with a click; drop files on it to delete them	Tıklayınca açılır; silmek için dosyaları üzerine bırakın
 Point at the closed island, or click it	Kapalı adanın üzerine gelin veya tıklayın
 Power plans	Güç planları
 Programs and Features	Programlar ve Özellikler
+Recycle Bin	Geri Dönüşüm Kutusu
 Screen {}	Ekran {}
 Brightness can't be changed on this screen	Bu ekranda parlaklık değiştirilemez
 Busy	Meşgul

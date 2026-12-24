@@ -53,6 +53,7 @@ Ctrl+Shift+Space	Ctrl+Shift+Space
 Device Manager	デバイス マネージャー
 Disk Management	ディスクの管理
 Do you like PixelPerch?	PixelPerch を気に入っていただけましたか?
+Empty Recycle Bin	ごみ箱を空にする
 Environment variables	環境変数
 Group Policy	グループ ポリシー
 Hover	ホバー
@@ -61,9 +62,11 @@ Network connections	ネットワーク接続
 Open island	アイランドを開く
 Open island key	アイランドを開くキー
 Opens or closes the island from any app	どのアプリからでもアイランドを開閉します
+Opens with a click; drop files on it to delete them	クリックで開きます。ファイルをドロップすると削除できます
 Point at the closed island, or click it	閉じているアイランドにカーソルを合わせるか、クリックしてください
 Power plans	電源プラン
 Programs and Features	プログラムと機能
+Recycle Bin	ごみ箱
 Screen {}	ディスプレイ {}
 Brightness can't be changed on this screen	この画面では明るさを変更できません
 Busy	予定あり
