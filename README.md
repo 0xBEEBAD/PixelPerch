@@ -57,7 +57,8 @@ settings and more. If you like, it also replaces the taskbar with a glass dock.
 [Install](#install) · [The island](#the-island) · [The dock](#the-dock) ·
 [File preview](#file-preview) · [Updates](#updates) · [Uninstall](#uninstall) ·
 [What goes online](#what-goes-online) · [Your data](#your-data) ·
-[Questions](#questions) · [Build it yourself](#build-it-yourself) · [Contributing](#contributing) · [Licence](#licence)
+[Questions](#questions) · [Build it yourself](#build-it-yourself) · [Contributing](#contributing) ·
+[Sponsors](#sponsors) · [Licence](#licence)
 
 ## Install
 
@@ -416,6 +417,16 @@ Want to help? Thank you! Here is how it works:
    issues together. Small ones are checked and merged much sooner.
 4. Fill in the pull request template and follow
    [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Sponsors
+
+PixelPerch is free here and stays free. If you or your company want to help pay
+for the work, you can
+[sponsor it on GitHub](https://github.com/sponsors/Rover1218). If you
+want, your name (from $100 a month) or your logo (from $500 a month) goes here
+with a link while you sponsor.
+
+Sponsors don't decide what gets built: see [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Licence
 
