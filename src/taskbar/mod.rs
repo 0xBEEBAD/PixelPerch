@@ -524,6 +524,10 @@ pub fn route(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
             return Some(LRESULT(0));
         }
         if msg != 0 && msg == SHELL_MSG.get() {
+            // Asked for an answer now, on a pointer that won't last.
+            if wp.0 as u32 == HSHELL_GETMINRECT {
+                return Some(buttons::min_rect_while_busy(lp.0));
+            }
             QUEUE.with_borrow_mut(|q| q.push_back(Deferred::Shell(wp.0, lp.0)));
             return Some(LRESULT(0));
         }

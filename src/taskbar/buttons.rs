@@ -2,6 +2,8 @@
 //! app or the dock, and "more"), the windows flyout, and where a minimised
 //! window animates to.
 
+use std::cell::Cell;
+
 use windows::Win32::Foundation::{LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::SystemServices::MK_LBUTTON;
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
@@ -443,8 +445,8 @@ impl Host {
         match tasks::number_action(&g, self.tasks.active()) {
             _ if new_window => self.launch_group(&g),
             TaskClick::Launch | TaskClick::Choose => self.launch_group(&g),
-            TaskClick::Activate(h) => winwatch::activate(h),
-            TaskClick::Minimize(h) => winwatch::minimize(h),
+            TaskClick::Activate(h) => self.bring(h),
+            TaskClick::Minimize(h) => self.tuck_away(h),
         }
     }
 
@@ -552,8 +554,8 @@ impl Host {
         let Some(group) = self.bar_groups(i).get(g).cloned() else { return };
         match click_action(&group, self.tasks.active(), winwatch::is_minimised) {
             TaskClick::Launch => self.launch_group(&group),
-            TaskClick::Activate(h) => winwatch::activate(h),
-            TaskClick::Minimize(h) => winwatch::minimize(h),
+            TaskClick::Activate(h) => self.bring(h),
+            TaskClick::Minimize(h) => self.tuck_away(h),
             TaskClick::Choose => {
                 // More windows than fit as previews are listed instead.
                 if let Some(a) = anchor
@@ -1121,7 +1123,7 @@ impl Host {
                 match hit {
                     Some(RowHit::Open(r)) => {
                         // Activate first, while the flyout still holds the focus.
-                        winwatch::activate(f.rows[r]);
+                        self.bring(f.rows[r]);
                         self.close_flyout();
                     }
                     Some(RowHit::Close(r)) => winwatch::close(f.rows[r]),
@@ -1145,29 +1147,33 @@ impl Host {
     /// refused before it is read or written. One that lands on the stack by
     /// luck is still only written to when it names a window of the dock's.
     pub(super) fn min_rect(&self, lp: isize) -> LRESULT {
-        let here = 0u8;
-        let (mut low, mut high) = (0usize, 0usize);
-        unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
-        if !minrect_on_our_stack(lp as usize, &here as *const u8 as usize, high) {
-            return LRESULT(0);
-        }
-        let info = lp as *mut SHELLHOOKINFO;
-        // SAFETY: `info` is aligned and lies whole in the committed, live part
-        // of this thread's stack (where Windows puts the real SHELLHOOKINFO),
-        // so reading it cannot fault.
-        let hwnd = unsafe { (*info).hwnd };
-        if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
-            return LRESULT(0);
-        }
-        let hwnd = hwnd.0 as isize;
-        let Some(bar) = self.bars.first() else { return LRESULT(0) };
-        let Some(g) = self.tasks.group_of(hwnd) else { return LRESULT(0) };
-        let part = if g < bar.shown_tasks() { BarHit::Task(g) } else { BarHit::More };
-        let Some(r) = bar.part_on_screen(part) else { return LRESULT(0) };
-        unsafe {
-            (*info).rc = RECT { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-        }
-        LRESULT(1)
+        answer_min_rect(lp, |h| self.button_of(h))
+    }
+
+    /// Where window `h` minimises to and is restored from, on screen.
+    fn button_of(&self, h: isize) -> Option<RectI> {
+        let bar = self.bars.first()?;
+        let g = self.tasks.group_of(h)?;
+        bar.part_on_screen(if g < bar.shown_tasks() { BarHit::Task(g) } else { BarHit::More })
+    }
+
+    /// Remembers where `h`'s button is before the dock minimises or restores
+    /// it: Windows asks a moment later, often while the dock is still busy
+    /// with the click (`min_rect_while_busy`).
+    pub(super) fn note_button(&self, h: isize) {
+        MOVING.set(self.button_of(h).map(|r| (h, r)));
+    }
+
+    /// Brings window `h` forward, out of its button when it is minimised.
+    pub(super) fn bring(&self, h: isize) {
+        self.note_button(h);
+        winwatch::activate(h);
+    }
+
+    /// Minimises window `h` into its button.
+    fn tuck_away(&self, h: isize) {
+        self.note_button(h);
+        winwatch::minimize(h);
     }
 
     /// Whether `h` is one of our own windows (their activation isn't a
@@ -1198,6 +1204,43 @@ fn is_own_group(pin: Option<&PinKeys>, window: Option<&TaskWindow>, own_exe: &st
     window.is_some_and(|w| matches_pin(w, &own_pin))
 }
 
+thread_local! {
+    /// The window the dock last minimised or brought forward, and its button.
+    static MOVING: Cell<Option<(isize, RectI)>> = const { Cell::new(None) };
+}
+
+/// `HSHELL_GETMINRECT` while the host runs and can't be asked. Left without an
+/// answer, Windows restores the window from nowhere, and Windows 10 may then
+/// not draw it at all (#363).
+pub(super) fn min_rect_while_busy(lp: isize) -> LRESULT {
+    answer_min_rect(lp, |h| MOVING.get().filter(|(moving, _)| *moving == h).map(|(_, r)| r))
+}
+
+/// Writes where `button_of` says the window in the SHELLHOOKINFO at `lp` goes.
+/// Never inlined: its frame has to lie below the caller's.
+#[inline(never)]
+fn answer_min_rect(lp: isize, button_of: impl FnOnce(isize) -> Option<RectI>) -> LRESULT {
+    let here = 0u8;
+    let (mut low, mut high) = (0usize, 0usize);
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    if !minrect_on_our_stack(lp as usize, &here as *const u8 as usize, high) {
+        return LRESULT(0);
+    }
+    let info = lp as *mut SHELLHOOKINFO;
+    // SAFETY: `info` is aligned and lies whole in the committed, live part
+    // of this thread's stack (where Windows puts the real SHELLHOOKINFO),
+    // so reading it cannot fault.
+    let hwnd = unsafe { (*info).hwnd };
+    if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+        return LRESULT(0);
+    }
+    let Some(r) = button_of(hwnd.0 as isize) else { return LRESULT(0) };
+    unsafe {
+        (*info).rc = RECT { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }
+    LRESULT(1)
+}
+
 /// True when a SHELLHOOKINFO at `p` is aligned and lies whole between this
 /// call's own stack frame (`here`) and the top of the thread's stack (`high`).
 fn minrect_on_our_stack(p: usize, here: usize, high: usize) -> bool {
@@ -1206,6 +1249,26 @@ fn minrect_on_our_stack(p: usize, here: usize, high: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_window_the_dock_restores_has_its_place_while_the_dock_is_busy() {
+        use crate::layout::RectI;
+        use std::hint::black_box;
+        use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, SHELLHOOKINFO};
+        let (h, r) = (unsafe { GetDesktopWindow() }, RectI { left: 10, top: 20, right: 58, bottom: 68 });
+        // As Windows does it: SHELLHOOKINFO further up this thread's stack.
+        let ask = || {
+            let mut info = SHELLHOOKINFO { hwnd: h, ..Default::default() };
+            let got = super::min_rect_while_busy(black_box(&mut info) as *mut _ as isize).0;
+            let rc = black_box(&info).rc;
+            (got, (rc.left, rc.top, rc.right, rc.bottom))
+        };
+        assert_eq!(ask(), (0, (0, 0, 0, 0)), "nothing moves");
+        super::MOVING.set(Some((h.0 as isize, r)));
+        assert_eq!(ask(), (1, (10, 20, 58, 68)));
+        super::MOVING.set(Some((h.0 as isize + 1, r)));
+        assert_eq!(ask(), (0, (0, 0, 0, 0)), "another window's place");
+    }
+
     #[test]
     fn a_minimise_rectangle_is_only_written_on_the_stack_windows_gave_it() {
         use super::minrect_on_our_stack as ok;

@@ -245,7 +245,9 @@ impl Host {
                     } else {
                         // The previews go last: a minimised window may not come
                         // back once they are gone (#285).
-                        winwatch::activate_from(p.hwnd, h);
+                        let from = p.hwnd;
+                        self.note_button(h);
+                        winwatch::activate_from(from, h);
                         self.close_peek();
                     }
                 }

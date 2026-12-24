@@ -24,7 +24,7 @@ use super::buttons::now_ms;
 use super::hide::Place;
 use super::pins::{self, PinTarget};
 use super::tasks::Group;
-use super::{Host, enter, winwatch};
+use super::{Host, enter};
 use crate::clipboard::watch::files_in;
 use crate::log;
 
@@ -213,7 +213,7 @@ impl Host {
         } else if !self.over.sprung && now.saturating_sub(self.over.since) >= SPRING_MS {
             self.over.sprung = true;
             if let Some(w) = g.windows.first() {
-                winwatch::activate(*w);
+                self.bring(*w);
             }
         }
     }
