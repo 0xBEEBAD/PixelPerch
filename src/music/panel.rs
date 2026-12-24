@@ -224,12 +224,22 @@ fn draw_titles(p: &mut Painter, r: RectF, s: &MediaSnapshot, accent: Rgba, playi
     let app = app_name(&s.app_id);
     // Browsers often send no artist: where it plays goes in its place, once.
     let (second, app_chip) = if s.artist.is_empty() { (app.as_str(), None) } else { (s.artist.as_str(), Some(app.as_str())) };
-    p.text(second, RectF { y: mid - 5.0, h: 20.0, ..r }, &artist);
+    let line = RectF { y: mid - 5.0, h: 20.0, ..r };
+    p.text(second, line, &artist);
+    let opens = crate::taskbar::pins::valid_app_id(&s.app_id);
+    if opens && app_chip.is_none() && !second.is_empty() {
+        let w = p.text_width(second, &artist).ceil().min(line.w);
+        open_on_click(p, RectF { x: line.x - 5.0, w: w + 10.0, ..line }, hits);
+    }
     let Rgba(red, green, blue, _) = theme.text;
     let faint = Rgba(red, green, blue, 0x16);
     let mut x = r.x;
     if let Some(app) = app_chip.filter(|a| !a.is_empty()) {
-        x += chip(p, x, mid + 19.0, app, theme.subtext, faint) + 6.0;
+        let w = chip(p, x, mid + 19.0, app, theme.subtext, faint);
+        if opens {
+            open_on_click(p, RectF { x, y: mid + 19.0, w, h: CHIP_H }, hits);
+        }
+        x += w + 6.0;
     }
     if !playing {
         let Rgba(ar, ag, ab, _) = accent;
@@ -238,6 +248,14 @@ fn draw_titles(p: &mut Painter, r: RectF, s: &MediaSnapshot, accent: Rgba, playi
     if s.players > 1 {
         draw_players(p, x, mid + 19.0, s, accent, faint, hits);
     }
+}
+
+/// The player's name, at `r`: a click goes to its window (#343).
+fn open_on_click(p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
+    p.light_as(r, r.h / 2.0);
+    // Easier to hit than it looks, up to the dots beside it.
+    let rect = RectF { x: r.x - 3.0, y: r.y - 2.0, w: r.w + 6.0, h: r.h + 6.0 };
+    hits.push(HitRegion { rect, action: Action::OpenPlayer, drag: false });
 }
 
 /// More dots than this would crowd the titles out.
@@ -735,6 +753,14 @@ impl Panel for MusicPanel {
                 }
                 false
             }
+            Action::OpenPlayer => {
+                if let Some(s) = &self.snap {
+                    // Checked and opened as a shell item, never as a command line.
+                    crate::search::running::go_to(&s.app_id, &app_name(&s.app_id));
+                    ctx.tx.send(AppEvent::CloseIsland);
+                }
+                false
+            }
             Action::Music(m) => {
                 self.drag = None;
                 self.svc.act(*m);
@@ -1096,6 +1122,33 @@ mod tests {
             n
         };
         assert_eq!([switches(1), switches(2), switches(9)], [0, 1, 1]);
+    }
+
+    #[test]
+    fn a_click_on_the_players_name_goes_to_it() {
+        let click_areas = |app: &str, artist: &str, players: usize| {
+            let mut m = playing();
+            if let Some(s) = m.snap.as_mut() {
+                (s.app_id, s.artist, s.players) = (app.into(), artist.into(), players);
+            }
+            let mut found = Vec::new();
+            shot::tab(PanelId::Music, |p, area, hits| {
+                m.draw(p, area, hits);
+                found = hits.clone();
+            });
+            let of = |a: Action| found.iter().filter(|h| h.action == a).map(|h| h.rect).collect::<Vec<_>>();
+            (of(Action::OpenPlayer), of(Action::Music(MusicAction::Switch)))
+        };
+        let (name, dots) = click_areas("Spotify.exe", "The Paper Lanterns", 3);
+        assert_eq!((name.len(), dots.len()), (1, 1));
+        assert!(name[0].x + name[0].w <= dots[0].x + 0.01, "the name and the dots don't share a place");
+        // Without an artist the name stands on the line above.
+        let (line, _) = click_areas("Chrome", "", 1);
+        assert_eq!(line.len(), 1);
+        assert!(line[0].y < name[0].y);
+        // No app to go to, or an id that isn't sound.
+        assert_eq!(click_areas("", "The Paper Lanterns", 1).0.len(), 0);
+        assert_eq!(click_areas("a\"b", "The Paper Lanterns", 1).0.len(), 0);
     }
 
     #[test]

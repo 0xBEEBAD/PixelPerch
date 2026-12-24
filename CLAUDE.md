@@ -672,6 +672,10 @@ Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
   about can't be passed on: Windows gives other apps no way to.
 - **Tray icons of apps opened before the dock** (`held::ask_again`, #332): their
   message-only windows are asked too. One that never answers keeps our menu.
+- **The player's name in the Music tab** goes to its window (`Action::OpenPlayer`,
+  #343), through `go_to` as well. Some players name only their file
+  ("Spotify.exe"): `named_by_file` finds it among the running programs. In a
+  browser it is the front-most window; which tab plays, Windows doesn't say.
 - **Sign-in on energy saver** (`launch::let_screens_settle`, #319): waits 15 to
   45 seconds for the screens. Never reproduced here.
 - Merged from contributors (#309, #310, #311): tests of the install page for
