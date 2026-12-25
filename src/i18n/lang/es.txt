@@ -726,6 +726,7 @@ Click to add	Clic para añadir
 It is in the AI tab already.	Este asistente ya está en la pestaña IA.
 Looking for apps on this PC…	Buscando apps en este PC…
 No AI apps found on this PC.	No se encontraron apps de IA en este PC.
+The AI apps on this PC are all in the AI tab.	Todas las apps de IA de este PC ya están en la pestaña IA.
 Nothing to do	Nada pendiente
 Or copy a website's link or a program's path, then press Paste link.	O copia el enlace de un sitio web o la ruta de un programa y pulsa Pegar vínculo.
 Other screen	Otra pantalla
@@ -780,3 +781,4 @@ Everything that changed in each version	Todo lo que cambió en cada versión
 Back	Atrás
 Light under the pointer	Luz bajo el puntero
 The light square behind the icon you point at	El cuadrado claro detrás del icono que señalas
+Do not disturb	No molestar

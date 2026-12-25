@@ -726,6 +726,7 @@ Click to add	クリックして追加
 It is in the AI tab already.	このアシスタントはすでに AI タブにあります。
 Looking for apps on this PC…	この PC のアプリを探しています…
 No AI apps found on this PC.	この PC に AI アプリは見つかりませんでした。
+The AI apps on this PC are all in the AI tab.	この PC の AI アプリはすべて AI タブに追加済みです。
 Nothing to do	やることはありません
 Or copy a website's link or a program's path, then press Paste link.	または Web サイトのリンクかプログラムのパスをコピーして「リンクを貼り付け」を押してください。
 Other screen	別の画面
@@ -780,3 +781,4 @@ Everything that changed in each version	各バージョンで変わったこと
 Back	戻る
 Light under the pointer	ポインターの下の光
 The light square behind the icon you point at	ポインターを合わせたアイコンの後ろの明るい四角
+Do not disturb	応答不可

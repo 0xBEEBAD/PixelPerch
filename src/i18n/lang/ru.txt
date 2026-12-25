@@ -726,6 +726,7 @@ Click to add	Нажмите, чтобы добавить
 It is in the AI tab already.	Этот ассистент уже на вкладке ИИ.
 Looking for apps on this PC…	Поиск приложений на этом ПК…
 No AI apps found on this PC.	ИИ-приложения на этом ПК не найдены.
+The AI apps on this PC are all in the AI tab.	Все ИИ-приложения на этом ПК уже на вкладке ИИ.
 Nothing to do	Задач нет
 Or copy a website's link or a program's path, then press Paste link.	Или скопируйте ссылку на сайт или путь к программе и нажмите «Вставить ссылку».
 Other screen	Другой экран
@@ -780,3 +781,4 @@ Everything that changed in each version	Всё, что изменилось в �
 Back	Назад
 Light under the pointer	Подсветка под указателем
 The light square behind the icon you point at	Светлый квадрат за значком, на который вы указываете
+Do not disturb	Не беспокоить
