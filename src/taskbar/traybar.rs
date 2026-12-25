@@ -21,7 +21,8 @@ use super::{Host, TIMER_TRAY_MENU, clock, icons};
 use crate::config::BarMonitors;
 use crate::layout::RectI;
 use crate::log;
-use crate::render::image::icon_bitmap;
+use crate::render::image::sign_bitmap;
+use crate::window::tray::wants_dark_menu;
 use crate::i18n::tr;
 
 /// What the dock knows of the tray between redraws.
@@ -35,8 +36,9 @@ pub(super) struct TrayView {
     /// Windows' choices, read again when the set of icons changes.
     settings: Vec<IconSetting>,
     ids: Vec<TrayId>,
-    /// Pictures by icon, picture and size (a failed one is remembered).
-    bitmaps: HashMap<(TrayId, isize, i32), Option<ID2D1Bitmap1>>,
+    /// Pictures by icon, picture, size and whether the dock is dark (a
+    /// failed one is remembered).
+    bitmaps: HashMap<(TrayId, isize, i32, bool), Option<ID2D1Bitmap1>>,
     /// The left button's next release ends a double click already sent.
     swallow_up: bool,
 }
@@ -150,17 +152,18 @@ impl Host {
         let view = &mut self.tray_view;
         // Pictures of icons that changed or went are forgotten.
         let live: HashSet<(TrayId, isize)> = all.iter().filter_map(|i| Some((i.id, i.icon.as_ref()?.handle().0 as isize))).collect();
-        view.bitmaps.retain(|(id, h, _), _| live.contains(&(*id, *h)));
+        view.bitmaps.retain(|(id, h, ..), _| live.contains(&(*id, *h)));
     }
 
     fn tray_bitmap(&mut self, icon: &Icon, scale: f32) -> Option<ID2D1Bitmap1> {
         let h = icon.icon.as_ref()?.handle();
         let px = icons::native_icon_px(TRAY_ICON, scale);
-        let key = (icon.id, h.0 as isize, px);
+        let dark = wants_dark_menu(&self.theme);
+        let key = (icon.id, h.0 as isize, px, dark);
         if let Some(b) = self.tray_view.bitmaps.get(&key) {
             return b.clone();
         }
-        let b = icon_bitmap(&self.dev, h, px.max(1) as u32).map_err(|e| log::debug(&format!("tray icon picture failed: {e}"))).ok();
+        let b = sign_bitmap(&self.dev, h, px.max(1) as u32, dark).map_err(|e| log::debug(&format!("tray icon picture failed: {e}"))).ok();
         self.tray_view.bitmaps.insert(key, b.clone());
         b
     }
