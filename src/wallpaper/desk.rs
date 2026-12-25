@@ -53,6 +53,8 @@ fn now_desktop() -> Result<Vec<Slot>> {
     }
 }
 
+/// One picture, without the screen it is on: Windows doesn't say here whether
+/// others show something else.
 fn now_spi() -> Result<Vec<Slot>> {
     let mut buf = [0u16; 1024];
     unsafe {
