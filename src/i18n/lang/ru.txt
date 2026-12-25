@@ -50,6 +50,7 @@ Built-in screen	Встроенный экран
 Click	Клик
 Click here to rate it in the Microsoft Store	Нажмите здесь, чтобы оценить в Microsoft Store
 Ctrl+Shift+Space	Ctrl+Shift+Пробел
+Cut	Вырезать
 Device Manager	Диспетчер устройств
 Disk Management	Управление дисками
 Do you like PixelPerch?	Вам нравится PixelPerch?
@@ -63,6 +64,7 @@ Open island	Открыть остров
 Open island key	Клавиша открытия острова
 Opens or closes the island from any app	Открывает или закрывает остров из любого приложения
 Opens with a click; drop files on it to delete them	Открывается щелчком; перетащите на неё файлы, чтобы удалить их
+Paste	Вставить
 Point at the closed island, or click it	Наведите курсор на закрытый остров или нажмите на него
 Power plans	Схемы электропитания
 Programs and Features	Программы и компоненты
@@ -441,6 +443,7 @@ Search on the dock	Поиск в доке
 Search the web for “{}”	Искать «{}» в Интернете
 Second screen only	Только второй экран
 Secured	Защищено
+Select all	Выделить всё
 Set up	Настроить
 Setting up	Настройка
 Settings	Параметры

@@ -22,12 +22,20 @@ const CARET_W: f32 = 1.5;
 const MAX_LINES: usize = 64;
 
 /// What Ctrl and a letter arrive as.
-const CTRL_A: char = '\u{1}';
-const CTRL_C: char = '\u{3}';
-const CTRL_V: char = '\u{16}';
-const CTRL_X: char = '\u{18}';
+pub const CTRL_A: char = '\u{1}';
+pub const CTRL_C: char = '\u{3}';
+pub const CTRL_V: char = '\u{16}';
+pub const CTRL_X: char = '\u{18}';
 const CTRL_Z: char = '\u{1a}';
 const CTRL_BACKSPACE: char = '\u{7f}';
+
+/// What a right click found: whether some text is selected, and whether
+/// there is any.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Clicked {
+    pub selected: bool,
+    pub any: bool,
+}
 
 #[derive(Default)]
 pub struct TextBox {
@@ -97,13 +105,32 @@ impl TextBox {
         true
     }
 
+    /// A right click at a point of the island, for the menu; `None` when it
+    /// wasn't in here. On the selection it keeps it, else the caret goes there.
+    pub fn right_click(&mut self, x: f32, y: f32) -> Option<Clicked> {
+        if !self.area.contains(x, y) {
+            return None;
+        }
+        let s = self.text.selection();
+        let kept = !s.is_empty() && self.under(x, y).is_some_and(|at| s.start <= at && at <= s.end);
+        if !kept {
+            self.point(x, y, false);
+        }
+        Some(Clicked { selected: !self.text.selection().is_empty(), any: !self.text().is_empty() })
+    }
+
     /// It is still down and has moved: select up to there.
     pub fn drag(&mut self, x: f32, y: f32) {
         self.point(x, y, true);
     }
 
+    /// The place in the text at a point of the island.
+    fn under(&self, x: f32, y: f32) -> Option<usize> {
+        self.at(self.across(x - self.area.x, 0.0), y - self.area.y + self.scroll)
+    }
+
     fn point(&mut self, x: f32, y: f32, select: bool) {
-        if let Some(at) = self.at(self.across(x - self.area.x, 0.0), y - self.area.y + self.scroll) {
+        if let Some(at) = self.under(x, y) {
             self.text.go_to(at, select);
             self.moved();
         }
@@ -289,6 +316,19 @@ mod tests {
         assert_eq!(b.text.selected(), "one\ntwo");
         b.press(129.0, 69.0);
         assert_eq!(b.text.caret(), b.text().len());
+    }
+
+    #[test]
+    fn a_right_click_keeps_the_selection_it_is_on_and_else_moves_the_caret() {
+        let mut b = with("one\ntwo\nthree");
+        assert_eq!(b.right_click(5.0, 5.0), None, "beside the text");
+        b.press(11.0, 12.0);
+        b.drag(129.0, 12.0);
+        assert_eq!(b.right_click(14.0, 14.0), Some(Clicked { selected: true, any: true }));
+        assert_eq!(b.text.selected(), "one");
+        assert_eq!(b.right_click(129.0, 69.0), Some(Clicked { selected: false, any: true }));
+        assert_eq!(b.text.caret(), b.text().len());
+        assert_eq!(with("").right_click(14.0, 14.0), Some(Clicked { selected: false, any: false }));
     }
 
     #[test]

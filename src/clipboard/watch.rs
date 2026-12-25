@@ -232,6 +232,11 @@ fn read_open(paused: bool, keep_private: bool, skip: &[String]) -> Option<(Captu
     got.filter(|c| keep_copy(app.as_deref(), matches!(c, Captured::Image(_)), skip)).map(|c| (c, private, app))
 }
 
+/// Whether there is text to paste.
+pub fn has_text() -> bool {
+    unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32) }.is_ok()
+}
+
 /// The text on the clipboard, for pasting.
 pub fn read_text(hwnd: HWND) -> Option<String> {
     if !open(hwnd) {

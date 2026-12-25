@@ -49,6 +49,7 @@ Built-in screen	Màn hình tích hợp
 Click	Nhấp
 Click here to rate it in the Microsoft Store	Nhấp vào đây để đánh giá trên Microsoft Store
 Ctrl+Shift+Space	Ctrl+Shift+Space
+Cut	Cắt
 Device Manager	Trình quản lý thiết bị
 Disk Management	Quản lý ổ đĩa
 Do you like PixelPerch?	Bạn có thích PixelPerch không?
@@ -62,6 +63,7 @@ Open island	Mở đảo
 Open island key	Phím mở đảo
 Opens or closes the island from any app	Mở hoặc đóng đảo từ bất kỳ ứng dụng nào
 Opens with a click; drop files on it to delete them	Mở bằng một cú nhấp; thả tệp vào để xóa
+Paste	Dán
 Point at the closed island, or click it	Di chuột vào đảo đã đóng hoặc nhấp vào đó
 Power plans	Gói nguồn điện
 Programs and Features	Chương trình và tính năng
@@ -443,6 +445,7 @@ Search key	Phím tìm kiếm
 Search the web for “{}”	Tìm “{}” trên web
 Second screen only	Chỉ màn hình thứ hai
 Secured	Có bảo mật
+Select all	Chọn tất cả
 Set up	Thiết lập
 Setting up	Đang thiết lập
 Settings	Cài đặt

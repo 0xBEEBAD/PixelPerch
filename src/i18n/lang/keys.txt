@@ -122,6 +122,7 @@ Ctrl+Print Screen
 Ctrl+Shift+S
 Ctrl+Shift+Space
 Ctrl+Space
+Cut
 DISK
 Daily
 Data & about
@@ -426,6 +427,7 @@ Over maximised windows
 PC screen only
 Paired
 Partly cloudy
+Paste
 Paste link
 Paste on click
 Pause notch
@@ -505,6 +507,7 @@ Search on the dock
 Search the web for “{}”
 Second screen only
 Secured
+Select all
 Set up
 Setting up
 Settings

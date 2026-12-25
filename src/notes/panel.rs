@@ -15,7 +15,7 @@ use crate::log;
 use crate::panels::{Ctx, Panel, PanelId};
 use crate::ui::hit::{Action, HitRegion};
 use crate::ui::painter::{Align, Painter, TextStyle};
-use crate::ui::textbox::TextBox;
+use crate::ui::textbox::{Clicked, TextBox};
 
 const LIST_W: f32 = 158.0;
 const GAP: f32 = 10.0;
@@ -261,6 +261,13 @@ impl Panel for NotesPanel {
         }
         self.text.keys.focus(ctx.hwnd);
         true
+    }
+
+    /// Cut, Copy and Paste with the mouse (#393).
+    fn on_right_click(&mut self, x: f32, y: f32, ctx: &mut Ctx) -> Option<Clicked> {
+        let on = self.text.right_click(x, y)?;
+        self.text.keys.focus(ctx.hwnd);
+        Some(on)
     }
 
     fn on_press_move(&mut self, x: f32, y: f32) {

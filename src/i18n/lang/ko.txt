@@ -50,6 +50,7 @@ Built-in screen	내장 화면
 Click	클릭
 Click here to rate it in the Microsoft Store	여기를 클릭해 Microsoft Store에서 평가해 주세요
 Ctrl+Shift+Space	Ctrl+Shift+Space
+Cut	잘라내기
 Device Manager	장치 관리자
 Disk Management	디스크 관리
 Do you like PixelPerch?	PixelPerch가 마음에 드시나요?
@@ -63,6 +64,7 @@ Open island	아일랜드 열기
 Open island key	아일랜드 열기 키
 Opens or closes the island from any app	어떤 앱에서든 아일랜드를 열거나 닫습니다
 Opens with a click; drop files on it to delete them	클릭하면 열리고, 파일을 끌어다 놓으면 삭제됩니다
+Paste	붙여넣기
 Point at the closed island, or click it	닫힌 아일랜드에 마우스를 올리거나 클릭하세요
 Power plans	전원 관리 옵션
 Programs and Features	프로그램 및 기능
@@ -441,6 +443,7 @@ Search on the dock	독에 검색 표시
 Search the web for “{}”	웹에서 “{}” 검색
 Second screen only	두 번째 화면만
 Secured	보안
+Select all	모두 선택
 Set up	설정
 Setting up	설정 중
 Settings	설정

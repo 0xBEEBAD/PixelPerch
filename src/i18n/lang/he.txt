@@ -126,6 +126,7 @@ Ctrl+Print Screen	Ctrl+Print Screen
 Ctrl+Shift+S	Ctrl+Shift+S
 Ctrl+Shift+Space	Ctrl+Shift+רווח
 Ctrl+Space	Ctrl+רווח
+Cut	גזור
 DISK	דיסק
 Daily	יומי
 Data & about	נתונים ואודות
@@ -330,6 +331,8 @@ Next: {}	הבא: {}
 Night light	אור לילה
 Night light can't be changed on this Windows build	לא ניתן לשנות את אור הלילה בגרסת Windows זו
 No AI apps found on this PC.	לא נמצאו יישומי בינה מלאכותית במחשב זה.
+Paste	הדבק
+Select all	בחר הכול
 The AI apps on this PC are all in the AI tab.	כל יישומי הבינה המלאכותית במחשב זה כבר נמצאים בכרטיסיית הבינה המלאכותית.
 No Wi-Fi adapter	אין מתאם Wi-Fi
 No app is playing sound	אף יישום לא משמיע קול

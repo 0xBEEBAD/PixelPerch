@@ -50,6 +50,7 @@ Built-in screen	Écran intégré
 Click	Cliquer
 Click here to rate it in the Microsoft Store	Cliquez ici pour l'évaluer dans le Microsoft Store
 Ctrl+Shift+Space	Ctrl+Maj+Espace
+Cut	Couper
 Device Manager	Gestionnaire de périphériques
 Disk Management	Gestion des disques
 Do you like PixelPerch?	Vous aimez PixelPerch ?
@@ -63,6 +64,7 @@ Open island	Ouvrir l'îlot
 Open island key	Touche d'ouverture de l'îlot
 Opens or closes the island from any app	Ouvre ou ferme l'îlot depuis n'importe quelle application
 Opens with a click; drop files on it to delete them	S'ouvre d'un clic ; déposez-y des fichiers pour les supprimer
+Paste	Coller
 Point at the closed island, or click it	Pointer vers l'îlot fermé ou cliquer dessus
 Power plans	Modes de gestion de l’alimentation
 Programs and Features	Programmes et fonctionnalités
@@ -441,6 +443,7 @@ Search on the dock	Recherche sur le dock
 Search the web for “{}”	Rechercher « {} » sur le web
 Second screen only	Deuxième écran uniquement
 Secured	Sécurisé
+Select all	Tout sélectionner
 Set up	Configurer
 Setting up	Configuration
 Settings	Paramètres

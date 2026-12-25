@@ -2196,6 +2196,24 @@ impl App {
         }
     }
 
+    /// The menu for the text under a right click; false when there is none.
+    fn show_text_menu(&mut self, lparam: LPARAM) -> bool {
+        if self.size != SizeClass::Expanded {
+            return false;
+        }
+        let (x, y) = self.dip_from_lparam(lparam);
+        let Some(on) = self.with_active(|p, ctx| p.on_right_click(x, y, ctx)) else { return false };
+        self.redraw();
+        let dark = crate::window::tray::wants_dark_menu(self.cfg.current.active_theme());
+        // What was chosen is done as its keys would do it.
+        if let Some(c) = crate::window::text_menu::show(self.hwnd(), on, crate::clipboard::watch::has_text(), dark)
+            && self.with_active(|p, ctx| p.on_char(c, ctx))
+        {
+            self.redraw();
+        }
+        true
+    }
+
     fn track_leave(&mut self) {
         if self.tracking_leave {
             return;
@@ -2795,7 +2813,9 @@ impl App {
             }
             // The tray icon's menu, also when that icon is hidden (#22).
             WM_RBUTTONUP => {
-                self.show_app_menu();
+                if !self.show_text_menu(lparam) {
+                    self.show_app_menu();
+                }
                 Some(LRESULT(0))
             }
             WM_APP_TRAY => {

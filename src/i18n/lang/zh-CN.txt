@@ -50,6 +50,7 @@ Built-in screen	内置屏幕
 Click	点击
 Click here to rate it in the Microsoft Store	点击此处，在 Microsoft Store 中评分
 Ctrl+Shift+Space	Ctrl+Shift+Space
+Cut	剪切
 Device Manager	设备管理器
 Disk Management	磁盘管理
 Do you like PixelPerch?	喜欢 PixelPerch 吗？
@@ -63,6 +64,7 @@ Open island	打开岛屿
 Open island key	打开岛屿的按键
 Opens or closes the island from any app	从任何应用程序打开或关闭岛屿
 Opens with a click; drop files on it to delete them	单击即可打开；将文件拖放到上面即可删除
+Paste	粘贴
 Point at the closed island, or click it	将光标置于关闭的岛屿上，或点击它
 Power plans	电源计划
 Programs and Features	程序和功能
@@ -441,6 +443,7 @@ Search on the dock	程序坞上的搜索
 Search the web for “{}”	在网上搜索“{}”
 Second screen only	仅第二屏幕
 Secured	安全
+Select all	全选
 Set up	设置
 Setting up	正在设置
 Settings	设置

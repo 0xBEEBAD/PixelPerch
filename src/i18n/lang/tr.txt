@@ -51,6 +51,7 @@ Built-in screen	Dahili ekran
 Click	Tıkla
 Click here to rate it in the Microsoft Store	Microsoft Store'da puanlamak için buraya tıklayın
 Ctrl+Shift+Space	Ctrl+Shift+Space
+Cut	Kes
 Device Manager	Aygıt Yöneticisi
 Disk Management	Disk Yönetimi
 Do you like PixelPerch?	PixelPerch'ü beğendiniz mi?
@@ -64,6 +65,7 @@ Open island	Adayı aç
 Open island key	Ada açma tuşu
 Opens or closes the island from any app	Herhangi bir uygulamadan adayı açar veya kapatır
 Opens with a click; drop files on it to delete them	Tıklayınca açılır; silmek için dosyaları üzerine bırakın
+Paste	Yapıştır
 Point at the closed island, or click it	Kapalı adanın üzerine gelin veya tıklayın
 Power plans	Güç planları
 Programs and Features	Programlar ve Özellikler
@@ -461,6 +463,7 @@ Search key	Arama tuşu
 Search the web for “{}”	Web'de ara: “{}”
 Second screen only	Yalnızca ikinci ekran
 Secured	Güvenli
+Select all	Tümünü seç
 Set up	Ayarla
 Setting up	Ayarlanıyor
 Settings	Ayarlar
