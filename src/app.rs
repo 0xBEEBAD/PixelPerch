@@ -49,7 +49,7 @@ use crate::taskbar::{self, clock};
 use crate::tools::{self, News, capture, picker::{self, Picked, Picker}};
 use crate::ui::hit::{Action, HitRegion, drag_action, drag_out, hit_test};
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
-use crate::ui::tabs::{TAB_ROW_HEIGHT, TabSlide, TabWheel, draw_tabs, draw_update, step_tab, tab_dot_rect};
+use crate::ui::tabs::{TAB_ROW_HEIGHT, TabWheel, draw_tabs, draw_update, step_tab, tab_dot_rect};
 use crate::ui::touch::{self, Lift, TouchDrag};
 use crate::update::{self, Finished, Status};
 use crate::window::tray::{Tray, TrayCommand};
@@ -217,8 +217,8 @@ pub struct App {
     press: Option<(f32, f32, Action)>,
     /// The wheel over the tabs (or sideways) going from tab to tab.
     tab_wheel: TabWheel,
-    tab_slide: TabSlide,
-    animate_tab_dot: bool,
+    /// Another tab was opened: its dot slides there with the next redraw.
+    slide_tab_dot: bool,
     /// A finger on the open island, from touch-down to lift.
     touch: Option<TouchDrag>,
     /// The active panel follows the pointer until the button is up.
@@ -571,8 +571,7 @@ impl App {
             tab_drag: None,
             press: None,
             tab_wheel: TabWheel::default(),
-            tab_slide: TabSlide::default(),
-            animate_tab_dot: false,
+            slide_tab_dot: false,
             touch: None,
             pressed_in: false,
             half_char: None,
@@ -1144,7 +1143,6 @@ impl App {
         let full = RectF { x: sh, y: 0.0, w: cw - 2.0 * sh, h: ch };
         let size = self.size;
         let active = self.active;
-        let marker = self.tab_slide.frame(Self::now_ms());
         let order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
         let popup_kind = self.current_popup(Self::now_ms()).cloned();
         let live = self.panels.iter().find_map(|p| p.live());
@@ -1164,7 +1162,7 @@ impl App {
             match size {
                 SizeClass::Expanded => {
                     p.keep_shapes();
-                    let area = draw_tabs(p, full, &order, order[active], marker, &mut hits);
+                    let area = draw_tabs(p, full, &order, order[active], &mut hits);
                     if matches!(update::status(), Status::Ready(_)) {
                         draw_update(p, full, order.len(), &mut hits);
                     }
@@ -1221,8 +1219,9 @@ impl App {
         }
         let seen = crate::ui::scroll::take();
         self.hits = hits;
-        let animate = std::mem::take(&mut self.animate_tab_dot);
-        self.sync_tab_dot(full, order.len(), active, theme.text, animate);
+        let slide = std::mem::take(&mut self.slide_tab_dot);
+        let dot = (size == SizeClass::Expanded).then(|| tab_dot_rect(full, order.len(), active, crate::i18n::rtl().then_some(cw)));
+        self.sync_tab_dot(dot, theme.text, slide);
         self.hover.set_shapes(shapes);
         // What is under a pointer that stands still may have changed.
         self.apply_hover();
@@ -1357,7 +1356,7 @@ impl App {
             || (matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && live && live_middle(self.size, self.cfg.current.music.clock) == LiveMiddle::Clock)
     }
 
-    /// Use the panel rate again as soon as the tab marker settles.
+    /// The open panel is redrawn as often as it asks for.
     fn update_tick(&self) {
         let want = if self.size == SizeClass::Expanded {
             self.panels[self.active].tick_ms()
@@ -1443,7 +1442,6 @@ impl App {
         if !allows_island_action(self.paused, self.presence) || self.size == SizeClass::Expanded {
             return;
         }
-        self.tab_slide = TabSlide::default();
         // Reminders behind the one showing come once it is closed again.
         self.waiting.extend(self.popups.clear());
         unsafe {
@@ -1558,25 +1556,20 @@ impl App {
         self.with_active(|p, ctx| p.on_close(ctx));
         self.glide = Default::default();
         self.stop_glide();
-        if !matches!(self.tab_drag, Some((_, _, true))) {
-            self.tab_slide.start(self.active, idx, Self::now_ms());
-        }
+        // Before `on_open`: Search redraws from there.
+        self.slide_tab_dot = !matches!(self.tab_drag, Some((_, _, true))) && crate::ui::hover::animations_on();
         self.active = idx;
         self.with_active(|p, ctx| p.on_open(ctx));
-        self.animate_tab_dot = !matches!(self.tab_drag, Some((_, _, true))) && crate::ui::hover::animations_on();
         self.redraw();
     }
 
-    fn sync_tab_dot(&self, full: crate::layout::RectF, tabs: usize, active: usize, col: crate::config::Rgba, animate: bool) {
-        if self.size != SizeClass::Expanded {
-            let _ = self.visual.set_tab_dot(None, 0.0, 0.0, col, false);
-            return;
-        }
+    /// Puts the open tab's dot at `dot` (DIP), or hides it.
+    fn sync_tab_dot(&self, dot: Option<RectF>, col: crate::config::Rgba, slide: bool) {
         let s = self.monitor.scale;
-        let d = tab_dot_rect(full, tabs, active);
-        let d = if crate::i18n::rtl() { mirror_x(d, full.w) } else { d };
-        let r = crate::layout::RectF { x: d.x * s, y: d.y * s, w: d.w * s, h: d.h * s };
-        let _ = self.visual.set_tab_dot(Some(r), 1.0 * s, 14.0 * s, col, animate);
+        let px = dot.map(|d| RectF { x: d.x * s, y: d.y * s, w: d.w * s, h: d.h * s });
+        if let Err(e) = self.visual.set_tab_dot(px, 1.0 * s, 14.0 * s, col, slide) {
+            log::debug(&format!("tab dot failed: {e}"));
+        }
     }
 
     /// Moves the pressed tab to the place under the pointer.
@@ -1587,7 +1580,6 @@ impl App {
             return;
         }
         self.tab_drag = Some((id, start, true));
-        self.tab_slide = TabSlide::default();
         // The dragged tab is the open one, so the island comes back to it.
         if !moved {
             self.select_tab(id);
@@ -1892,7 +1884,6 @@ impl App {
         let new_order = panel_ids(cfg);
         let old_order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
         if new_order != old_order {
-            self.tab_slide = TabSlide::default();
             let active_id = old_order.get(self.active).copied();
             let old = std::mem::take(&mut self.panels);
             self.panels = arrange_panels(&new_order, old, &self.tx);

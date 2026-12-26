@@ -27,6 +27,8 @@ use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{HSTRING, Interface, Result};
 
+use std::cell::Cell;
+
 use crate::config::{Backdrop, Rgba, Theme};
 use crate::events::WM_APP_ANIM_DONE;
 use crate::render::device::RenderDevice;
@@ -55,6 +57,8 @@ pub struct IslandVisual {
     /// never redraws the panel each frame.
     tab_dot: SpriteVisual,
     tab_dot_geo: CompositionRoundedRectangleGeometry,
+    /// Where the dot is or slides to, and its colour.
+    tab_dot_at: Cell<Option<(crate::layout::RectF, Rgba)>>,
     /// Whether the island is drawn (see `set_seen`).
     seen: bool,
     surface: CompositionDrawingSurface,
@@ -258,6 +262,7 @@ impl IslandVisual {
             bar_geo,
             tab_dot,
             tab_dot_geo,
+            tab_dot_at: Cell::new(None),
             seen: true,
             surface,
             bars,
@@ -431,10 +436,18 @@ impl IslandVisual {
     /// content's corner), or hides it. With `animate`, the compositor slides
     /// it over 180 ms and stretches it to `stretch_w` mid-flight without `0.0`
     /// keyframes, so rapid wheel turns continue from where the dot already is.
+    /// One already there, or on its way, is left alone: the tab is redrawn for
+    /// other reasons while the dot slides.
     pub fn set_tab_dot(&self, r: Option<crate::layout::RectF>, radius: f32, stretch_w: f32, col: Rgba, animate: bool) -> Result<()> {
+        let before = self.tab_dot_at.replace(r.map(|r| (r, col)));
         let Some(r) = r else {
-            return self.tab_dot.SetIsVisible(false);
+            return if before.is_some() { self.tab_dot.SetIsVisible(false) } else { Ok(()) };
         };
+        if before == Some((r, col)) {
+            return Ok(());
+        }
+        // One that wasn't shown has nowhere to slide from.
+        let animate = animate && before.is_some();
         let c = &self.dev_compositor;
         let off = Vector3 { x: r.x + r.w / 2.0, y: r.y, z: 0.0 };
         let size = Vector2 { x: r.w, y: r.h };
