@@ -19,7 +19,7 @@ use super::flyout::{self, Flyout, FlyoutKind, MenuOf, MenuRowKind, RowHit};
 use super::geometry;
 use super::jumplist::{self, JumpAction};
 use super::pins::{self, PinTarget};
-use super::tasks::{self, Group, PinKeys, TaskClick, TaskWindow, click_action, matches_pin};
+use super::tasks::{self, Group, MiddleClick, PinKeys, TaskClick, TaskWindow, click_action, matches_pin};
 use super::tray::host::Icon;
 use super::{Host, LANG_MS, TIMER_FADE, TIMER_LANG, TIMER_TRAY_MENU, WM_MOUSEHOVER, WM_MOUSELEAVE, badges, bin, icons, lang, point, relaunch, track_leave, winwatch};
 use crate::config::{BarApps, BarHide, Rgba};
@@ -581,14 +581,40 @@ impl Host {
             TaskClick::Launch => self.launch_group(&group),
             TaskClick::Activate(h) => self.bring(h, i),
             TaskClick::Minimize(h) => self.tuck_away(h, i),
-            TaskClick::Choose => {
-                // More windows than fit as previews are listed instead.
-                if let Some(a) = anchor
-                    && !(g < self.bars[i].shown_tasks() && self.show_peek(i, g))
-                {
-                    self.toggle_windows_flyout(i, &group.key, a);
+            TaskClick::Choose => self.choose_window(i, g, &group.key, anchor),
+        }
+    }
+
+    /// A click with the middle button on app `g`, `pressed` being the key of
+    /// the app it went down on.
+    pub(super) fn middle_click(&mut self, i: usize, g: usize, pressed: Option<&str>) {
+        let Some(group) = self.bar_groups(i).get(g).cloned() else { return };
+        match tasks::middle_action(&group, self.tasks.active(), self.cfg.middle_close) {
+            MiddleClick::New => self.launch_group(&group),
+            // Slid here from another app: nothing is closed by accident.
+            _ if pressed != Some(group.key.as_str()) => {}
+            MiddleClick::Close(h) => {
+                self.tip.hide();
+                if let Err(e) = winwatch::request_close(h) {
+                    log::debug(&format!("taskbar: closing with the middle button failed: {e}"));
                 }
+                self.look_again();
             }
+            MiddleClick::Choose => {
+                let anchor = self.bars[i].part_on_screen(BarHit::Task(g));
+                self.choose_window(i, g, &group.key, anchor);
+            }
+            MiddleClick::Nothing => {}
+        }
+    }
+
+    /// The windows of app `g` to choose from: as previews, or listed when
+    /// there are more than fit.
+    fn choose_window(&mut self, i: usize, g: usize, key: &str, anchor: Option<RectI>) {
+        if let Some(a) = anchor
+            && !(g < self.bars[i].shown_tasks() && self.show_peek(i, g))
+        {
+            self.toggle_windows_flyout(i, key, a);
         }
     }
 

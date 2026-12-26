@@ -271,6 +271,7 @@ Microphone in use	Микрофон используется
 Microphone is muted	Микрофон выключен
 Microphone mute	Отключение микрофона
 Microphone on the dock	Микрофон в доке
+Middle-click closes an app	Щелчок средней кнопкой закрывает приложение
 Minimal	Минимализм
 Mirror Windows notifications in the island	Дублировать уведомления Windows на острове
 Mobile hotspot	Мобильный хот-спот
@@ -745,6 +746,7 @@ Pop up when Windows' banners are off	Показывать уведомления
 Turn off an app's banners in Windows to see it only here	Отключите баннеры приложения в Windows, чтобы видеть уведомления только на острове
 Support PixelPerch	Поддержать PixelPerch
 Start on the dock	«Пуск» на доке
+Off: it opens a new window, as on Windows' taskbar	Выкл.: он открывает новое окно, как на панели задач Windows
 Off: the Windows key still opens Start	Выкл.: клавиша Windows по-прежнему открывает «Пуск»
 Todo	Задачи
 {} done	Выполнено: {}

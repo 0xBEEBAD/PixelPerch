@@ -66,7 +66,7 @@ use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTER
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS, TrackMouseEvent, VK_LWIN};
 
 use windows::Win32::UI::WindowsAndMessaging::{
-    DEVICE_NOTIFY_WINDOW_HANDLE, HSHELL_GETMINRECT, HWND_BROADCAST, KillTimer, PBT_POWERSETTINGCHANGE, PostMessageW, RegisterWindowMessageW, SPI_SETWORKAREA, SetTimer, WM_CLOSE, WM_SETTINGCHANGE, WM_LBUTTONUP, WM_MBUTTONUP,
+    DEVICE_NOTIFY_WINDOW_HANDLE, HSHELL_GETMINRECT, HWND_BROADCAST, KillTimer, PBT_POWERSETTINGCHANGE, PostMessageW, RegisterWindowMessageW, SPI_SETWORKAREA, SetTimer, WM_CLOSE, WM_SETTINGCHANGE, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
     WM_CAPTURECHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_POWERBROADCAST, WM_RBUTTONUP, WM_TIMER,
 };
 
@@ -313,6 +313,8 @@ struct Host {
     start_was_open: bool,
     /// Whether Windows' Search was open when its button was pressed.
     search_was_open: bool,
+    /// The app the middle button was pressed on.
+    middle_pressed: Option<String>,
     /// The network as its button last showed it.
     net: Net,
     /// The network's speed, while its popup shows.
@@ -631,6 +633,7 @@ impl Host {
             quick_was_open: false,
             start_was_open: false,
             search_was_open: false,
+            middle_pressed: None,
             net: net::link(),
             speed: None,
             live: None,
@@ -1513,12 +1516,18 @@ impl Host {
                     None => {}
                 }
             }
+            WM_MBUTTONDOWN => {
+                let (x, y) = point(lp);
+                self.middle_pressed = match self.bars[i].hit(x, y) {
+                    Some(BarHit::Task(g)) => self.bar_groups(i).get(g).map(|g| g.key.clone()),
+                    _ => None,
+                };
+            }
             WM_MBUTTONUP => {
                 let (x, y) = point(lp);
-                if let Some(BarHit::Task(g)) = self.bars[i].hit(x, y)
-                    && let Some(group) = self.bar_groups(i).get(g).cloned()
-                {
-                    self.launch_group(&group);
+                let pressed = self.middle_pressed.take();
+                if let Some(BarHit::Task(g)) = self.bars[i].hit(x, y) {
+                    self.middle_click(i, g, pressed.as_deref());
                 }
             }
             // Over the speaker the wheel always turns the volume, as on Windows' bar.

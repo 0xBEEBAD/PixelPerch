@@ -725,6 +725,8 @@ pub struct TaskbarCfg {
     pub clock: bool,
     /// The mouse wheel over the dock turns the volume.
     pub wheel_volume: bool,
+    /// The middle button on an app closes its window, and doesn't open another (#403).
+    pub middle_close: bool,
     /// Dock thickness in DIPs (32..=72): its height, or its width on a side edge.
     pub height: f32,
     /// Gap between the dock and the screen edge in DIPs (0..=24).
@@ -778,6 +780,7 @@ impl Default for TaskbarCfg {
             width: BarWidth::Fit,
             clock: false,
             wheel_volume: false,
+            middle_close: false,
             height: 48.0,
             gap: 8.0,
             icons: 100.0,
@@ -1249,6 +1252,8 @@ speed = \"quick\"
         assert!(d.taskbar.desktop_line, "Show desktop keeps its line");
         assert!(!d.taskbar.under, "maximised windows stop beside a dock that stays");
         assert!(!d.taskbar.wheel_volume, "the wheel over the dock does nothing");
+        assert!(!d.taskbar.middle_close, "the middle button opens another window");
+        assert!(parse("[taskbar]\nmiddle_close = true").unwrap().taskbar.middle_close);
         assert!(!d.island.music_line, "music shows on the closed island");
         let c = parse("[taskbar]\ndesktop_line = false\nunder = true\nwheel_volume = true\n[island]\nmusic_line = true").unwrap();
         assert!(!c.taskbar.desktop_line && c.taskbar.under && c.taskbar.wheel_volume && c.island.music_line);

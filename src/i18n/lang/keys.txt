@@ -298,6 +298,7 @@ Microphone in use
 Microphone is muted
 Microphone mute
 Microphone on the dock
+Middle-click closes an app
 Minimal
 Mirror Windows notifications in the island
 Mobile hotspot
@@ -386,6 +387,7 @@ Notifications: set up
 Ocean
 Of the words in the island, the dock and Settings
 Off
+Off: it opens a new window, as on Windows' taskbar
 Off: nothing is counted. It never leaves your PC.
 Off: the Windows key still opens Start
 Office couldn't be started

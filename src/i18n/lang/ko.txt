@@ -271,6 +271,7 @@ Microphone in use	마이크 사용 중
 Microphone is muted	마이크 음소거됨
 Microphone mute	마이크 음소거
 Microphone on the dock	독에 마이크 표시
+Middle-click closes an app	가운데 클릭으로 앱 닫기
 Minimal	미니멀
 Mirror Windows notifications in the island	아일랜드에 Windows 알림 표시
 Mobile hotspot	모바일 핫스팟
@@ -745,6 +746,7 @@ Pop up when Windows' banners are off	Windows 알림 배너를 꺼도 팝업 표�
 Turn off an app's banners in Windows to see it only here	아일랜드에서만 알림을 보려면 Windows에서 해당 앱의 알림 배너를 끄세요
 Support PixelPerch	PixelPerch 후원하기
 Start on the dock	독에 시작 단추
+Off: it opens a new window, as on Windows' taskbar	끄기: Windows 작업 표시줄처럼 새 창을 엽니다
 Off: the Windows key still opens Start	끄기: Windows 키로 계속 시작을 열 수 있습니다
 Todo	할 일
 {} done	완료 {}개

@@ -271,6 +271,7 @@ Microphone in use	माइक्रोफ़ोन उपयोग में �
 Microphone is muted	माइक्रोफ़ोन म्यूट है
 Microphone mute	माइक्रोफ़ोन म्यूट
 Microphone on the dock	डॉक पर माइक्रोफ़ोन
+Middle-click closes an app	मिडिल-क्लिक से ऐप बंद होता है
 Minimal	न्यूनतम
 Mirror Windows notifications in the island	आइलैंड में Windows सूचनाएँ दिखाएँ
 Mobile hotspot	मोबाइल हॉटस्पॉट
@@ -745,6 +746,7 @@ Pop up when Windows' banners are off	Windows के बैनर बंद ह�
 Turn off an app's banners in Windows to see it only here	सूचनाएँ सिर्फ़ आइलैंड पर देखने के लिए Windows में उस ऐप के बैनर बंद करें
 Support PixelPerch	PixelPerch का समर्थन करें
 Start on the dock	डॉक पर Start
+Off: it opens a new window, as on Windows' taskbar	बंद: Windows टास्कबार की तरह नई विंडो खुलती है
 Off: the Windows key still opens Start	बंद: Windows कुंजी से Start अब भी खुलता है
 Todo	कार्य सूची
 {} done	{} पूरे

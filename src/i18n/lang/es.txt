@@ -271,6 +271,7 @@ Microphone in use	Micrófono en uso
 Microphone is muted	El micrófono está silenciado
 Microphone mute	Micrófono silenciado
 Microphone on the dock	Micrófono en el dock
+Middle-click closes an app	El clic central cierra una aplicación
 Minimal	Minimalista
 Mirror Windows notifications in the island	Reflejar las notificaciones de Windows en la isla
 Mobile hotspot	Punto de acceso móvil
@@ -745,6 +746,7 @@ Pop up when Windows' banners are off	Mostrar avisos aunque Windows no muestre ba
 Turn off an app's banners in Windows to see it only here	Desactiva los banners de la app en Windows para ver sus avisos solo en la isla
 Support PixelPerch	Apoyar PixelPerch
 Start on the dock	Inicio en el dock
+Off: it opens a new window, as on Windows' taskbar	Desactivado: abre una ventana nueva, como en la barra de tareas de Windows
 Off: the Windows key still opens Start	Desactivado: la tecla Windows sigue abriendo Inicio
 Todo	Tareas
 {} done	{} hechas

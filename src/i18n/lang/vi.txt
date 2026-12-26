@@ -273,6 +273,7 @@ Microphone in use	Micrô đang được dùng
 Microphone is muted	Micrô đang tắt tiếng
 Microphone mute	Tắt tiếng micrô
 Microphone on the dock	Micrô trên dock
+Middle-click closes an app	Nhấp chuột giữa để đóng ứng dụng
 Minimal	Tối giản
 Mirror Windows notifications in the island	Phản chiếu thông báo Windows trong island
 Mobile hotspot	Điểm phát sóng di động
@@ -745,6 +746,7 @@ Search on the dock	Tìm kiếm trên thanh dock
 Opens Windows' search	Mở tìm kiếm của Windows
 Support PixelPerch	Ủng hộ PixelPerch
 Start on the dock	Start trên dock
+Off: it opens a new window, as on Windows' taskbar	Tắt: mở một cửa sổ mới, như trên thanh tác vụ của Windows
 Off: the Windows key still opens Start	Tắt: phím Windows vẫn mở Start
 Todo	Việc cần làm
 {} done	Đã xong {}
