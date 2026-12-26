@@ -16,14 +16,15 @@
 
 ### [⬇ Download PixelPerch-Setup.exe](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-Setup.exe)
 
-> ### 1.4.0 is the most stable version so far
-> It has more than 40 fixes, big and small. It is also more lightweight: it gives
-> memory back soon after the island closes, and does less work in the background.
+> ### 1.4.1 fixes two security problems, so please update
+> It also has more than 30 other fixes. Installed copies offer it by themselves.
 >
-> **New in 1.4.0: Windows 10 and ARM64.** Both are first versions, so please
-> [say what doesn't work](https://github.com/Rover1218/PixelPerch/issues).
-> There are lyrics on the closed island, a switch between players, a dock button
-> for each browser profile and much more, in a file of about 3 MB.
+> **New in 1.4.1:** the Recycle Bin on the dock, your choice of which icons by
+> the clock stay there, cut, copy and paste in every box, and Traditional Chinese.
+> [All of it](https://github.com/Rover1218/PixelPerch/releases/latest).
+>
+> **Windows 10 and ARM64** came with 1.4.0. If something doesn't work there,
+> please [say so](https://github.com/Rover1218/PixelPerch/issues).
 >
 > **Free here on GitHub, forever.** The Microsoft Store version costs a
 > one-time **1.99 USD**. It is the same app with the same features
