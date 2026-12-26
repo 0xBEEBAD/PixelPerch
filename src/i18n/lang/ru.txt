@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	Отключение устройств Bluetoot
 Frequent	Частые
 Pinned	Закреплённые
 Tray icons	Значки в трее
+Icons by the clock	Значки рядом с часами
+Ticked ones stay on the dock, the others go under ^	Отмеченные остаются в доке, остальные скрыты под ^
+No app has an icon there now.	Сейчас там нет значков приложений.
+Turn on PixelPerch's taskbar to choose them here.	Включите панель задач PixelPerch, чтобы выбрать их здесь.
 Hidden	Скрыт
 Centred	По центру
 From the top	Сверху

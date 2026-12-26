@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	Bluetooth cihazlarının bağlantısı kesildiğ
 Frequent	Sık kullanılanlar
 Pinned	Sabitlenenler
 Tray icons	Tepsi simgeleri
+Icons by the clock	Saatin yanındaki simgeler
+Ticked ones stay on the dock, the others go under ^	İşaretli olanlar dock'ta kalır, diğerleri ^ altına gider
+No app has an icon there now.	Şu anda orada simgesi olan bir uygulama yok.
+Turn on PixelPerch's taskbar to choose them here.	Buradan seçmek için PixelPerch görev çubuğunu açın.
 Hidden	Gizli
 Centred	Ortada
 From the top	Üstte

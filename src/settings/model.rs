@@ -54,6 +54,8 @@ pub enum Control {
     Player,
     /// The languages as chips (`general.language`).
     Language,
+    /// The icons by the clock: on the dock, or under "^" (#399).
+    TrayIcons,
 }
 
 pub struct Row {
@@ -92,6 +94,7 @@ impl Control {
                 | Control::AiAssistants
                 | Control::AiAdd
                 | Control::Player
+                | Control::TrayIcons
         )
     }
 }
@@ -444,6 +447,7 @@ pub fn pages() -> Vec<Page> {
                         },
                     },
                 ),
+                row(k!("Icons by the clock"), k!("Ticked ones stay on the dock, the others go under ^"), Control::TrayIcons),
                 row(k!("Unread badges"), k!("Counts an app's new notifications on its icon"), toggle("taskbar", "badges", |c| c.taskbar.badges)).apart(),
                 row(
                     k!("Start button"),

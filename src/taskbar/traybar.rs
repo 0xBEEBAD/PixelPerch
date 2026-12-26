@@ -3,6 +3,7 @@
 //! name what the pointer rests on.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
@@ -12,10 +13,10 @@ use super::bar::{BarHit, TRAY_ICON, centred};
 use super::buttons::OpenFlyout;
 use super::flyout::{self, Flyout, FlyoutKind, RowHit};
 use super::tray::click::{TrayClick, post_click};
-use super::tray::host::Icon;
+use super::tray::host::{Icon, OwnedIcon};
 use super::tray::parse::TrayId;
 use super::tray::settings::{self, IconSetting};
-use super::tray::{in_order, is_mic_sign, order_key, sign_page, split_icons};
+use super::tray::{choice_key, in_order, is_mic_sign, on_dock, order_key, sign_page, split_icons};
 use super::tuck::{menu_against, rect_of};
 use super::{Host, TIMER_TRAY_MENU, clock, icons};
 use crate::config::BarMonitors;
@@ -70,6 +71,17 @@ impl TrayApps {
     }
 }
 
+/// An icon that Settings lists to be kept on the dock or under "^" (#399).
+pub struct TrayChoice {
+    /// What the choice is kept by.
+    pub key: String,
+    pub exe: String,
+    pub tip: String,
+    /// Where Windows has it: on the dock, or not.
+    pub windows: bool,
+    pub picture: Option<Arc<OwnedIcon>>,
+}
+
 /// The same program file, by its name: a tray icon's path can begin with a
 /// folder's GUID.
 pub fn same_program(a: &str, b: &str) -> bool {
@@ -120,6 +132,14 @@ impl Host {
         }
     }
 
+    /// The icons there are now, less Windows' own signs, which aren't chosen.
+    pub(super) fn tray_choices(&self) -> Vec<TrayChoice> {
+        let view = &self.tray_view;
+        let s = view.settings.as_deref();
+        let apps = view.shown.iter().chain(&view.more).filter(|i| sign_page(i.id).is_none());
+        apps.map(|i| TrayChoice { key: choice_key(i), exe: i.exe.clone(), tip: i.tip.clone(), windows: settings::is_promoted(s, guid_of(i.id), i.uid, &i.exe), picture: i.icon.clone() }).collect()
+    }
+
     /// Drops the icons of apps that are gone, and shows the rest.
     pub(super) fn sweep_tray(&mut self) {
         if self.tray.as_ref().is_some_and(|t| t.remove_dead()) {
@@ -141,7 +161,8 @@ impl Host {
             view.ids = ids;
         }
         let s = view.settings.as_deref();
-        let (shown, more) = split_icons(&all, |i| settings::is_promoted(s, guid_of(i.id), i.uid, &i.exe));
+        let cfg = &self.cfg;
+        let (shown, more) = split_icons(&all, |i| on_dock(&choice_key(i), &cfg.tray_shown, &cfg.tray_hidden, settings::is_promoted(s, guid_of(i.id), i.uid, &i.exe)));
         let shown = in_order(shown, &self.cfg.tray_order);
         let more = in_order(more, &self.cfg.tray_order);
         view.mic_use = shown.iter().find(|i| is_mic_sign(i.id)).map(|i| i.tip.clone());

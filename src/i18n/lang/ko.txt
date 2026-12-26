@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	Bluetooth 장치 연결 끊김
 Frequent	자주 사용
 Pinned	고정됨
 Tray icons	트레이 아이콘
+Icons by the clock	시계 옆 아이콘
+Ticked ones stay on the dock, the others go under ^	선택한 아이콘은 독에 남고 나머지는 ^ 아래로 들어갑니다
+No app has an icon there now.	지금 그곳에 아이콘이 있는 앱이 없습니다.
+Turn on PixelPerch's taskbar to choose them here.	여기서 선택하려면 PixelPerch 작업 표시줄을 켜세요.
 Hidden	숨김
 Centred	가운데
 From the top	위에서

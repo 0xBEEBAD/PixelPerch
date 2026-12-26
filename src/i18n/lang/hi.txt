@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	ब्लूटूथ डिवाइस डि�
 Frequent	बार-बार
 Pinned	पिन किए गए
 Tray icons	ट्रे आइकन
+Icons by the clock	घड़ी के पास के आइकन
+Ticked ones stay on the dock, the others go under ^	चुने हुए डॉक पर रहते हैं, बाकी ^ के नीचे जाते हैं
+No app has an icon there now.	अभी वहाँ किसी ऐप का आइकन नहीं है।
+Turn on PixelPerch's taskbar to choose them here.	इन्हें यहाँ चुनने के लिए PixelPerch का टास्कबार चालू करें।
 Hidden	छिपा हुआ
 Centred	केंद्रित
 From the top	ऊपर से

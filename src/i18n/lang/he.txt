@@ -619,6 +619,10 @@ Top	למעלה
 Touchpad	משטח מגע
 Town or city	יישוב או עיר
 Tray icons	סמלים במגש המערכת
+Icons by the clock	סמלים ליד השעון
+Ticked ones stay on the dock, the others go under ^	המסומנים נשארים בתחנת העגינה, השאר עוברים אל מתחת ל-^
+No app has an icon there now.	לאף יישום אין שם סמל כרגע.
+Turn on PixelPerch's taskbar to choose them here.	הפעל את שורת המשימות של PixelPerch כדי לבחור אותם כאן.
 Troubleshoot	פתרון בעיות
 Try again	נסה שוב
 Try another word, or another tab	נסה מילה אחרת, או כרטיסייה אחרת

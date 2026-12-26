@@ -1782,8 +1782,8 @@ impl App {
             | AppEvent::Brightness(_)
             | AppEvent::BluetoothConnected { .. }
             | AppEvent::BluetoothDisconnected { .. }
-            | AppEvent::WifiChanged { .. }
-            | AppEvent::TrayChanged => {}
+            | AppEvent::WifiChanged { .. } => {}
+            AppEvent::TrayChanged => crate::settings::window::tray_changed(),
         }
     }
 

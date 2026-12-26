@@ -26,7 +26,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, Se
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, KillTimer, SetTimer, WM_TIMER, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect,
-    GetSystemMetrics, GetWindowLongPtrW, HICON, IDC_ARROW, IMAGE_ICON, IsIconic, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO,
+    GetSystemMetrics, GetWindowLongPtrW, HICON, IDC_ARROW, PostMessageW, IMAGE_ICON, IsIconic, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO,
     SM_CXSMICON, SM_CYSMICON, RegisterClassExW, SW_RESTORE, SW_SHOWNORMAL,
     SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_ACTIVATE, WM_CAPTURECHANGED,
     WM_APP, WM_CLOSE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
@@ -40,6 +40,7 @@ use super::edit::{SaveError, toml_array, toml_string};
 use crate::calendar::feeds::{self, Check};
 use super::notes::{self, Release};
 use super::notes_view::{self, NotesHit};
+use super::tray::{self, TrayApp, TrayHit};
 use super::model::{Control, Page, Row, cards, chosen_language, languages, needs, pages, slider_toml, slider_value, toggle_panel};
 use super::widgets::{self, INSET, Look, Pointer, R_CARD, R_CONTROL, WHITE, faint, ink, lit};
 use crate::backup;
@@ -110,6 +111,8 @@ thread_local! {
 /// What `refresh` and `reread` ask for, as messages so they wait their turn.
 const WM_REDRAW_NOW: u32 = WM_APP + 1;
 const WM_REREAD_NOW: u32 = WM_APP + 2;
+/// The icons by the clock, or what is known of them, may have changed.
+const WM_TRAY_NOW: u32 = WM_APP + 3;
 /// Enough for a resize's nested messages; anything past it is dropped.
 const MAX_LATER: usize = 64;
 
@@ -144,6 +147,7 @@ enum Hit {
     NotesBack,
     Cal(CalHit),
     Apps(AppsHit),
+    Tray(TrayHit),
 }
 
 /// Looks again while a calendar link is being checked.
@@ -201,6 +205,8 @@ struct View {
     releases: Vec<Release>,
     /// How tall What's new was drawn, for its scrolling.
     notes_h: Cell<f32>,
+    /// The icons by the clock, as last looked at.
+    tray: Vec<TrayApp>,
 }
 
 /// Opens the Settings window, or brings it forward if it is already open.
@@ -229,6 +235,11 @@ pub fn refresh() {
 /// The settings themselves mean something else now.
 pub fn reread() {
     tell(WM_REREAD_NOW);
+}
+
+/// The icons by the clock may be others now.
+pub fn tray_changed() {
+    tell(WM_TRAY_NOW);
 }
 
 fn tell(msg: u32) {
@@ -368,7 +379,7 @@ fn run(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> 
     if BUSY.get() {
         // Only what `handle` does something with; Windows does the rest now.
         // (WM_DPICHANGED's lparam points at a RECT that is gone by then.)
-        if matches!(msg, WM_SIZE | WM_CAPTURECHANGED | WM_ACTIVATE | WM_TIMER | WM_REDRAW_NOW | WM_REREAD_NOW) {
+        if matches!(msg, WM_SIZE | WM_CAPTURECHANGED | WM_ACTIVATE | WM_TIMER | WM_REDRAW_NOW | WM_REREAD_NOW | WM_TRAY_NOW) {
             LATER.with_borrow_mut(|q| q.push_back((msg, wparam, lparam)));
         }
         return None;
@@ -421,7 +432,7 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0) },
+            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new() },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -546,6 +557,12 @@ impl Win {
                 self.redraw();
             }
             WM_REDRAW_NOW => self.redraw(),
+            WM_TRAY_NOW => {
+                if self.look_at_tray() {
+                    self.view.clamp_scroll();
+                    self.redraw();
+                }
+            }
             WM_REREAD_NOW => {
                 self.view.cfg = read_config();
                 self.retitle();
@@ -671,6 +688,8 @@ impl Win {
                 self.view.page = i;
                 self.view.scroll = 0.0;
                 self.view.apps_said = None;
+                self.view.tray.clear();
+                self.look_at_tray();
                 if self.view.pages[i].rows.iter().any(|r| matches!(r.control, Control::AiAdd)) {
                     // What was installed since is found too.
                     apps::look_again();
@@ -747,6 +766,10 @@ impl Win {
             }
             Hit::Cal(h) => self.on_calendar(h),
             Hit::Apps(h) => self.on_apps(h),
+            Hit::Tray(h) => {
+                let (shown, hidden) = h.lists(&self.view.cfg.taskbar);
+                self.write_all("taskbar", &[("tray_shown", &toml_array(&shown)), ("tray_hidden", &toml_array(&hidden))]);
+            }
         }
         self.redraw();
     }
@@ -823,6 +846,20 @@ impl Win {
     }
 
     /// Sets one key in config.toml (the island reloads it by itself).
+    /// Looks at the icons by the clock again, on the page that lists them;
+    /// whether the list has changed.
+    fn look_at_tray(&mut self) -> bool {
+        let v = &mut self.view;
+        if !v.pages[v.page].rows.iter().any(|r| matches!(r.control, Control::TrayIcons)) {
+            return false;
+        }
+        let hwnd = self.hwnd.0 as isize;
+        let named = move || unsafe {
+            let _ = PostMessageW(Some(HWND(hwnd as *mut _)), WM_TRAY_NOW, WPARAM(0), LPARAM(0));
+        };
+        tray::look(&mut v.tray, &self.dev, self.scale, !self.light, named)
+    }
+
     fn write(&mut self, table: &str, key: &str, value: &str) {
         self.write_all(table, &[(key, value)]);
     }
@@ -926,7 +963,10 @@ impl View {
     }
 
     fn row_height(&self, r: &Row) -> f32 {
-        row_height(r, self.content_w(), &self.cfg)
+        match r.control {
+            Control::TrayIcons => tray::height(&self.tray, self.content_w()),
+            _ => row_height(r, self.content_w(), &self.cfg),
+        }
     }
 
     /// How wide the page's cards are.
@@ -1087,6 +1127,11 @@ impl View {
                 let mut cal = Vec::new();
                 calendars::draw(p, &self.ptr, r, self.provider, &mut cal);
                 hits.extend(cal.into_iter().map(|(r, h)| (r, Hit::Cal(h))));
+            }
+            Control::TrayIcons => {
+                let mut got = Vec::new();
+                tray::draw(p, &self.ptr, r, &self.tray, &self.cfg.taskbar, &mut got);
+                hits.extend(got.into_iter().map(|(r, h)| (r, Hit::Tray(h))));
             }
             Control::AiAssistants | Control::AiAdd | Control::Player => {
                 let mut got = Vec::new();
@@ -1530,7 +1575,7 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0) };
+        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new() };
         v.clamp_scroll();
         v
     }
@@ -1559,6 +1604,39 @@ mod tests {
                 assert!(r.x >= 0.0 && r.x + r.w <= W && r.y + r.h > 0.0, "{}: {h:?} at {r:?}", page.title);
             }
         }
+    }
+
+    #[test]
+    fn the_icons_by_the_clock_are_ticked_where_they_stay_on_the_dock() {
+        use super::super::tray::tests::app;
+        let mut v = view("Taskbar", Pointer::default());
+        let tray = |v: &View| {
+            let rows = &v.pages[v.page].rows;
+            let i = rows.iter().position(|r| matches!(r.control, Control::TrayIcons)).expect("its row");
+            let mut hits = Vec::new();
+            let h = v.row_height(&rows[i]);
+            crate::ui::painter::shot::take("settings-tray", 720, h as u32, |p| v.draw_row(p, RectF { x: 0.0, y: 0.0, w: v.content_w(), h }, i, &rows[i], &mut hits));
+            (h, hits)
+        };
+        let (empty, hits) = tray(&v);
+        assert!(hits.is_empty());
+        v.tray = vec![
+            app("chat.exe|1", "Chat", None, true),
+            app("cloud.exe|1", "Cloud Drive with quite a long name", Some("Up to date"), true),
+            app("hw.exe|1", "Sensors", Some("CPU 41 °C"), false),
+            app("hw.exe|2", "Sensors", Some("GPU 50 °C"), false),
+            app("vpn.exe|1", "VPN", None, false),
+        ];
+        v.cfg.taskbar.tray_hidden = vec!["chat.exe|1".into()];
+        v.cfg.taskbar.tray_shown = vec!["vpn.exe|1".into()];
+        let (full, hits) = tray(&v);
+        assert!(full > empty && hits.len() == 5);
+        for (r, _) in &hits {
+            assert!(r.x >= 0.0 && r.x + r.w <= v.content_w() && r.y + r.h <= full, "{r:?}");
+        }
+        // A press on Chat brings it back, and nothing is kept for it any more.
+        let Hit::Tray(h) = &hits[0].1 else { panic!("{:?}", hits[0].1) };
+        assert_eq!(h.lists(&v.cfg.taskbar), (vec!["vpn.exe|1".to_string()], vec![]));
     }
 
     #[test]

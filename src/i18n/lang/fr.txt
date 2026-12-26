@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	Appareils Bluetooth qui se déconnectent
 Frequent	Fréquents
 Pinned	Épinglés
 Tray icons	Icônes de notification
+Icons by the clock	Icônes près de l'horloge
+Ticked ones stay on the dock, the others go under ^	Les cochées restent sur le dock, les autres vont sous ^
+No app has an icon there now.	Aucune application n'y a d'icône pour le moment.
+Turn on PixelPerch's taskbar to choose them here.	Activez la barre des tâches de PixelPerch pour les choisir ici.
 Hidden	Masqué
 Centred	Centré
 From the top	En haut

@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	Thiết bị Bluetooth ngắt kết nối
 Frequent	Thường dùng
 Pinned	Đã ghim
 Tray icons	Biểu tượng khay hệ thống
+Icons by the clock	Biểu tượng cạnh đồng hồ
+Ticked ones stay on the dock, the others go under ^	Mục được chọn ở lại trên dock, các mục khác nằm dưới ^
+No app has an icon there now.	Hiện không có ứng dụng nào có biểu tượng ở đó.
+Turn on PixelPerch's taskbar to choose them here.	Bật thanh tác vụ của PixelPerch để chọn chúng tại đây.
 Hidden	Ẩn
 Centred	Căn giữa
 From the top	Từ trên xuống

@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	Bluetooth-Geräte werden getrennt
 Frequent	Häufig
 Pinned	Angeheftet
 Tray icons	Tray-Symbole
+Icons by the clock	Symbole neben der Uhr
+Ticked ones stay on the dock, the others go under ^	Markierte bleiben im Dock, die anderen kommen unter ^
+No app has an icon there now.	Im Moment hat dort keine App ein Symbol.
+Turn on PixelPerch's taskbar to choose them here.	Schalte die Taskleiste von PixelPerch ein, um sie hier auszuwählen.
 Hidden	Ausgeblendet
 Centred	Zentriert
 From the top	Oben

@@ -464,6 +464,7 @@ fn sync_in_place(h: &mut Host, cfg: &Config, pins_changed: bool) {
     h.set_theme(cfg.active_theme());
     h.read_lang();
     h.refresh_tray();
+    h.refresh_overflow();
     if h.flyout.as_ref().is_some_and(|f| f.flyout.kind == flyout::FlyoutKind::TrayOverflow && !h.bar_has_tray(f.bar)) {
         h.close_flyout();
     }
@@ -515,12 +516,18 @@ pub fn enabled() -> bool {
     ENABLED.get()
 }
 
-pub use traybar::same_program;
+pub use traybar::{TrayChoice, same_program};
 
 /// The icons by the clock, as the dock has them now (on the UI thread).
 pub fn tray_apps() -> traybar::TrayApps {
     let all = HOST.with(|h| h.try_borrow().ok().and_then(|h| h.as_ref()?.tray.as_ref().map(tray::host::TrayHost::snapshot)));
     traybar::TrayApps::new(all.unwrap_or_default())
+}
+
+/// The icons Settings lists to be kept on the dock or under "^" (on the UI
+/// thread): empty while the dock is off, `None` when it is too busy to say.
+pub fn tray_choices() -> Option<Vec<TrayChoice>> {
+    HOST.with(|h| h.try_borrow().ok().map(|h| h.as_ref().map(Host::tray_choices).unwrap_or_default()))
 }
 
 /// Tells the dock whether the island is paused (App on the UI thread).

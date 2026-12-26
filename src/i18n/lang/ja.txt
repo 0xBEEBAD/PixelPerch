@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	Bluetooth デバイスの切断
 Frequent	よく使う
 Pinned	ピン留め済み
 Tray icons	トレイアイコン
+Icons by the clock	時計の横のアイコン
+Ticked ones stay on the dock, the others go under ^	チェックしたものはドックに残り、ほかは ^ の中に入ります
+No app has an icon there now.	今そこにアイコンのあるアプリはありません。
+Turn on PixelPerch's taskbar to choose them here.	ここで選ぶには PixelPerch のタスクバーをオンにしてください。
 Hidden	非表示
 Centred	中央
 From the top	上から

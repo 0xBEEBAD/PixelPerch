@@ -226,6 +226,7 @@ How thick the line is over maximised windows
 IME mode
 Icon size
 Icon zoom
+Icons by the clock
 Icons grow under the pointer
 Icons on a side dock
 Images
@@ -340,6 +341,7 @@ Night light
 Night light can't be changed on this Windows build
 No AI apps found on this PC.
 No Wi-Fi adapter
+No app has an icon there now.
 No app is playing sound
 No app matches
 No lyrics for this track
@@ -627,6 +629,7 @@ This is the newest
 This needs Microsoft Office or LibreOffice
 This replaces your settings, notes, tasks and reminders.
 Thunderstorm
+Ticked ones stay on the dock, the others go under ^
 Time's up
 Timer
 To drag out again anywhere
@@ -647,6 +650,7 @@ Try another word, or another tab
 Turn auto-hide off
 Turn auto-hide on
 Turn off an app's banners in Windows to see it only here
+Turn on PixelPerch's taskbar to choose them here.
 Turn on location for desktop apps to see networks
 Turn on the color filter shortcut in Settings once
 Type your town to see it here

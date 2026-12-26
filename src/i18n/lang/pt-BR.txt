@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	Dispositivos Bluetooth desconectando
 Frequent	Frequentes
 Pinned	Fixados
 Tray icons	Ícones da bandeja
+Icons by the clock	Ícones ao lado do relógio
+Ticked ones stay on the dock, the others go under ^	Os marcados ficam no dock, os outros vão para ^
+No app has an icon there now.	Nenhum app tem um ícone ali agora.
+Turn on PixelPerch's taskbar to choose them here.	Ative a barra de tarefas do PixelPerch para escolhê-los aqui.
 Hidden	Oculta
 Centred	Centralizado
 From the top	No topo

@@ -758,6 +758,10 @@ Bluetooth devices disconnecting	藍牙裝置斷開連線
 Frequent	常用
 Pinned	已固定
 Tray icons	系統匣圖示
+Icons by the clock	時鐘旁的圖示
+Ticked ones stay on the dock, the others go under ^	勾選的留在工作列上，其餘的放到 ^ 下
+No app has an icon there now.	目前沒有應用程式在那裡顯示圖示。
+Turn on PixelPerch's taskbar to choose them here.	開啟 PixelPerch 的工作列後即可在此選擇。
 Hidden	隱藏
 Centred	置中
 From the top	頂部

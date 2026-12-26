@@ -714,8 +714,12 @@ Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
 - **Which dock a window minimises to** (`button_of` in `taskbar/buttons.rs`, #400):
   the one it was just clicked on, else its own screen's, else the first.
 - **Tray icons on Windows 10** (`tray/settings.rs`, #398): it has no
-  `NotifyIconSettings`, so all of them are on the dock. Choosing them one by one
-  is #399's discussion, to be built by us.
+  `NotifyIconSettings`, so all of them are on the dock at first.
+- **Icons by the clock** in Settings, Taskbar (`settings/tray.rs`, discussion
+  #399): ticked ones are on the dock, the others under "^". Only what differs
+  from Windows' own choice is kept (`tray_shown`, `tray_hidden`, by
+  `tray::choice_key`: the program's name and number, not its folder), so the rest
+  goes on following Windows' settings. Names are read on a thread.
 - Merged from contributors (#309, #310, #311): tests of the install page for
   every build and of `has_font`, and `render::blur_behind` (transparency on and
   Windows 11) beside `transparency_enabled` (the switch alone).
