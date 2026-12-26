@@ -48,6 +48,7 @@ Bottom	아래쪽
 Brightness	밝기
 Built-in screen	내장 화면
 Click	클릭
+Click here to give it a star on GitHub	여기를 클릭해 GitHub에서 별을 눌러 주세요
 Click here to rate it in the Microsoft Store	여기를 클릭해 Microsoft Store에서 평가해 주세요
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Cut	잘라내기

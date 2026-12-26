@@ -21,7 +21,7 @@ PC.
 | Files you put on the shelf | to drag them out again | only where they are, not the files |
 | Screenshots you take, wallpapers you pick | to show and use them | until you delete them |
 | The last things you opened from Search | to offer them again | the last 10 |
-| Only in the copy from the Microsoft Store: on how many days you opened the island | to ask you once for a rating in the Store | the number, the last day, and that it has asked |
+| On how many days you opened the island | to ask you once for a star on GitHub, or in the copy from the Microsoft Store for a rating there | the number, the last day, and that it has asked |
 
 All of it is in the app's own data folder on your PC, and so are your settings,
 with the place you typed for the weather.

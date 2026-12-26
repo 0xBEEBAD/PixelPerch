@@ -32,7 +32,8 @@ pub enum PopupKind {
     Reminder { what: String, when: String },
     /// `aumid`: the app it came from, opened by a click (empty: unknown).
     Notification { app: String, title: String, body: String, aumid: String },
-    /// Asks once for a rating; a click opens the Store's page for it (`rating.rs`).
+    /// Asks once for a rating in the Store, or a star on GitHub; a click opens
+    /// the page for it (`rating.rs`).
     Rate,
     /// Something the Tools tab has done (or couldn't do).
     Note { glyph: char, title: String, detail: String },
@@ -213,7 +214,10 @@ pub fn popup_content(k: &PopupKind) -> PopupContent {
             let (head, line) = notification_lines(app, title, body);
             ('\u{EA8F}', head, line, None)
         }
-        PopupKind::Rate => ('\u{E734}', tr("Do you like PixelPerch?").into(), tr("Click here to rate it in the Microsoft Store").into(), None),
+        PopupKind::Rate => {
+            let ask = if crate::store::STORE { tr("Click here to rate it in the Microsoft Store") } else { tr("Click here to give it a star on GitHub") };
+            ('\u{E734}', tr("Do you like PixelPerch?").into(), ask.into(), None)
+        }
         PopupKind::Note { glyph, title, detail } => (*glyph, title.clone(), detail.clone(), None),
     };
     let muted = matches!(k, PopupKind::Volume { muted: true, .. });

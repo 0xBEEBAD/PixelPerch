@@ -348,7 +348,9 @@ run it by emulation. What is different from the setup's copy, and why:
 - **It asks once for a rating** (`rating.rs`, `PopupKind::Rate`; the owner asked for
   it on 2026-12-24): when the island closes on the seventh day it was opened. The
   question shows for 12 seconds, a click opens the Store's rating window, and it
-  never comes again. Never offer anything in return for a rating.
+  never comes again. Never offer anything in return for a rating. The copy from
+  GitHub asks the same way for a star there (the owner asked for it on
+  2026-12-26).
 - **It is told before it is removed or updated**: `WM_ENDSESSION` with
   `ENDSESSION_CLOSEAPP`. Then it quits and gives Windows' taskbar back
   (`is_being_closed`). The watchdog can't: Windows ends it too. After an update

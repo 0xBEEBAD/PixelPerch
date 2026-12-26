@@ -48,6 +48,7 @@ Bottom	Inferior
 Brightness	Brillo
 Built-in screen	Pantalla integrada
 Click	Hacer clic
+Click here to give it a star on GitHub	Haga clic aquí para darle una estrella en GitHub
 Click here to rate it in the Microsoft Store	Haga clic aquí para valorarlo en Microsoft Store
 Ctrl+Shift+Space	Ctrl+Mayús+Espacio
 Cut	Cortar

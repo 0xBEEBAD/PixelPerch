@@ -48,6 +48,7 @@ Bottom	Bas
 Brightness	Luminosité
 Built-in screen	Écran intégré
 Click	Cliquer
+Click here to give it a star on GitHub	Cliquez ici pour lui donner une étoile sur GitHub
 Click here to rate it in the Microsoft Store	Cliquez ici pour l'évaluer dans le Microsoft Store
 Ctrl+Shift+Space	Ctrl+Maj+Espace
 Cut	Couper

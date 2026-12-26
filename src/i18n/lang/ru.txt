@@ -48,6 +48,7 @@ Bottom	Снизу
 Brightness	Яркость
 Built-in screen	Встроенный экран
 Click	Клик
+Click here to give it a star on GitHub	Нажмите здесь, чтобы поставить звезду на GitHub
 Click here to rate it in the Microsoft Store	Нажмите здесь, чтобы оценить в Microsoft Store
 Ctrl+Shift+Space	Ctrl+Shift+Пробел
 Cut	Вырезать

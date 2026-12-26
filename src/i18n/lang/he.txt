@@ -80,6 +80,7 @@ Clear all?	לנקות הכול?
 Clear sky	שמיים בהירים
 Clear unpinned?	לנקות את מה שלא הוצמד?
 Clear?	לנקות?
+Click here to give it a star on GitHub	לחצו כאן כדי לתת לו כוכב ב-GitHub
 Click here to rate it in the Microsoft Store	לחצו כאן כדי לדרג ב-Microsoft Store
 Click one to show or hide it in the AI tab	לחץ על אחד כדי להציג או להסתיר אותו בכרטיסיית הבינה המלאכותית
 Click to add	לחץ כדי להוסיף

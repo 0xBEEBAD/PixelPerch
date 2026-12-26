@@ -48,6 +48,7 @@ Bottom	下
 Brightness	明るさ
 Built-in screen	内蔵ディスプレイ
 Click	クリック
+Click here to give it a star on GitHub	ここをクリックして GitHub でスターを付ける
 Click here to rate it in the Microsoft Store	ここをクリックして Microsoft Store で評価
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Cut	切り取り

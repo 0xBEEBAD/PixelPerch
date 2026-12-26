@@ -47,6 +47,7 @@ Bottom	Dưới
 Brightness	Độ sáng
 Built-in screen	Màn hình tích hợp
 Click	Nhấp
+Click here to give it a star on GitHub	Nhấp vào đây để tặng sao trên GitHub
 Click here to rate it in the Microsoft Store	Nhấp vào đây để đánh giá trên Microsoft Store
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Cut	Cắt

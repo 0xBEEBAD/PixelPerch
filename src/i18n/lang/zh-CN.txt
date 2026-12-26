@@ -48,6 +48,7 @@ Bottom	底部
 Brightness	亮度
 Built-in screen	内置屏幕
 Click	点击
+Click here to give it a star on GitHub	点击此处，在 GitHub 上点个星
 Click here to rate it in the Microsoft Store	点击此处，在 Microsoft Store 中评分
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Cut	剪切

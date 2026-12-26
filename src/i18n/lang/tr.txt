@@ -49,6 +49,7 @@ Bottom	Alt
 Brightness	Parlaklık
 Built-in screen	Dahili ekran
 Click	Tıkla
+Click here to give it a star on GitHub	GitHub'da yıldız vermek için buraya tıklayın
 Click here to rate it in the Microsoft Store	Microsoft Store'da puanlamak için buraya tıklayın
 Ctrl+Shift+Space	Ctrl+Shift+Space
 Cut	Kes

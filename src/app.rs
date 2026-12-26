@@ -232,7 +232,7 @@ pub struct App {
     /// Popups that wait until the island can show them.
     waiting: Vec<PopupKind>,
     /// Counts the days until the Store's copy asks for a rating.
-    rating: Option<Rating>,
+    rating: Rating,
     audio: Option<AudioWatch>,
     bluetooth: Option<BluetoothWatch>,
     /// Wi-Fi networks joined and left, while their popup is on (#74).
@@ -1491,7 +1491,7 @@ impl App {
             self.dwell = HoverDwell::default();
         }
         self.rest_later();
-        if self.rating.as_mut().is_some_and(|r| r.used_on(Day::today().number())) {
+        if self.rating.used_on(Day::today().number()) {
             self.waiting.push(PopupKind::Rate);
         }
     }

@@ -48,6 +48,7 @@ Bottom	Unten
 Brightness	Helligkeit
 Built-in screen	Integrierter Bildschirm
 Click	Klicken
+Click here to give it a star on GitHub	Hier klicken, um ihm einen Stern auf GitHub zu geben
 Click here to rate it in the Microsoft Store	Hier klicken, um es im Microsoft Store zu bewerten
 Ctrl+Shift+Space	Strg+Umschalt+Leertaste
 Cut	Ausschneiden

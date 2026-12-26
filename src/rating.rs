@@ -1,6 +1,7 @@
-//! The copy from the Microsoft Store asks once for a rating, after the island
-//! has been opened on seven different days. Whatever the answer is, it never
-//! asks again. The copy from GitHub never asks and counts nothing.
+//! Asks once whether the person likes PixelPerch, after the island has been
+//! opened on seven different days: the copy from the Microsoft Store for a
+//! rating there, the one from GitHub for a star. Whatever the answer is, it
+//! never asks again.
 
 use std::path::PathBuf;
 
@@ -11,8 +12,9 @@ use crate::kept;
 use crate::log;
 use crate::store::STORE;
 
-/// Opens PixelPerch's own rating window in the Store app.
-pub const PAGE: &str = "ms-windows-store://review/?ProductId=9P2959VB9726";
+/// Where a click on the question goes: PixelPerch's own rating window in the
+/// Store app, or its page on GitHub, which has the star.
+pub const PAGE: &str = if STORE { "ms-windows-store://review/?ProductId=9P2959VB9726" } else { "https://github.com/Rover1218/PixelPerch" };
 /// Days with the island opened before it asks.
 const DAYS: u32 = 7;
 
@@ -43,9 +45,8 @@ pub struct Rating {
 }
 
 impl Rating {
-    /// None in the copy from GitHub.
-    pub fn new() -> Option<Rating> {
-        STORE.then(|| Rating::at(data_dir().join("rating.json")))
+    pub fn new() -> Rating {
+        Rating::at(data_dir().join("rating.json"))
     }
 
     fn at(file: PathBuf) -> Rating {
@@ -99,7 +100,8 @@ mod tests {
     }
 
     #[test]
-    fn only_the_store_copy_counts_and_asks() {
-        assert_eq!(Rating::new().is_some(), STORE);
+    fn each_copy_asks_where_it_came_from() {
+        assert_eq!(PAGE.starts_with("ms-windows-store://review/"), STORE);
+        assert_eq!(PAGE.starts_with("https://github.com/"), !STORE);
     }
 }
