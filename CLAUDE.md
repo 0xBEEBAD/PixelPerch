@@ -696,6 +696,26 @@ Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
   browser it is the front-most window; which tab plays, Windows doesn't say.
 - **Sign-in on energy saver** (`launch::let_screens_settle`, #319): waits 15 to
   45 seconds for the screens. Never reproduced here.
+- **Notes are saved in the background** (`kept::Saver`, #395): a slow disk or a
+  virus scanner would hold up every letter typed meanwhile. One save at a time;
+  closing the tab, deleting and quitting wait for it. `config/watch.rs` wakes the
+  UI thread only when config.toml itself has changed.
+- **The clipboard in one-line boxes** (`Field::on_char`, #393): Ctrl+C, X and V in
+  every tab's box. A right click on one (`is_typing_box` in `ui/hit.rs`) has the
+  same menu as in Notes; a tab names its box with `Panel::field`.
+- **Middle-click closes** (`[taskbar] middle_close`, off at first,
+  `tasks::middle_action`, #403): the only window or the one in front, never
+  several at once; with none in front the previews show. The button has to go
+  down and up on the same app.
+- **The open tab's dot** (`IslandVisual::set_tab_dot`, #394) is the compositor's,
+  so the tab isn't drawn again while it slides. A redraw meanwhile leaves it
+  alone (`tab_dot_at`). In Hebrew it is mirrored within the whole island's width,
+  the notch's shoulders included.
+- **Which dock a window minimises to** (`button_of` in `taskbar/buttons.rs`, #400):
+  the one it was just clicked on, else its own screen's, else the first.
+- **Tray icons on Windows 10** (`tray/settings.rs`, #398): it has no
+  `NotifyIconSettings`, so all of them are on the dock. Choosing them one by one
+  is #399's discussion, to be built by us.
 - Merged from contributors (#309, #310, #311): tests of the install page for
   every build and of `has_font`, and `render::blur_behind` (transparency on and
   Windows 11) beside `transparency_enabled` (the switch alone).
