@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR, GetPhysicalMonitorsFromHMONITOR,
-    PHYSICAL_MONITOR, SetMonitorBrightness,
+    GetVCPFeatureAndVCPFeatureReply, PHYSICAL_MONITOR, SetMonitorBrightness, SetVCPFeature,
 };
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -188,22 +188,62 @@ fn wmi_set(svc: &IWbemServices, pct: u8) -> Result<()> {
     }
 }
 
+/// How an external monitor answered a brightness question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DdcWay {
+    /// The high-level `GetMonitorBrightness` / `SetMonitorBrightness` API.
+    HighLevel,
+    /// Low-level DDC/CI VCP luminance (`0x10`), for monitors (often over
+    /// DisplayPort) where the high-level call fails or lacks capabilities data.
+    Vcp,
+}
+
 /// One external monitor that speaks DDC/CI, with the range it reported.
 struct Ddc {
     monitor: PHYSICAL_MONITOR,
+    way: Cell<DdcWay>,
     min: u32,
     max: u32,
     /// What it said when it was looked for, until that is read.
     said: Cell<Option<f32>>,
 }
 
+/// MCCS VCP code for display luminance (brightness).
+const VCP_LUMINANCE: u8 = 0x10;
+
 /// How long a monitor that was just asked gets before it is asked again: the
 /// DDC/CI standard gives it 50 ms.
 const DDC_PAUSE: std::time::Duration = std::time::Duration::from_millis(60);
 
+/// Tries a DDC/CI call once, then once more after `pause` when it misses.
+fn retry_ddc<T>(mut ask: impl FnMut() -> Option<T>, mut pause: impl FnMut()) -> Option<T> {
+    ask().or_else(|| {
+        pause();
+        ask()
+    })
+}
+
+/// Picks the high-level brightness API when it answers, otherwise falls back
+/// to low-level VCP luminance.
+fn choose_ddc<T>(high: impl FnOnce() -> Option<T>, vcp: impl FnOnce() -> Option<T>) -> Option<(DdcWay, T)> {
+    high().map(|v| (DdcWay::HighLevel, v)).or_else(|| vcp().map(|v| (DdcWay::Vcp, v)))
+}
+
 /// Where `cur` lies in the range a monitor reported, 0..=1.
 fn level(min: u32, cur: u32, max: u32) -> Option<f32> {
     (max > min).then(|| (cur.clamp(min, max) - min) as f32 / (max - min) as f32)
+}
+
+fn read_high_level(monitor: &PHYSICAL_MONITOR) -> Option<(u32, u32, u32)> {
+    let (mut min, mut cur, mut max) = (0u32, 0u32, 0u32);
+    let ok = unsafe { GetMonitorBrightness(monitor.hPhysicalMonitor, &mut min, &mut cur, &mut max) } != 0;
+    (ok && level(min, cur, max).is_some()).then_some((min, cur, max))
+}
+
+fn read_vcp(monitor: &PHYSICAL_MONITOR) -> Option<(u32, u32, u32)> {
+    let (mut cur, mut max) = (0u32, 0u32);
+    let ok = unsafe { GetVCPFeatureAndVCPFeatureReply(monitor.hPhysicalMonitor, VCP_LUMINANCE, None, &mut cur, Some(&mut max)) } != 0;
+    (ok && level(0, cur, max).is_some()).then_some((0, cur, max))
 }
 
 impl Ddc {
@@ -211,19 +251,30 @@ impl Ddc {
     /// what it said when it was looked for counts once (#273).
     fn get(&self) -> Option<f32> {
         self.said.take().or_else(|| {
-            let (mut min, mut cur, mut max) = (0u32, 0u32, 0u32);
-            let ok = unsafe { GetMonitorBrightness(self.monitor.hPhysicalMonitor, &mut min, &mut cur, &mut max) } != 0;
-            level(min, cur, max).filter(|_| ok)
+            let (min, cur, max) = match self.way.get() {
+                DdcWay::HighLevel => read_high_level(&self.monitor)?,
+                DdcWay::Vcp => read_vcp(&self.monitor)?,
+            };
+            level(min, cur, max)
         })
     }
 
     fn set(&self, v: f32) -> bool {
         let target = self.min + ((self.max - self.min) as f32 * v.clamp(0.0, 1.0)).round() as u32;
-        let ask = || unsafe { SetMonitorBrightness(self.monitor.hPhysicalMonitor, target) != 0 };
+        let pause = || std::thread::sleep(DDC_PAUSE);
+        let set_high = || unsafe { SetMonitorBrightness(self.monitor.hPhysicalMonitor, target) != 0 }.then_some(());
+        let set_vcp = || unsafe { SetVCPFeature(self.monitor.hPhysicalMonitor, VCP_LUMINANCE, target) != 0 }.then_some(());
         self.said.set(None);
-        ask() || {
-            std::thread::sleep(DDC_PAUSE);
-            ask()
+        match self.way.get() {
+            DdcWay::HighLevel => {
+                if let Some((way, ())) = choose_ddc(|| retry_ddc(set_high, pause), || retry_ddc(set_vcp, pause)) {
+                    self.way.set(way);
+                    true
+                } else {
+                    false
+                }
+            }
+            DdcWay::Vcp => retry_ddc(set_vcp, pause).is_some(),
         }
     }
 }
@@ -410,12 +461,20 @@ fn probe_ddc_monitor(h: HMONITOR) -> (Vec<Ddc>, Option<bool>) {
     }
     let mut out = Vec::new();
     let mut answered = false;
-    for monitor in list {
-        let (mut min, mut cur, mut max) = (0u32, 0u32, 0u32);
-        let ok = unsafe { GetMonitorBrightness(monitor.hPhysicalMonitor, &mut min, &mut cur, &mut max) } != 0;
-        answered |= ok;
-        if let Some(v) = level(min, cur, max).filter(|_| ok) {
-            out.push(Ddc { monitor, min, max, said: Cell::new(Some(v)) });
+    for (idx, monitor) in list.into_iter().enumerate() {
+        if idx > 0 {
+            std::thread::sleep(DDC_PAUSE);
+        }
+        let pause = || std::thread::sleep(DDC_PAUSE);
+        let found = choose_ddc(
+            || retry_ddc(|| read_high_level(&monitor), pause),
+            || retry_ddc(|| read_vcp(&monitor), pause),
+        );
+        if let Some((way, (min, cur, max))) = found
+            && let Some(v) = level(min, cur, max)
+        {
+            answered = true;
+            out.push(Ddc { monitor, way: Cell::new(way), min, max, said: Cell::new(Some(v)) });
         } else {
             unsafe {
                 let _ = DestroyPhysicalMonitors(&[monitor]);
@@ -596,11 +655,35 @@ mod screen_tests {
     #[test]
     fn a_monitor_is_not_asked_again_right_after_it_was_found() {
         // This handle is no monitor: asked, it fails as a busy one does (#273).
-        let found = |v| Ddc { monitor: PHYSICAL_MONITOR { hPhysicalMonitor: HANDLE(0xFFFF as *mut _), ..Default::default() }, min: 0, max: 100, said: Cell::new(Some(v)) };
+        let found = |v| Ddc { monitor: PHYSICAL_MONITOR { hPhysicalMonitor: HANDLE(0xFFFF as *mut _), ..Default::default() }, way: Cell::new(DdcWay::HighLevel), min: 0, max: 100, said: Cell::new(Some(v)) };
         let d = Display { wmi: None, built_in: false, ddc: vec![found(0.3), found(0.7)], chosen: Some(Screen::External(1)), monitors: Vec::new(), looked: None };
         assert_eq!(d.brightness(), Some(0.7));
         // From then on it is asked.
         assert_eq!(d.brightness(), None);
+    }
+
+    #[test]
+    fn a_ddc_query_retries_once_after_a_pause() {
+        let mut tries = 0;
+        let mut pauses = 0;
+        let got = retry_ddc(
+            || {
+                tries += 1;
+                (tries == 2).then_some(42)
+            },
+            || pauses += 1,
+        );
+        assert_eq!((got, tries, pauses), (Some(42), 2, 1));
+    }
+
+    #[test]
+    fn vcp_luminance_is_used_when_high_level_brightness_fails() {
+        let got = choose_ddc(|| Some((0, 50, 100)), || panic!("vcp should not run"));
+        assert_eq!(got, Some((DdcWay::HighLevel, (0, 50, 100))));
+        let got = choose_ddc(|| None, || Some((0, 75, 100)));
+        assert_eq!(got, Some((DdcWay::Vcp, (0, 75, 100))));
+        let got = choose_ddc(|| None::<(u32, u32, u32)>, || None);
+        assert_eq!(got, None);
     }
 
     #[test]
