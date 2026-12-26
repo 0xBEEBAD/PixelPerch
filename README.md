@@ -275,8 +275,8 @@ Windows' taskbar:
 - hidden while a window is maximised, always, or never; an app that flashes for
   attention brings it out for a few seconds
 
-**Icons by the clock** in the same place lists every app's tray icon. Ticked ones
-stay on the dock, and the others go under **^**.
+In **Settings, Taskbar**, **Icons by the clock** lists every app's tray icon.
+Ticked ones stay on the dock, and the others go under **^**.
 
 With **Tray icons** set to **Main screen**, only the date and time follow
 the apps on other docks. Choose **Every screen** for all system controls.
