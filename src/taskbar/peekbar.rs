@@ -248,10 +248,10 @@ impl Host {
                         }
                         self.look_again();
                     } else {
+                        let (from, bar) = (p.hwnd, p.bar);
                         // The previews go last: a minimised window may not come
                         // back once they are gone (#285).
-                        let from = p.hwnd;
-                        self.note_button(h);
+                        self.note_button(h, bar);
                         winwatch::activate_from(from, h);
                         self.close_peek();
                     }

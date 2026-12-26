@@ -235,19 +235,19 @@ impl Host {
             return if carried.can_pin { DROPEFFECT_LINK } else { DROPEFFECT_NONE };
         };
         let Some(group) = self.bar_groups(i).get(g).cloned() else { return DROPEFFECT_NONE };
-        self.spring(&group);
+        self.spring(i, &group);
         if carried.files { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
     }
 
     /// A drag resting on a running app brings its window forward.
-    fn spring(&mut self, g: &Group) {
+    fn spring(&mut self, bar: usize, g: &Group) {
         let now = now_ms();
         if self.over.key != g.key {
             self.over = DragOver { key: g.key.clone(), since: now, sprung: false };
         } else if !self.over.sprung && now.saturating_sub(self.over.since) >= SPRING_MS {
             self.over.sprung = true;
             if let Some(w) = g.windows.first() {
-                self.bring(*w);
+                self.bring(*w, bar);
             }
         }
     }

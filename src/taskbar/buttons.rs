@@ -61,6 +61,8 @@ const GLYPH_REFRESH: char = '\u{E72C}';
 /// The pulse the island's own Task Manager tab wears too.
 const GLYPH_TASK_MANAGER: char = '\u{E9D9}';
 const TASK_MANAGER_EXE: &str = "taskmgr.exe";
+/// How long a dock click steers a window's minimise or restore animation (ms).
+const MIN_BAR_MS: u64 = 1500;
 
 /// A line of an app's right-click menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -468,8 +470,8 @@ impl Host {
         match tasks::number_action(&g, self.tasks.active()) {
             _ if new_window => self.launch_group(&g),
             TaskClick::Launch | TaskClick::Choose => self.launch_group(&g),
-            TaskClick::Activate(h) => self.bring(h),
-            TaskClick::Minimize(h) => self.tuck_away(h),
+            TaskClick::Activate(h) => self.bring(h, i),
+            TaskClick::Minimize(h) => self.tuck_away(h, i),
         }
     }
 
@@ -577,8 +579,8 @@ impl Host {
         let Some(group) = self.bar_groups(i).get(g).cloned() else { return };
         match click_action(&group, self.tasks.active(), winwatch::is_minimised) {
             TaskClick::Launch => self.launch_group(&group),
-            TaskClick::Activate(h) => self.bring(h),
-            TaskClick::Minimize(h) => self.tuck_away(h),
+            TaskClick::Activate(h) => self.bring(h, i),
+            TaskClick::Minimize(h) => self.tuck_away(h, i),
             TaskClick::Choose => {
                 // More windows than fit as previews are listed instead.
                 if let Some(a) = anchor
@@ -1154,8 +1156,9 @@ impl Host {
                 }
                 match hit {
                     Some(RowHit::Open(r)) => {
+                        let (h, bar) = (f.rows[r], f.bar);
                         // Activate first, while the flyout still holds the focus.
-                        self.bring(f.rows[r]);
+                        self.bring(h, bar);
                         self.close_flyout();
                     }
                     Some(RowHit::Close(r)) => winwatch::close(f.rows[r]),
@@ -1170,7 +1173,7 @@ impl Host {
     }
 
     /// `HSHELL_GETMINRECT`: a window is minimising; it animates into its
-    /// app's button on the first dock (or into "more").
+    /// app's button (or into "more"), as `button_of` picks it.
     ///
     /// Any program can send the dock this message with any number as lParam
     /// (GHSA-grp4-h77j-fgxm), and a forged one looks the same as the real one.
@@ -1182,29 +1185,49 @@ impl Host {
         answer_min_rect(lp, |h| self.button_of(h))
     }
 
-    /// Where window `h` minimises to and is restored from, on screen.
+    /// Where window `h` minimises to and is restored from, on screen: its
+    /// button on the dock it was just clicked on, else on the dock of its own
+    /// screen, else on the first dock.
     fn button_of(&self, h: isize) -> Option<RectI> {
-        let bar = self.bars.first()?;
-        let g = self.tasks.group_of(h)?;
-        bar.part_on_screen(if g < bar.shown_tasks() { BarHit::Task(g) } else { BarHit::More })
+        let docks: Vec<&str> = self.bars.iter().map(|b| b.monitor.id.as_str()).collect();
+        let i = pick_min_bar(&docks, h, self.window_monitor(h).as_deref(), self.min_bar, now_ms())?;
+        let key = self.tasks.group_of(h).map(|g| self.tasks.groups()[g].key.as_str());
+        let bar = &self.bars[i];
+        bar.part_on_screen(min_rect_hit(&self.bar_groups(i), h, key, bar.shown_tasks())?)
+    }
+
+    /// The screen `h` is on: the one last seen while it was on screen
+    /// (minimised windows are parked off-screen), else a direct lookup for one
+    /// not seen yet.
+    fn window_monitor(&self, h: isize) -> Option<String> {
+        if let Some(id) = self.screens.get(&h) {
+            return Some(id.clone());
+        }
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow};
+        // Null for a window already parked at (-32000, -32000), so pick_min_bar
+        // falls back to the first dock instead of a random edge.
+        let mon = unsafe { MonitorFromWindow(HWND(h as *mut _), MONITOR_DEFAULTTONULL) };
+        crate::monitors::info_for(mon).map(|m| m.id)
     }
 
     /// Remembers where `h`'s button is before the dock minimises or restores
     /// it: Windows asks a moment later, often while the dock is still busy
-    /// with the click (`min_rect_while_busy`).
-    pub(super) fn note_button(&self, h: isize) {
+    /// with the click (`min_rect_while_busy`). `bar` is the dock it was asked on.
+    pub(super) fn note_button(&mut self, h: isize, bar: usize) {
+        self.min_bar = Some((h, bar, now_ms()));
         MOVING.set(self.button_of(h).map(|r| (h, r)));
     }
 
     /// Brings window `h` forward, out of its button when it is minimised.
-    pub(super) fn bring(&self, h: isize) {
-        self.note_button(h);
+    pub(super) fn bring(&mut self, h: isize, bar: usize) {
+        self.note_button(h, bar);
         winwatch::activate(h);
     }
 
     /// Minimises window `h` into its button.
-    fn tuck_away(&self, h: isize) {
-        self.note_button(h);
+    fn tuck_away(&mut self, h: isize, bar: usize) {
+        self.note_button(h, bar);
         winwatch::minimize(h);
     }
 
@@ -1216,6 +1239,37 @@ impl Host {
             || self.flyout.as_ref().is_some_and(|f| f.flyout.hwnd.0 as isize == h)
             || self.fading.iter().any(|f| f.hwnd.0 as isize == h)
     }
+}
+
+/// Which dock a window minimises to or restores from: the one its button was
+/// just clicked on, else the dock on its screen, else the first dock.
+fn pick_min_bar(bar_monitors: &[&str], hwnd: isize, window_monitor: Option<&str>, clicked: Option<(isize, usize, u64)>, now_ms: u64) -> Option<usize> {
+    if bar_monitors.is_empty() {
+        return None;
+    }
+    if let Some((clicked_hwnd, bar, at)) = clicked
+        && clicked_hwnd == hwnd
+        && bar < bar_monitors.len()
+        && now_ms.saturating_sub(at) <= MIN_BAR_MS
+    {
+        return Some(bar);
+    }
+    if let Some(mon) = window_monitor
+        && let Some(i) = bar_monitors.iter().position(|id| *id == mon)
+    {
+        return Some(i);
+    }
+    Some(0)
+}
+
+/// Which part of a dock a minimising or restoring window animates to: its
+/// app's button on that dock, or "more" when the button overflowed.
+fn min_rect_hit(groups: &[Group], hwnd: isize, group_key: Option<&str>, shown: usize) -> Option<BarHit> {
+    let g = groups
+        .iter()
+        .position(|g| g.windows.contains(&hwnd))
+        .or_else(|| group_key.and_then(|k| groups.iter().position(|g| g.key == k)))?;
+    Some(if g < shown { BarHit::Task(g) } else { BarHit::More })
 }
 
 fn own_identity() -> &'static (String, Option<String>) {
@@ -1449,5 +1503,53 @@ mod tests {
         let other_win = TaskWindow { hwnd: 2, title: "Notepad".into(), aumid: None, exe: r"C:\Windows\notepad.exe".into() };
         assert!(is_own_group(None, Some(&own_win), own_exe, None));
         assert!(!is_own_group(None, Some(&other_win), own_exe, None));
+    }
+
+    #[test]
+    fn a_minimising_window_picks_the_dock_on_its_own_screen() {
+        let bars = [r"\\.\DISPLAY1", r"\\.\DISPLAY2"];
+        assert_eq!(pick_min_bar(&bars, 10, Some(r"\\.\DISPLAY2"), None, 5000), Some(1));
+        assert_eq!(pick_min_bar(&bars, 10, Some(r"\\.\DISPLAY1"), None, 5000), Some(0));
+    }
+
+    #[test]
+    fn a_recent_dock_click_steers_the_minimise_animation_to_that_dock() {
+        let bars = [r"\\.\DISPLAY1", r"\\.\DISPLAY2"];
+        // Window lives on monitor 1, but its button was clicked on monitor 2's dock.
+        assert_eq!(pick_min_bar(&bars, 10, Some(r"\\.\DISPLAY1"), Some((10, 1, 4000)), 4500), Some(1));
+        // Another window isn't steered by that click.
+        assert_eq!(pick_min_bar(&bars, 20, Some(r"\\.\DISPLAY1"), Some((10, 1, 4000)), 4500), Some(0));
+        // An expired click falls back to the window's own screen.
+        assert_eq!(pick_min_bar(&bars, 10, Some(r"\\.\DISPLAY1"), Some((10, 1, 4000)), 4000 + MIN_BAR_MS + 1), Some(0));
+        // A stale bar index past the end of the current bars is ignored.
+        assert_eq!(pick_min_bar(&bars, 10, Some(r"\\.\DISPLAY2"), Some((10, 3, 4000)), 4500), Some(1));
+    }
+
+    #[test]
+    fn a_window_on_a_screen_without_a_dock_falls_back_to_the_first_dock() {
+        let primary_only = [r"\\.\DISPLAY1"];
+        assert_eq!(pick_min_bar(&primary_only, 10, Some(r"\\.\DISPLAY2"), None, 5000), Some(0));
+        assert_eq!(pick_min_bar(&primary_only, 10, None, None, 5000), Some(0));
+        assert_eq!(pick_min_bar(&[], 10, Some(r"\\.\DISPLAY1"), None, 5000), None);
+    }
+
+    #[test]
+    fn min_rect_uses_each_docks_own_button_index_and_more_when_overflowed() {
+        let grp = |key: &str, pin, windows: &[isize]| Group { key: key.into(), pin, windows: windows.to_vec(), flashing: false };
+        // Global list: PinA (0), PinB (1), AppOnMon1 (2), AppOnMon2 (3).
+        let all = [grp("pin_a", Some(0), &[]), grp("pin_b", Some(1), &[30]), grp("mon1_app", None, &[10]), grp("mon2_app", None, &[20])];
+        // apps = "screen" on monitor 2: PinA (0), PinB (1), AppOnMon2 (2) — index 2, not 3.
+        let screen_mon2 = tasks::on_screen(&all, true, |w| matches!(w, 20 | 30));
+        assert_eq!(min_rect_hit(&screen_mon2, 20, Some("mon2_app"), 5), Some(BarHit::Task(2)));
+        assert_eq!(min_rect_hit(&screen_mon2, 20, Some("mon2_app"), 2), Some(BarHit::More));
+        // apps = "open" on monitor 2: PinB (0), AppOnMon2 (1) — indices 0 and 1, not 1 and 3.
+        let open_mon2 = tasks::on_screen(&all, false, |w| matches!(w, 20 | 30));
+        assert_eq!(min_rect_hit(&open_mon2, 30, Some("pin_b"), 5), Some(BarHit::Task(0)));
+        assert_eq!(min_rect_hit(&open_mon2, 20, Some("mon2_app"), 5), Some(BarHit::Task(1)));
+        // A pinned app on another screen still matches its pin on a fallback dock via group key.
+        let screen_mon1 = tasks::on_screen(&all, true, |w| w == 10);
+        assert_eq!(min_rect_hit(&screen_mon1, 30, Some("pin_b"), 5), Some(BarHit::Task(1)));
+        // An unpinned window absent from the dock returns None.
+        assert_eq!(min_rect_hit(&screen_mon1, 20, Some("mon2_app"), 5), None);
     }
 }
