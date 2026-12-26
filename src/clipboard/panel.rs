@@ -583,7 +583,11 @@ impl Panel for ClipPanel {
         }
     }
 
-    fn on_char(&mut self, c: char, _ctx: &mut Ctx) -> bool {
+    fn field(&mut self) -> Option<&mut Field> {
+        Some(&mut self.search)
+    }
+
+    fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         if !self.search.active() {
             return false;
         }
@@ -591,7 +595,7 @@ impl Panel for ClipPanel {
             self.search.release();
             return true;
         }
-        self.search.type_char(c);
+        self.search.on_char(c, ctx.hwnd);
         self.scroll = 0.0;
         true
     }

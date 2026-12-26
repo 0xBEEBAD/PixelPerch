@@ -73,6 +73,26 @@ pub fn drag_out(a: &Action) -> Option<Action> {
     }
 }
 
+/// Whether a click here goes on typing in a one-line box. A right click there
+/// has the menu for text (#393).
+pub fn is_typing_box(a: &Action) -> bool {
+    use crate::calendar::panel::CalAction;
+    use crate::clipboard::panel::ClipAction;
+    use crate::search::panel::SearchAction;
+    use crate::taskmgr::panel::TaskAction;
+    use crate::todo::panel::TodoAction;
+    use crate::widgets::panel::WidgetAction;
+    matches!(
+        a,
+        Action::Todo(TodoAction::Write)
+            | Action::Cal(CalAction::Write)
+            | Action::Clip(ClipAction::FocusSearch)
+            | Action::Task(TaskAction::Find)
+            | Action::Widget(WidgetAction::EditPlace)
+            | Action::Search(SearchAction::Focus)
+    )
+}
+
 /// The region under a point; the last drawn (topmost) wins.
 pub fn hit_test(regions: &[HitRegion], x: f32, y: f32) -> Option<&HitRegion> {
     regions.iter().rev().find(|r| r.rect.contains(x, y))

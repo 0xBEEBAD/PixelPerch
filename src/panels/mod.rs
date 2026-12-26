@@ -192,6 +192,10 @@ pub trait Panel {
     fn on_right_click(&mut self, _x: f32, _y: f32, _ctx: &mut Ctx) -> Option<crate::ui::textbox::Clicked> {
         None
     }
+    /// The one-line box that is typed into, if there is one now.
+    fn field(&mut self) -> Option<&mut crate::ui::field::Field> {
+        None
+    }
     /// The press `on_press` took is over: let go (`let_go`), or lost to
     /// another window. True: draw again.
     fn on_press_end(&mut self, _let_go: bool, _ctx: &mut Ctx) -> bool {

@@ -533,14 +533,18 @@ impl Panel for CalendarPanel {
         }
     }
 
-    fn on_char(&mut self, c: char, _ctx: &mut Ctx) -> bool {
+    fn field(&mut self) -> Option<&mut Field> {
+        Some(&mut self.field)
+    }
+
+    fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         if !self.field.active() {
             return false;
         }
         match c {
             '\r' => self.set_reminder(remind::now()),
             '\u{1b}' if self.field.text.is_empty() => self.field.release(),
-            c => self.field.type_char(c),
+            c => self.field.on_char(c, ctx.hwnd),
         }
         true
     }

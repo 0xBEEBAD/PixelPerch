@@ -47,7 +47,7 @@ use crate::render::island::IslandVisual;
 use crate::search::panel::SearchAction;
 use crate::taskbar::{self, clock};
 use crate::tools::{self, News, capture, picker::{self, Picked, Picker}};
-use crate::ui::hit::{Action, HitRegion, drag_action, drag_out, hit_test};
+use crate::ui::hit::{Action, HitRegion, drag_action, drag_out, hit_test, is_typing_box};
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
 use crate::ui::tabs::{TAB_ROW_HEIGHT, TabWheel, draw_tabs, draw_update, step_tab, tab_dot_rect};
 use crate::ui::touch::{self, Lift, TouchDrag};
@@ -2209,7 +2209,8 @@ impl App {
             return false;
         }
         let (x, y) = self.dip_from_lparam(lparam);
-        let Some(on) = self.with_active(|p, ctx| p.on_right_click(x, y, ctx)) else { return false };
+        let on = self.with_active(|p, ctx| p.on_right_click(x, y, ctx)).or_else(|| self.right_click_box(x, y));
+        let Some(on) = on else { return false };
         self.redraw();
         let dark = crate::window::tray::wants_dark_menu(self.cfg.current.active_theme());
         // What was chosen is done as its keys would do it.
@@ -2219,6 +2220,15 @@ impl App {
             self.redraw();
         }
         true
+    }
+
+    /// A right click in a one-line box: goes on typing there, as a click does,
+    /// and tells what the menu has to know.
+    fn right_click_box(&mut self, x: f32, y: f32) -> Option<crate::ui::textbox::Clicked> {
+        let a = hit_test(&self.hits, x, y).filter(|h| is_typing_box(&h.action))?.action.clone();
+        self.panels[self.active].field()?;
+        self.panel_action(&a);
+        self.panels[self.active].field().map(|f| f.clicked())
     }
 
     fn track_leave(&mut self) {

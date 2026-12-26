@@ -11,7 +11,7 @@ use super::recent::Recent;
 use super::shell::{Shell, show_in_folder};
 use super::running::{Open, Opening, app_keys, launch_in_background, opening, windows_of};
 use super::{AppItem, Found, News, Target, pages, rank, with_windows};
-use crate::clipboard::watch::{Payload, read_text, write};
+use crate::clipboard::watch::{Payload, write};
 use crate::config::{Rgba, data_dir};
 use crate::controls::system;
 use crate::events::AppEvent;
@@ -44,8 +44,6 @@ const DETAIL_W: f32 = 190.0;
 const SHOW_W: f32 = 26.0;
 /// Room in the field for a long path.
 const MOST_TYPED: usize = 1024;
-/// What Windows types for Ctrl+V.
-const CTRL_V: char = '\u{16}';
 const WEB: &str = "https://www.google.com/search?q=";
 
 const GLYPH_SEARCH: char = '\u{E721}';
@@ -529,21 +527,19 @@ impl Panel for SearchPanel {
         true
     }
 
+    fn field(&mut self) -> Option<&mut Field> {
+        Some(&mut self.field)
+    }
+
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         match c {
             '\r' => self.enter(false, ctx),
             // Ctrl+Enter.
             '\n' => self.enter(true, ctx),
-            CTRL_V => {
-                if !read_text(ctx.hwnd).is_some_and(|t| self.field.paste(&t)) {
-                    return false;
-                }
-                self.look();
-            }
             '\u{1b}' if self.field.text.is_empty() => ctx.tx.send(AppEvent::CloseIsland),
             _ => {
                 let (before, chosen) = (self.field.text.clone(), self.field.all_selected());
-                self.field.type_char(c);
+                self.field.on_char(c, ctx.hwnd);
                 if self.field.text == before {
                     // Ctrl+A only marks the text: a redraw, no new search.
                     return self.field.all_selected() != chosen;

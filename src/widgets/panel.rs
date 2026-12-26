@@ -503,6 +503,11 @@ impl Panel for WidgetsPanel {
         Some(TICK_MS)
     }
 
+    /// Only while the place is edited: else the same click begins that.
+    fn field(&mut self) -> Option<&mut Field> {
+        self.editing.then_some(&mut self.field)
+    }
+
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         if !self.field.active() {
             return false;
@@ -520,7 +525,7 @@ impl Panel for WidgetsPanel {
                 }
             }
             '\u{1b}' => self.stop_editing(),
-            c => self.field.type_char(c),
+            c => self.field.on_char(c, ctx.hwnd),
         }
         true
     }
