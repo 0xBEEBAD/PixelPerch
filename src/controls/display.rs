@@ -56,8 +56,9 @@ pub struct Display {
     /// The screen the slider changes; only that one (#36).
     chosen: Option<Screen>,
     /// The physical identity of `chosen` when it is an external monitor, so
-    /// rediscovery keeps the same target even if another monitor drops out.
-    chosen_key: Option<MonitorKey>,
+    /// rediscovery keeps the same target even if another monitor drops out or
+    /// shares an HMONITOR with a sibling.
+    chosen_key: Option<DdcTarget>,
     /// The monitors there were when last looked for (handles and device IDs).
     monitors: Vec<MonitorKey>,
     /// When the chosen screen last failed to answer and was looked for again.
@@ -81,8 +82,8 @@ impl Display {
         self.ddc = ddc_screens(&list);
         self.monitors = list.into_iter().map(|(_, k)| k).collect();
         let all = self.screens();
-        if let Some(key) = &self.chosen_key {
-            if let Some(i) = self.ddc.iter().position(|m| &m.key == key) {
+        if let Some(target) = &self.chosen_key {
+            if let Some(i) = self.ddc.iter().position(|m| &m.target == target) {
                 self.chosen = Some(Screen::External(i));
             } else {
                 self.chosen = all.first().copied();
@@ -94,10 +95,10 @@ impl Display {
         }
     }
 
-    fn chosen_external_key(&self) -> Option<MonitorKey> {
+    fn chosen_external_key(&self) -> Option<DdcTarget> {
         match self.chosen? {
             Screen::BuiltIn => None,
-            Screen::External(i) => self.ddc.get(i).map(|m| m.key.clone()),
+            Screen::External(i) => self.ddc.get(i).map(|m| m.target.clone()),
         }
     }
 
@@ -122,15 +123,20 @@ impl Display {
         self.brightness()
     }
 
-    /// Like `look_again`, but only reports success when the rediscovered
-    /// screen is the same physical target that failed.
-    pub fn look_again_same_target(&mut self) -> bool {
-        let before = (self.chosen.map(|s| matches!(s, Screen::BuiltIn)), self.chosen_key.clone());
-        if self.look_again().is_none() {
-            return false;
+    /// Like `look_again`, but also reports whether the rediscovered screen is
+    /// the same physical target that failed. Returns `None` when skipped by
+    /// cooldown (so callers keep their cached brightness).
+    pub fn look_again_same_target(&mut self) -> Option<(Option<f32>, bool)> {
+        let now = std::time::Instant::now();
+        if !should_look_again(self.chosen, self.looked, now) {
+            return None;
         }
+        let before = (self.chosen.map(|s| matches!(s, Screen::BuiltIn)), self.chosen_key.clone());
+        self.looked = Some(now);
+        self.find_screens();
+        let fresh = self.brightness();
         let after = (self.chosen.map(|s| matches!(s, Screen::BuiltIn)), self.chosen_key.clone());
-        same_target(before, after)
+        Some((fresh, same_target(before, after)))
     }
 
     pub fn screens(&self) -> Vec<Screen> {
@@ -252,9 +258,17 @@ impl ProbeReply {
     }
 }
 
+/// Physical monitor identity, including its index within `HMONITOR` so
+/// monitors grouped under the same `HMONITOR` stay distinguishable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DdcTarget {
+    key: MonitorKey,
+    physical_index: usize,
+}
+
 /// One external monitor that speaks DDC/CI, with the range it reported.
 struct Ddc {
-    key: MonitorKey,
+    target: DdcTarget,
     monitor: PHYSICAL_MONITOR,
     way: Cell<DdcWay>,
     min: Cell<u32>,
@@ -290,7 +304,7 @@ fn target_level(min: u32, max: u32, v: f32) -> u32 {
 }
 
 /// True only when both targets refer to the exact same physical screen.
-fn same_target(before: (Option<bool>, Option<MonitorKey>), after: (Option<bool>, Option<MonitorKey>)) -> bool {
+fn same_target(before: (Option<bool>, Option<DdcTarget>), after: (Option<bool>, Option<DdcTarget>)) -> bool {
     before.0.is_some() && before == after
 }
 
@@ -571,7 +585,7 @@ fn probe_ddc_monitor(h: HMONITOR, key: &MonitorKey) -> (Vec<Ddc>, Option<bool>) 
                 retry_ddc(
                     || {
                         let reply = read_vcp(&monitor);
-                        answered |= reply.answered();
+                        answered |= reply.usable().is_some();
                         reply.usable()
                     },
                     pause,
@@ -581,7 +595,14 @@ fn probe_ddc_monitor(h: HMONITOR, key: &MonitorKey) -> (Vec<Ddc>, Option<bool>) 
         if let Some((way, (min, cur, max))) = found
             && let Some(v) = level(min, cur, max)
         {
-            out.push(Ddc { key: key.clone(), monitor, way: Cell::new(way), min: Cell::new(min), max: Cell::new(max), said: Cell::new(Some(v)) });
+            out.push(Ddc {
+                target: DdcTarget { key: key.clone(), physical_index: idx },
+                monitor,
+                way: Cell::new(way),
+                min: Cell::new(min),
+                max: Cell::new(max),
+                said: Cell::new(Some(v)),
+            });
         } else {
             unsafe {
                 let _ = DestroyPhysicalMonitors(&[monitor]);
@@ -763,7 +784,7 @@ mod screen_tests {
     fn a_monitor_is_not_asked_again_right_after_it_was_found() {
         // This handle is no monitor: asked, it fails as a busy one does (#273).
         let found = |v, id: &str| Ddc {
-            key: MonitorKey { handle: 1, device: id.into() },
+            target: DdcTarget { key: MonitorKey { handle: 1, device: id.into() }, physical_index: 0 },
             monitor: PHYSICAL_MONITOR { hPhysicalMonitor: HANDLE(0xFFFF as *mut _), ..Default::default() },
             way: Cell::new(DdcWay::HighLevel),
             min: Cell::new(0),
@@ -775,7 +796,7 @@ mod screen_tests {
             built_in: false,
             ddc: vec![found(0.3, "A"), found(0.7, "B")],
             chosen: Some(Screen::External(1)),
-            chosen_key: Some(MonitorKey { handle: 1, device: "B".into() }),
+            chosen_key: Some(DdcTarget { key: MonitorKey { handle: 1, device: "B".into() }, physical_index: 0 }),
             monitors: Vec::new(),
             looked: None,
         };
@@ -795,9 +816,11 @@ mod screen_tests {
 
     #[test]
     fn recovery_refuses_to_replay_a_write_onto_another_monitor() {
-        let a = MonitorKey { handle: 1, device: "MONITOR\\A".into() };
-        let b = MonitorKey { handle: 2, device: "MONITOR\\B".into() };
+        let a = DdcTarget { key: MonitorKey { handle: 1, device: "MONITOR\\A".into() }, physical_index: 0 };
+        let a_sibling = DdcTarget { key: MonitorKey { handle: 1, device: "MONITOR\\A".into() }, physical_index: 1 };
+        let b = DdcTarget { key: MonitorKey { handle: 2, device: "MONITOR\\B".into() }, physical_index: 0 };
         assert!(same_target((Some(false), Some(a.clone())), (Some(false), Some(a.clone()))));
+        assert!(!same_target((Some(false), Some(a.clone())), (Some(false), Some(a_sibling))));
         assert!(!same_target((Some(false), Some(a)), (Some(false), Some(b))));
         assert!(same_target((Some(true), None), (Some(true), None)));
         assert!(!same_target((Some(true), None), (Some(false), None)));

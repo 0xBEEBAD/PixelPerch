@@ -457,12 +457,18 @@ fn apply(d: &mut Devices, a: &ControlAction) -> Result<(), String> {
         ControlAction::Brightness(v) => {
             // Handles go stale over sleep: look again once before giving up,
             // but only replay the write if the same physical monitor came back.
-            if d.display.set_brightness(*v) || (d.display.look_again_same_target() && d.display.set_brightness(*v)) {
+            if d.display.set_brightness(*v) {
                 d.brightness = Some(*v);
-                Ok(())
-            } else {
-                Err(k!("Brightness can't be changed on this screen").into())
+                return Ok(());
             }
+            if let Some((fresh, same)) = d.display.look_again_same_target() {
+                if same && d.display.set_brightness(*v) {
+                    d.brightness = Some(*v);
+                    return Ok(());
+                }
+                d.brightness = fresh;
+            }
+            Err(k!("Brightness can't be changed on this screen").into())
         }
         ControlAction::Wifi(on) => set_radio(&d.radios, Kind::Wifi, *on),
         ControlAction::Bluetooth(on) => set_radio(&d.radios, Kind::Bluetooth, *on),
