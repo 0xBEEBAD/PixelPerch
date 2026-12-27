@@ -91,7 +91,7 @@ uses `painter::mirror_x`. The dock itself is not mirrored.
 **Config.** `data\config.toml` next to the exe. Every key is optional, unknown
 keys are reported, and edits take effect at once (`config/watch.rs`). The
 Settings window only changes single keys in the text (`settings/edit.rs`), so
-comments and order stay.
+comments and order stay. While the file can't be read, the last good settings stay.
 
 | Folder | What is in it |
 |---|---|

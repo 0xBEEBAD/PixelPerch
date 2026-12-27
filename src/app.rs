@@ -5,6 +5,8 @@
 //! In click mode only the visible island takes clicks. The cursor poll
 //! still follows the pointer between monitors.
 
+use std::io;
+use std::path::Path;
 use std::sync::mpsc::Receiver;
 
 use windows::Foundation::Numerics::Vector2;
@@ -107,6 +109,10 @@ const ACCENT_WAIT_MS: u32 = 300;
 const TIMER_LYRIC: usize = 18;
 /// The old content has faded out: the closed island's comes in.
 const TIMER_REVEAL: usize = 19;
+/// config.toml couldn't be read: another look soon, as Windows says nothing
+/// when it can be.
+const TIMER_CONFIG: usize = 20;
+const CONFIG_AGAIN_MS: u32 = 2000;
 /// The pointer moving over a scrolling tab wakes its bar this often at most (ms).
 const BAR_WAKE_MS: u64 = 500;
 const AREA_AGAIN_MS: u32 = 400;
@@ -156,7 +162,9 @@ pub struct App {
     started: std::time::Instant,
     /// The graphics device is gone, and a new start waits for one.
     gpu_lost: bool,
-    config_text: String,
+    /// The text the settings came from. None when it couldn't be read at the
+    /// start or isn't text: whatever is read next counts as new.
+    config_text: Option<String>,
     tx: EventSender,
     rx: Receiver<AppEvent>,
     dev: RenderDevice,
@@ -517,12 +525,36 @@ fn arrange_panels(ids: &[PanelId], mut old: Vec<Box<dyn Panel>>, tx: &EventSende
         .collect()
 }
 
-fn read_config_text() -> String {
-    std::fs::read_to_string(config::config_path()).unwrap_or_default()
+/// The text of config.toml. Only a missing one is empty.
+fn read_config_text(path: &Path) -> io::Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        other => other,
+    }
+}
+
+fn unread(e: &io::Error) -> config::ConfigError {
+    config::ConfigError { line: None, message: format!("can't be read: {e}") }
+}
+
+/// Takes over what was `read` of config.toml. True when it differs from the
+/// text `known`; on an error the last good settings stay.
+fn take_config(cfg: &mut ConfigHolder, known: &mut Option<String>, read: io::Result<String>) -> std::result::Result<bool, config::ConfigError> {
+    let text = match read {
+        Ok(t) => t,
+        // Not text: that stays so until someone saves it anew. Said once.
+        Err(e) if e.kind() == io::ErrorKind::InvalidData && known.take().is_some() => return Err(unread(&e)),
+        Err(_) => return Ok(false),
+    };
+    if known.as_ref() == Some(&text) {
+        return Ok(false);
+    }
+    cfg.reload(known.insert(text)).map(|()| true)
 }
 
 impl App {
-    pub fn new(cfg: Config, tx: EventSender, rx: Receiver<AppEvent>, mutex: HANDLE) -> Result<Self> {
+    /// `config_text` is what `cfg` was read from.
+    pub fn new(cfg: Config, config_text: Option<String>, tx: EventSender, rx: Receiver<AppEvent>, mutex: HANDLE) -> Result<Self> {
         let hwnd = tx.hwnd();
         let dev = RenderDevice::new()?;
         let mut visual = IslandVisual::new(&dev, hwnd)?;
@@ -546,7 +578,7 @@ impl App {
             started: std::time::Instant::now(),
             gpu_lost: false,
             cfg: ConfigHolder { current: cfg },
-            config_text: read_config_text(),
+            config_text,
             tx,
             rx,
             dev,
@@ -629,6 +661,9 @@ impl App {
         }
         app.apply_autostart();
         app.look_at_wallpaper(false);
+        if app.config_text.is_none() {
+            app.tx.send(AppEvent::ConfigChanged);
+        }
         match update::finish() {
             Some(Finished::New) => app.note(GLYPH_UPDATE, tr("Updated"), &trf("This is PixelPerch {}", &[&env!("CARGO_PKG_VERSION")])),
             Some(Finished::Not) => app.push_popup(PopupKind::Error(tr("The update couldn't be put in place. Nothing has changed.").into())),
@@ -1814,25 +1849,33 @@ impl App {
         }
     }
 
-    /// Re-reads config.toml; on a parse error the last good config stays.
+    /// Re-reads config.toml; on an error the last good config stays.
     fn reload_config(&mut self) {
-        let text = read_config_text();
-        if text == self.config_text {
-            return;
+        let read = read_config_text(&config::config_path());
+        if read.as_ref().is_err_and(|e| e.kind() != io::ErrorKind::InvalidData) {
+            unsafe {
+                SetTimer(Some(self.hwnd()), TIMER_CONFIG, CONFIG_AGAIN_MS, None);
+            }
         }
-        self.config_text = text;
-        if let Err(e) = self.cfg.reload(&self.config_text) {
-            self.on_event(AppEvent::ConfigError(e));
-            return;
+        match take_config(&mut self.cfg, &mut self.config_text, read) {
+            Ok(false) => {}
+            Ok(true) => {
+                self.apply_config();
+                self.apply_autostart();
+                self.look_at_wallpaper(false);
+            }
+            Err(e) => self.on_event(AppEvent::ConfigError(e)),
         }
-        self.apply_config();
-        self.apply_autostart();
-        self.look_at_wallpaper(false);
+    }
+
+    /// The same text again, for what it means now. False when it can't be used.
+    fn reread_config(&mut self) -> bool {
+        self.config_text.as_ref().is_some_and(|t| self.cfg.reload(t).is_ok())
     }
 
     /// The desktop's picture has other colours: the config means them now.
     fn on_wallpaper_colours(&mut self) {
-        if self.cfg.reload(&self.config_text).is_ok() && self.cfg.current.theme == config::WALLPAPER_THEME {
+        if self.reread_config() && self.cfg.current.theme == config::WALLPAPER_THEME {
             self.apply_config();
         }
         crate::settings::window::reread();
@@ -1844,7 +1887,7 @@ impl App {
         if !self.cfg.current.general.windows_accent || !config::accent::set(config::accent::read()) {
             return;
         }
-        if self.cfg.reload(&self.config_text).is_ok() {
+        if self.reread_config() {
             self.apply_config();
             self.redraw();
         }
@@ -2456,6 +2499,13 @@ impl App {
                 self.follow_work_area();
                 None
             }
+            WM_TIMER if wparam.0 == TIMER_CONFIG => {
+                unsafe {
+                    let _ = KillTimer(Some(self.hwnd()), TIMER_CONFIG);
+                }
+                self.reload_config();
+                Some(LRESULT(0))
+            }
             WM_TIMER if wparam.0 == TIMER_IDLE => {
                 // The next minute (redrawing sets the timer again).
                 self.redraw();
@@ -2965,19 +3015,22 @@ fn colours_changed(lparam: LPARAM) -> bool {
     unsafe { windows::core::PCWSTR(lparam.0 as *const u16).to_string().is_ok_and(|s| s == "ImmersiveColorSet") }
 }
 
-/// Loads config at startup; on error returns defaults plus the error.
-pub fn load_startup_config() -> (Config, Option<config::ConfigError>) {
-    startup_config(&read_config_text())
+/// Loads config at startup, with its text; on error returns defaults plus the error.
+pub fn load_startup_config() -> (Config, Option<String>, Option<config::ConfigError>) {
+    load_config(&config::config_path())
 }
 
-fn startup_config(text: &str) -> (Config, Option<config::ConfigError>) {
-    match config::parse(text) {
-        Ok(c) => (c, None),
+pub fn load_config(path: &Path) -> (Config, Option<String>, Option<config::ConfigError>) {
+    let read = read_config_text(path);
+    let parsed = read.as_ref().map_err(unread).and_then(|t| config::parse(t));
+    let text = read.ok();
+    match parsed {
+        Ok(c) => (c, text, None),
         Err(e) => {
             let mut c = Config::default();
             // How long was chosen isn't known: no screen time goes until it is.
             c.screentime.keep = config::KeepTime::TwoYears;
-            (c, Some(e))
+            (c, text, Some(e))
         }
     }
 }
@@ -3061,10 +3114,50 @@ mod tests {
 
     #[test]
     fn a_config_with_a_mistake_lets_no_screen_time_go() {
-        let (cfg, e) = startup_config("[screentime]\nkeep = \"1 year\"\n[general]\nno_such_key = 1");
+        let file = crate::kept::test_file("config-mistake");
+        std::fs::write(&file, "[screentime]\nkeep = \"1 year\"\n[general]\nno_such_key = 1").unwrap();
+        let (cfg, _, e) = load_config(&file);
         assert!(e.is_some() && cfg.screentime.keep == config::KeepTime::TwoYears);
-        let (cfg, e) = startup_config("");
+        std::fs::remove_file(&file).unwrap();
+        let (cfg, text, e) = load_config(&file);
         assert!(e.is_none() && cfg.screentime.keep == config::KeepTime::TwoWeeks);
+        assert_eq!(text.as_deref(), Some(""), "a missing file is an empty one");
+    }
+
+    #[test]
+    fn a_config_locked_at_the_start_is_taken_once_it_can_be_read() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let file = crate::kept::test_file("config-locked");
+        std::fs::write(&file, "[screentime]\nkeep = \"1 year\"").unwrap();
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        let (cfg, mut text, e) = load_config(&file);
+        assert!(e.is_some() && text.is_none() && cfg.screentime.keep == config::KeepTime::TwoYears);
+        let mut cfg = ConfigHolder { current: cfg };
+        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(false));
+        assert_eq!(cfg.current.screentime.keep, config::KeepTime::TwoYears);
+        drop(lock);
+        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(true));
+        assert_eq!(cfg.current.screentime.keep, config::KeepTime::OneYear);
+        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(false), "nothing new");
+        // Locked while running: the last good settings stay.
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(false));
+        assert_eq!(cfg.current.screentime.keep, config::KeepTime::OneYear);
+        drop(lock);
+        std::fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
+    fn a_config_that_isnt_utf8_is_a_mistake_said_once() {
+        let file = crate::kept::test_file("config-ansi");
+        std::fs::write(&file, b"# f\xFCr mich\n[screentime]\nkeep = \"1 year\"").unwrap();
+        let (cfg, text, e) = load_config(&file);
+        assert!(e.is_some() && text.is_none() && cfg.screentime.keep == config::KeepTime::TwoYears);
+        let (mut cfg, mut text) = (ConfigHolder { current: config::parse("theme = \"black\"").unwrap() }, Some("theme = \"black\"".into()));
+        assert!(take_config(&mut cfg, &mut text, read_config_text(&file)).is_err());
+        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(false));
+        assert_eq!(cfg.current.theme, "black");
+        std::fs::remove_file(&file).unwrap();
     }
 
     /// The whole app for real, opened, its tabs turned quickly, and closed:
@@ -3099,7 +3192,7 @@ mod tests {
         let _queue = crate::ui_thread().unwrap();
         let hwnd = overlay::create().unwrap();
         let (tx, rx) = EventSender::new(hwnd);
-        overlay::attach(hwnd, Box::new(App::new(cfg, tx, rx, HANDLE::default()).unwrap()));
+        overlay::attach(hwnd, Box::new(App::new(cfg, Some(String::new()), tx, rx, HANDLE::default()).unwrap()));
         let app = || unsafe { &mut *(windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut App) };
         wait(3000);
         println!("started: {}", memory());

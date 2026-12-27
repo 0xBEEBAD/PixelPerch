@@ -351,8 +351,9 @@ As with any website, these services see your internet address. The whole
 A backup: **Settings, Data & about, Export** puts your settings, notes, tasks and
 reminders into one file, and **Restore** brings them back, on another PC too.
 PixelPerch then starts again. What you had before stays in `data\before-restore`.
-Clipboard history, screen time and calendar links aren't in the file. Keep it
-safe: anyone who has it can read the notes in it.
+Clipboard history, screen time and calendar links aren't in the file. If you keep
+screen time for longer now than the backup says, that stays. Keep the file safe:
+anyone who has it can read the notes in it.
 
 Everything is in the `data` folder next to `pixelperch.exe`. Unless you chose
 another folder, that is `%LOCALAPPDATA%\Programs\PixelPerch\data`. The copy from
