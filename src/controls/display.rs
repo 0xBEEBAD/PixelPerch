@@ -446,14 +446,26 @@ fn should_look_again(chosen: Option<Screen>, looked: Option<std::time::Instant>,
     chosen.is_some() && looked.is_none_or(|t| now.saturating_duration_since(t) >= std::time::Duration::from_secs(LOOK_AGAIN_SECS))
 }
 
+/// A monitor that gave no answer is asked again after this long, once: it may
+/// only have been waking up (#413).
+const SECOND_CHANCE_MS: u64 = 60_000;
+
+/// A monitor that couldn't be used, since when (ms), and whether that is final
+/// while it stays connected.
+struct Failed<K> {
+    key: K,
+    at: u64,
+    done: bool,
+}
+
 /// Remembers which monitors answered DDC/CI and which failed, across
 /// `Display` instances (Quick Controls drops its service on close). A monitor
-/// that never supported DDC/CI is skipped while it stays connected: active
-/// adapters such as DP-to-VGA blank the screen on every failed
-/// `GetMonitorBrightness` query (#85).
+/// that never supported DDC/CI is skipped while it stays connected, after a
+/// second chance: active adapters such as DP-to-VGA blank the screen on every
+/// failed `GetMonitorBrightness` query (#85).
 struct DdcMemory<K> {
     worked: Vec<K>,
-    failed: Vec<K>,
+    failed: Vec<Failed<K>>,
 }
 
 impl<K> DdcMemory<K> {
@@ -463,18 +475,24 @@ impl<K> DdcMemory<K> {
 }
 
 impl<K: Clone + PartialEq> DdcMemory<K> {
-    fn probe<T>(&mut self, current: &[K], mut query: impl FnMut(&K) -> Vec<T>) -> Vec<T> {
+    /// `query` tells what was found, and whether the monitor answered at all:
+    /// one that did and can't be used won't change its mind.
+    fn probe<T>(&mut self, current: &[K], now_ms: u64, mut query: impl FnMut(&K) -> (Vec<T>, bool)) -> Vec<T> {
         self.worked.retain(|k| current.contains(k));
-        self.failed.retain(|k| current.contains(k));
+        self.failed.retain(|f| current.contains(&f.key));
         let mut out = Vec::new();
         for key in current {
-            if self.failed.contains(key) {
+            let before = self.failed.iter().position(|f| f.key == *key);
+            if before.is_some_and(|i| self.failed[i].done || now_ms.saturating_sub(self.failed[i].at) < SECOND_CHANCE_MS) {
                 continue;
             }
-            let found = query(key);
+            let (found, answered) = query(key);
+            if let Some(i) = before {
+                self.failed.remove(i);
+            }
             if found.is_empty() {
                 if !self.worked.contains(key) {
-                    self.failed.push(key.clone());
+                    self.failed.push(Failed { key: key.clone(), at: now_ms, done: answered || before.is_some() });
                 }
             } else {
                 if !self.worked.contains(key) {
@@ -620,15 +638,16 @@ fn ddc_screens(connected: &[(HMONITOR, MonitorKey)]) -> Vec<Ddc> {
     let mut state = DDC_MEMORY.lock().unwrap_or_else(|e| e.into_inner());
     let (mem, failures) = state.get_or_insert_with(|| (DdcMemory::new(), read_ddc_failures()));
     let mut changed = false;
-    let found = mem.probe(&keys, |key| {
+    let now = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
+    let found = mem.probe(&keys, now, |key| {
         if should_skip_ddc(failures, &key.device) {
-            return Vec::new();
+            return (Vec::new(), true);
         }
         let (found, answered) = connected.iter().find(|(_, k)| k == key).map(|(h, k)| probe_ddc_monitor(*h, k)).unwrap_or_default();
         if let Some(answered) = answered {
             changed |= remember_ddc_result(failures, &key.device, answered);
         }
-        found
+        (found, answered.unwrap_or(false))
     });
     if changed {
         let _ = write_ddc_failures(failures);
@@ -658,32 +677,32 @@ mod screen_tests {
         let mut mem = DdcMemory::new();
         let (hdmi, vga) = (1, 2);
         let mut queried = Vec::new();
-        let found = mem.probe(&[hdmi, vga], |&m| {
+        let found = mem.probe(&[hdmi, vga], 0, |&m| {
             queried.push(m);
-            if m == hdmi { vec!["hdmi"] } else { vec![] }
+            (if m == hdmi { vec!["hdmi"] } else { vec![] }, true)
         });
         assert_eq!(found, ["hdmi"]);
         assert_eq!(queried, [hdmi, vga]);
 
         // Reopening Quick Controls does not query the failing monitor again.
         queried.clear();
-        let found = mem.probe(&[hdmi, vga], |&m| {
+        let found = mem.probe(&[hdmi, vga], 10 * SECOND_CHANCE_MS, |&m| {
             queried.push(m);
-            if m == hdmi { vec!["hdmi"] } else { vec![] }
+            (if m == hdmi { vec!["hdmi"] } else { vec![] }, true)
         });
         assert_eq!(found, ["hdmi"]);
         assert_eq!(queried, [hdmi]);
 
         // Once disconnected, a later monitor on that slot is probed again.
         queried.clear();
-        let _ = mem.probe(&[hdmi], |&m| {
+        let _ = mem.probe(&[hdmi], 0, |&m| {
             queried.push(m);
-            vec!["hdmi"]
+            (vec!["hdmi"], true)
         });
         queried.clear();
-        let found = mem.probe(&[hdmi, vga], |&m| {
+        let found = mem.probe(&[hdmi, vga], 0, |&m| {
             queried.push(m);
-            vec![m]
+            (vec![m], true)
         });
         assert_eq!(found, [hdmi, vga]);
         assert_eq!(queried, [hdmi, vga]);
@@ -694,11 +713,11 @@ mod screen_tests {
         let mut mem = DdcMemory::new();
         let old = MonitorKey { handle: 2, device: "MONITOR\\OLD".into() };
         let new = MonitorKey { handle: 2, device: "MONITOR\\NEW".into() };
-        assert!(mem.probe(std::slice::from_ref(&old), |_| Vec::<&str>::new()).is_empty());
+        assert!(mem.probe(std::slice::from_ref(&old), 0, |_| (Vec::<&str>::new(), true)).is_empty());
         let mut probed = false;
-        let found = mem.probe(std::slice::from_ref(&new), |_| {
+        let found = mem.probe(std::slice::from_ref(&new), 0, |_| {
             probed = true;
-            vec!["ddc"]
+            (vec!["ddc"], true)
         });
         assert!(probed);
         assert_eq!(found, ["ddc"]);
@@ -707,16 +726,43 @@ mod screen_tests {
     #[test]
     fn a_previously_working_monitor_is_not_permanently_skipped_after_a_miss() {
         let mut mem = DdcMemory::new();
-        assert_eq!(mem.probe(&[1], |_| vec!["ok"]), ["ok"]);
+        assert_eq!(mem.probe(&[1], 0, |_| (vec!["ok"], true)), ["ok"]);
         // A transient miss (for instance waking from sleep) still retries next time.
-        assert!(mem.probe(&[1], |_| Vec::<&str>::new()).is_empty());
+        assert!(mem.probe(&[1], 0, |_| (Vec::<&str>::new(), false)).is_empty());
         let mut retried = false;
-        let found = mem.probe(&[1], |_| {
+        let found = mem.probe(&[1], 0, |_| {
             retried = true;
-            vec!["back"]
+            (vec!["back"], true)
         });
         assert!(retried);
         assert_eq!(found, ["back"]);
+    }
+
+    #[test]
+    fn a_monitor_that_gave_no_answer_gets_one_more_chance_a_minute_later() {
+        // How often it is asked, looked for at these times (s).
+        let asked = |times: &[u64], answers: &[(bool, bool)]| {
+            let (mut mem, mut n) = (DdcMemory::new(), 0);
+            let found: Vec<bool> = times
+                .iter()
+                .map(|s| {
+                    !mem.probe(&[1], s * 1000, |_| {
+                        let (works, answered) = answers[n];
+                        n += 1;
+                        (if works { vec!["it"] } else { vec![] }, answered)
+                    })
+                    .is_empty()
+                })
+                .collect();
+            (n, found)
+        };
+        let (no, yes, useless) = ((false, false), (true, true), (false, true));
+        // Waking up the first time: there the second.
+        assert_eq!(asked(&[0, 30, 61, 62], &[no, yes, yes]), (3, vec![false, false, true, true]));
+        // Silent twice: left alone, for the sake of adapters that blank (#85).
+        assert_eq!(asked(&[0, 61, 200, 9000], &[no, no]), (2, vec![false; 4]));
+        // It answered, but has no brightness: once is enough.
+        assert_eq!(asked(&[0, 61, 9000], &[useless]), (1, vec![false; 3]));
     }
 
     #[test]
