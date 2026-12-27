@@ -713,6 +713,19 @@ Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
   so the tab isn't drawn again while it slides. A redraw meanwhile leaves it
   alone (`tab_dot_at`). In Hebrew it is mirrored within the whole island's width,
   the notch's shoulders included.
+- **Room for a dock that stays** (`keep_space`, `TrayHost::aside`, #410): while our
+  own `Shell_TrayWnd` comes first, `SHAppBarMessage` from this program goes to a
+  window of this program. Windows then sends the strip without its place, and
+  Explorer says yes but keeps no room. So ours steps behind Explorer's for the
+  question. It worked at the start only because the tray window came later.
+- **A minimised fullscreen game** (`comes_back_fullscreen` in `winwatch.rs`, #405)
+  is brought back with `SwitchToThisWindow`, as Alt+Tab does: in front first,
+  then it opens itself. Not proven to be the reporter's cause (two screens).
+  Don't call `SetForegroundWindow` before `ShowWindow(SW_RESTORE)` instead: a
+  game that takes the mouse only when it gets the focus then never does.
+- **Pinned in an app's menu** (`MAX_PINNED_ITEMS`, #411): up to 20, apart from the
+  limit of the other sections. Where the screen is too low, `fit_jump_sections`
+  counts pinned lines as half as long as others.
 - **Which dock a window minimises to** (`button_of` in `taskbar/buttons.rs`, #400):
   the one it was just clicked on, else its own screen's, else the first.
 - **Tray icons on Windows 10** (`tray/settings.rs`, #398): it has no
