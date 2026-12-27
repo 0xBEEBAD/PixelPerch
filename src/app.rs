@@ -287,14 +287,18 @@ fn comes_to_front(size: SizeClass, game_holds_screen: bool) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LiveMiddle {
     Title,
+    /// The song, and the time at the end (#409).
+    TitleAndClock,
     Clock,
     Empty,
 }
 
-/// The wider island shows the song; the narrow one the time, if chosen (#57).
+/// The wider island shows the song, the narrow one nothing; both the time
+/// too, if chosen (#57).
 fn live_middle(size: SizeClass, clock: bool) -> LiveMiddle {
     match (size, clock) {
-        (SizeClass::Music, _) => LiveMiddle::Title,
+        (SizeClass::Music, false) => LiveMiddle::Title,
+        (SizeClass::Music, true) => LiveMiddle::TitleAndClock,
         (_, true) => LiveMiddle::Clock,
         (_, false) => LiveMiddle::Empty,
     }
@@ -335,6 +339,16 @@ fn draw_live_title(p: &mut Painter, area: RectF, l: &crate::panels::Live, theme:
     p.text(&l.title, RectF { y: mid - 15.0, h: 15.0, ..area }, &title);
     let artist = TextStyle { size: 11.0, color: theme.subtext, ..TextStyle::default() };
     p.text(sub, RectF { y: mid, h: 14.0, ..area }, &artist);
+}
+
+/// The song in `area` with the time at its end, which takes the room it needs.
+fn draw_live_title_and_clock(p: &mut Painter, area: RectF, l: &crate::panels::Live, theme: &crate::config::Theme) {
+    const GAP: f32 = 10.0;
+    let time = clock::clock_text().0;
+    let st = TextStyle { size: 12.5, weight: 600, color: theme.text, ..TextStyle::default() };
+    let w = (p.text_width(&time, &st).ceil() + 1.0).min(area.w / 2.0);
+    draw_live_title(p, RectF { w: (area.w - w - GAP).max(0.0), ..area }, l, theme);
+    p.text(&time, RectF { x: area.x + area.w - w, w, ..area }, &st);
 }
 
 /// The unread count on the closed island (#73): small, in the accent colour.
@@ -1072,6 +1086,16 @@ impl App {
         }
     }
 
+    /// Another program, or Windows as it shows the desktop, can take the mark
+    /// off that keeps the island over all windows: every one then covers it
+    /// (#416).
+    fn stay_on_top(&self) {
+        if !taskbar::is_topmost(self.hwnd().0 as isize) {
+            log::debug("the island had lost its place on top");
+            self.come_to_front();
+        }
+    }
+
     fn move_window(&mut self, r: RectI) -> Result<()> {
         unsafe {
             SetWindowPos(self.hwnd(), Some(HWND_TOPMOST), r.left, r.top, r.width(), r.height(), SWP_NOACTIVATE)?;
@@ -1194,6 +1218,7 @@ impl App {
                         }
                         match live_middle(size, clock_on) {
                             LiveMiddle::Title => draw_live_title(p, live_title_area(full), l, &theme),
+                            LiveMiddle::TitleAndClock => draw_live_title_and_clock(p, live_title_area(full), l, &theme),
                             LiveMiddle::Clock => {
                                 let dot = panels.iter().find_map(|p| p.strip_indicator());
                                 draw_idle(p, live_title_area(full), &theme, date, dot, panels.iter().find_map(|p| p.countdown()), 1.0);
@@ -1354,7 +1379,7 @@ impl App {
     fn shows_clock(&self) -> bool {
         let live = self.panels.iter().any(|p| p.live().is_some());
         self.size == SizeClass::Idle
-            || (matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && live && live_middle(self.size, self.cfg.current.music.clock) == LiveMiddle::Clock)
+            || (matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && live && matches!(live_middle(self.size, self.cfg.current.music.clock), LiveMiddle::Clock | LiveMiddle::TitleAndClock))
     }
 
     /// The open panel is redrawn as often as it asks for.
@@ -2332,6 +2357,7 @@ impl App {
                 if self.size != SizeClass::Expanded {
                     self.follow_cursor();
                 }
+                self.stay_on_top();
                 self.on_foreground();
                 taskbar::on_foreground();
                 Some(LRESULT(0))
@@ -3217,7 +3243,7 @@ mod tests {
     #[test]
     fn the_middle_of_the_music_island_shows_the_title_the_clock_or_nothing() {
         // #57: with the title off, the clock may fill the empty middle.
-        assert_eq!(live_middle(SizeClass::Music, true), LiveMiddle::Title);
+        assert_eq!(live_middle(SizeClass::Music, true), LiveMiddle::TitleAndClock, "#409: the clock stays beside the song");
         assert_eq!(live_middle(SizeClass::Music, false), LiveMiddle::Title);
         assert_eq!(live_middle(SizeClass::Collapsed, true), LiveMiddle::Clock);
         assert_eq!(live_middle(SizeClass::Collapsed, false), LiveMiddle::Empty);
@@ -3238,6 +3264,27 @@ mod tests {
         assert!(t.x >= full.x + LIVE_PAD + LIVE_ART, "after the cover");
         assert!(t.x + t.w <= full.x + full.w - LIVE_PAD - LIVE_BARS_W, "before the bars");
         assert!(t.w > 200.0, "room for a title");
+    }
+
+    #[test]
+    fn the_clock_stands_beside_a_long_song_and_its_lyrics() {
+        let live = crate::panels::Live {
+            art: None,
+            color: crate::config::Rgba(0x7A, 0xC8, 0xFF, 0xFF),
+            playing: true,
+            title: "A song with quite a long name that goes on and on".into(),
+            artist: "Artist".into(),
+            lyric: Some("and a line of its lyrics that is longer than the island".into()),
+            next_lyric_ms: None,
+        };
+        let cfg = crate::config::IslandCfg::default();
+        let theme = Config::default().active_theme().clone();
+        let (w, h) = island_size_dip(&cfg, SizeClass::Music);
+        crate::ui::painter::shot::take("closed-song-clock", w as u32, 2 * h as u32, |p| {
+            let full = RectF { x: 0.0, y: 0.0, w, h };
+            draw_live_title_and_clock(p, live_title_area(full), &live, &theme);
+            draw_live_title(p, live_title_area(RectF { y: h, ..full }), &live, &theme);
+        });
     }
 
     #[test]
