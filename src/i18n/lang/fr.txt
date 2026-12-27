@@ -792,3 +792,14 @@ Back	Retour
 Light under the pointer	Lumière sous le pointeur
 The light square behind the icon you point at	Le carré clair derrière l'icône pointée
 Do not disturb	Ne pas déranger
+Month	Mois
+Year	Année
+{}% less	{} % de moins
+{}% more	{} % de plus
+Same as before	Comme avant
+Keep screen time	Conserver le temps d'écran
+Older days go at the next start or the next day	Le reste est supprimé au redémarrage ou le lendemain
+2 weeks	2 semaines
+3 months	3 mois
+1 year	1 an
+2 years	2 ans

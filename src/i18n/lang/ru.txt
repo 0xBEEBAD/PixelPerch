@@ -792,3 +792,14 @@ Back	Назад
 Light under the pointer	Подсветка под указателем
 The light square behind the icon you point at	Светлый квадрат за значком, на который вы указываете
 Do not disturb	Не беспокоить
+Month	Месяц
+Year	Год
+{}% less	на {}% меньше
+{}% more	на {}% больше
+Same as before	Как раньше
+Keep screen time	Хранить экранное время
+Older days go at the next start or the next day	Старое удаляется при запуске или с новым днём
+2 weeks	2 недели
+3 months	3 месяца
+1 year	1 год
+2 years	2 года

@@ -792,3 +792,14 @@ Back	戻る
 Light under the pointer	ポインターの下の光
 The light square behind the icon you point at	ポインターを合わせたアイコンの後ろの明るい四角
 Do not disturb	応答不可
+Month	月
+Year	年
+{}% less	{}% 減
+{}% more	{}% 増
+Same as before	前と同じ
+Keep screen time	スクリーン タイムの保存期間
+Older days go at the next start or the next day	それより古い日は、次の起動時か翌日に削除されます
+2 weeks	2 週間
+3 months	3 か月
+1 year	1 年
+2 years	2 年

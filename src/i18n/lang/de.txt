@@ -792,3 +792,14 @@ Back	Zurück
 Light under the pointer	Licht unter dem Zeiger
 The light square behind the icon you point at	Das helle Quadrat hinter dem Symbol, auf das du zeigst
 Do not disturb	Nicht stören
+Month	Monat
+Year	Jahr
+{}% less	{} % weniger
+{}% more	{} % mehr
+Same as before	Wie zuvor
+Keep screen time	Bildschirmzeit behalten
+Older days go at the next start or the next day	Älteres wird beim nächsten Start oder Tag gelöscht
+2 weeks	2 Wochen
+3 months	3 Monate
+1 year	1 Jahr
+2 years	2 Jahre

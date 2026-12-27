@@ -792,3 +792,14 @@ Back	Geri
 Light under the pointer	İşaretçinin altındaki ışık
 The light square behind the icon you point at	İşaret ettiğiniz simgenin arkasındaki açık renkli kare
 Do not disturb	Rahatsız etmeyin
+Month	Ay
+Year	Yıl
+{}% less	%{} daha az
+{}% more	%{} daha fazla
+Same as before	Öncekiyle aynı
+Keep screen time	Ekran süresini sakla
+Older days go at the next start or the next day	Daha eski günler sonraki açılışta veya ertesi gün silinir
+2 weeks	2 hafta
+3 months	3 ay
+1 year	1 yıl
+2 years	2 yıl

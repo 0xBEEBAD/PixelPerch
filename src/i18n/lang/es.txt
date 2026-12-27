@@ -792,3 +792,14 @@ Back	Atrás
 Light under the pointer	Luz bajo el puntero
 The light square behind the icon you point at	El cuadrado claro detrás del icono que señalas
 Do not disturb	No molestar
+Month	Mes
+Year	Año
+{}% less	{} % menos
+{}% more	{} % más
+Same as before	Igual que antes
+Keep screen time	Conservar el tiempo de pantalla
+Older days go at the next start or the next day	Pasado el plazo, se borra al reiniciar o al otro día
+2 weeks	2 semanas
+3 months	3 meses
+1 year	1 año
+2 years	2 años
