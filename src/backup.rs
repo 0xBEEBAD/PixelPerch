@@ -22,9 +22,11 @@ use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FileOpenDialog, FileSaveDialog, IFileDialog, SIGDN_FILESYSPATH};
 use windows::core::{HSTRING, w};
 
+use crate::calendar::dates::Day;
 use crate::calendar::remind::Reminder;
 use crate::config::data_dir;
 use crate::notes::Note;
+use crate::screentime::watch::has_older;
 use crate::settings::edit::{set_value, toml_string};
 use crate::todo::Todo;
 use crate::{kept, log};
@@ -39,7 +41,7 @@ const NOTES: &str = "notes.json";
 const TASKS: &str = "todos.json";
 const REMINDERS: &str = "reminders.json";
 /// Not in a backup, but its settings say how long this is kept.
-const OLDER_SCREEN_TIME: &str = "screentime-older.json";
+const SCREEN_TIME: &str = "screentime.json";
 const FILES: [&str; 4] = [SETTINGS, NOTES, TASKS, REMINDERS];
 
 /// The backup that waits for the next start.
@@ -205,19 +207,20 @@ fn settings_for(dir: &Path, backup: &str) -> io::Result<String> {
     // With a mistake in it, the longest: what was chosen isn't known.
     let (now, _, mistake) = crate::app::load_config(&dir.join(SETTINGS));
     let keep = now.screentime.keep;
-    let shorter = crate::config::parse(backup).is_ok_and(|b| b.screentime.keep.days() < keep.days());
+    let Ok(mut want) = crate::config::parse(backup) else { return Ok(backup.into()) };
     // Nobody gets a longer time by a mistake when there are no older days.
-    if !shorter || (mistake.is_some() && !dir.join(OLDER_SCREEN_TIME).exists()) {
+    if want.screentime.keep.days() >= keep.days() || (mistake.is_some() && !has_older(&dir.join(SCREEN_TIME), Day::today().number())) {
         return Ok(backup.into());
     }
+    want.screentime.keep = keep;
     let text = set_value(backup, "screentime", "keep", &toml_string(keep.name()));
-    if crate::config::parse(&text).is_ok() {
+    if crate::config::parse(&text) == Ok(want) {
         return Ok(text);
     }
-    // Written in another way by hand, the table is in it twice now. Written
-    // anew it loses its comments, but no setting.
+    // Written in another way by hand, another place was changed, or the table
+    // is in it twice now. Written anew it loses its comments, but no setting.
     let mut all: toml::Table = toml::from_str(backup).map_err(io::Error::other)?;
-    if let Some(toml::Value::Table(t)) = all.get_mut("screentime") {
+    if let toml::Value::Table(t) = all.entry("screentime").or_insert_with(|| toml::Table::new().into()) {
         t.insert("keep".into(), keep.name().into());
     }
     Ok(all.to_string())
@@ -429,11 +432,16 @@ mod tests {
         // A mistake now: what was chosen isn't known, but older days show it was longer.
         let mistake = "[screentime]\nkeep = \"1 year\"\nno_such_key = 1\n";
         assert_eq!(restored("", mistake), (true, String::new()));
-        std::fs::write(d.join(OLDER_SCREEN_TIME), "{}").unwrap();
+        // They may be among the last days, too.
+        std::fs::write(d.join(SCREEN_TIME), "{").unwrap();
+        assert_eq!(restored("", mistake), (true, two.into()));
+        std::fs::remove_file(d.join(SCREEN_TIME)).unwrap();
+        std::fs::write(d.join("screentime-older.json"), "{}").unwrap();
         assert_eq!(restored("", mistake), (true, two.into()));
         // Written by hand so that the key can't be changed in its place.
-        for by_hand in ["screentime = { keep = \"3 months\" }", "screentime.keep = \"3 months\"", "\u{feff}[screentime]\nkeep = \"3 months\""] {
-            let whole = format!("{by_hand}\n[general]\nlanguage = \"de\"\n[island]\nhover_delay_ms = 400\n");
+        for by_hand in ["screentime = { keep = \"3 months\" }", "screentime.keep = \"3 months\"", "\u{feff}[screentime]\nkeep = \"3 months\"", ""] {
+            // A text that looks like it, too.
+            let whole = format!("{by_hand}\n[general]\nlanguage = \"de\"\nfixed_monitor = '''\n[screentime]\nkeep = \"3 months\"\n'''\n[island]\nhover_delay_ms = 400\n");
             let mut want = crate::config::parse(&whole).unwrap();
             want.screentime.keep = crate::config::KeepTime::OneYear;
             let (done, text) = restored(&whole, year);

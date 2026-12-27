@@ -163,8 +163,10 @@ pub struct App {
     /// The graphics device is gone, and a new start waits for one.
     gpu_lost: bool,
     /// The text the settings came from. None when it couldn't be read at the
-    /// start or isn't text: whatever is read next counts as new.
+    /// start: whatever is read next counts as new.
     config_text: Option<String>,
+    /// config.toml isn't text any more, and that was said.
+    config_bad: bool,
     tx: EventSender,
     rx: Receiver<AppEvent>,
     dev: RenderDevice,
@@ -538,15 +540,16 @@ fn unread(e: &io::Error) -> config::ConfigError {
 }
 
 /// Takes over what was `read` of config.toml. True when it differs from the
-/// text `known`; on an error the last good settings stay.
-fn take_config(cfg: &mut ConfigHolder, known: &mut Option<String>, read: io::Result<String>) -> std::result::Result<bool, config::ConfigError> {
+/// text `known`; on an error the last good settings stay. One that isn't text
+/// stays so until someone saves it anew: `bad` once it was said.
+fn take_config(cfg: &mut ConfigHolder, known: &mut Option<String>, bad: &mut bool, read: io::Result<String>) -> std::result::Result<bool, config::ConfigError> {
     let text = match read {
         Ok(t) => t,
-        // Not text: that stays so until someone saves it anew. Said once.
-        Err(e) if e.kind() == io::ErrorKind::InvalidData && known.take().is_some() => return Err(unread(&e)),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData && !std::mem::replace(bad, true) => return Err(unread(&e)),
         Err(_) => return Ok(false),
     };
-    if known.as_ref() == Some(&text) {
+    // After one that wasn't text, the same mistake is said again.
+    if !std::mem::take(bad) && known.as_ref() == Some(&text) {
         return Ok(false);
     }
     cfg.reload(known.insert(text)).map(|()| true)
@@ -578,6 +581,7 @@ impl App {
             started: std::time::Instant::now(),
             gpu_lost: false,
             cfg: ConfigHolder { current: cfg },
+            config_bad: false,
             config_text,
             tx,
             rx,
@@ -1857,7 +1861,7 @@ impl App {
                 SetTimer(Some(self.hwnd()), TIMER_CONFIG, CONFIG_AGAIN_MS, None);
             }
         }
-        match take_config(&mut self.cfg, &mut self.config_text, read) {
+        match take_config(&mut self.cfg, &mut self.config_text, &mut self.config_bad, read) {
             Ok(false) => {}
             Ok(true) => {
                 self.apply_config();
@@ -3132,16 +3136,16 @@ mod tests {
         let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
         let (cfg, mut text, e) = load_config(&file);
         assert!(e.is_some() && text.is_none() && cfg.screentime.keep == config::KeepTime::TwoYears);
-        let mut cfg = ConfigHolder { current: cfg };
-        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(false));
+        let (mut cfg, mut bad) = (ConfigHolder { current: cfg }, false);
+        assert_eq!(take_config(&mut cfg, &mut text, &mut bad, read_config_text(&file)), Ok(false));
         assert_eq!(cfg.current.screentime.keep, config::KeepTime::TwoYears);
         drop(lock);
-        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(true));
+        assert_eq!(take_config(&mut cfg, &mut text, &mut bad, read_config_text(&file)), Ok(true));
         assert_eq!(cfg.current.screentime.keep, config::KeepTime::OneYear);
-        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(false), "nothing new");
+        assert_eq!(take_config(&mut cfg, &mut text, &mut bad, read_config_text(&file)), Ok(false), "nothing new");
         // Locked while running: the last good settings stay.
         let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
-        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(false));
+        assert_eq!(take_config(&mut cfg, &mut text, &mut bad, read_config_text(&file)), Ok(false));
         assert_eq!(cfg.current.screentime.keep, config::KeepTime::OneYear);
         drop(lock);
         std::fs::remove_file(&file).unwrap();
@@ -3153,10 +3157,18 @@ mod tests {
         std::fs::write(&file, b"# f\xFCr mich\n[screentime]\nkeep = \"1 year\"").unwrap();
         let (cfg, text, e) = load_config(&file);
         assert!(e.is_some() && text.is_none() && cfg.screentime.keep == config::KeepTime::TwoYears);
-        let (mut cfg, mut text) = (ConfigHolder { current: config::parse("theme = \"black\"").unwrap() }, Some("theme = \"black\"".into()));
-        assert!(take_config(&mut cfg, &mut text, read_config_text(&file)).is_err());
-        assert_eq!(take_config(&mut cfg, &mut text, read_config_text(&file)), Ok(false));
-        assert_eq!(cfg.current.theme, "black");
+        let (mut cfg, mut text, mut bad) = (ConfigHolder { current: config::parse("theme = \"black\"").unwrap() }, Some("theme = \"black\"".to_string()), false);
+        assert!(take_config(&mut cfg, &mut text, &mut bad, read_config_text(&file)).is_err());
+        assert_eq!(take_config(&mut cfg, &mut text, &mut bad, read_config_text(&file)), Ok(false));
+        assert_eq!((cfg.current.theme.as_str(), text.as_deref()), ("black", Some("theme = \"black\"")), "still there for new colours");
+        let mut after = |bytes: &[u8]| {
+            std::fs::write(&file, bytes).unwrap();
+            take_config(&mut cfg, &mut text, &mut bad, read_config_text(&file))
+        };
+        let mistake = b"no_such_key = 1";
+        assert!(after(mistake).is_err() && after(b"\xFC").is_err(), "again, so said again");
+        assert!(after(mistake).is_err(), "still not in use");
+        assert_eq!(after(mistake), Ok(false));
         std::fs::remove_file(&file).unwrap();
     }
 

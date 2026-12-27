@@ -177,27 +177,39 @@ fn delete_leftover(leftover: &mut BTreeSet<PathBuf>, s: &mut State, file: &Path)
 
 /// Does what could not be done before: reads the last days, and deletes what is
 /// to be gone.
-fn catch_up(leftover: &mut BTreeSet<PathBuf>, state: &Mutex<State>, file: &Path) {
-    let mut s = locked(state);
-    if s.off {
-        return;
-    }
-    if s.unread {
-        // Until it was read, `saved_at` is the start.
-        let late = unsafe { GetTickCount64() }.saturating_sub(s.saved_at) >= SETTLED_MS;
-        match load(file, late) {
-            Ok(log) => {
-                if log.older_cleared {
-                    leftover.extend(beside(file));
-                }
-                let counted = std::mem::replace(&mut s.log, log);
-                s.log.add_up(counted);
-                s.unread = false;
-            }
-            Err(e) => log::debug(&format!("reading the screen time failed: {e}")),
+fn catch_up(leftover: &mut BTreeSet<PathBuf>, state: &Mutex<State>, file: &Path, now: u64) {
+    let read = {
+        let s = locked(state);
+        if s.off {
+            return;
         }
+        // Until it was read, `saved_at` is the start.
+        s.unread.then(|| now.saturating_sub(s.saved_at) >= SETTLED_MS)
+    }
+    // Without the state, which the tab takes to draw. Clearing and switching
+    // off wait for `leftover`, so only more was counted meanwhile.
+    .map(|late| load(file, late));
+    let mut s = locked(state);
+    match read {
+        Some(Ok(log)) => {
+            if log.older_cleared {
+                leftover.extend(beside(file));
+            }
+            let counted = std::mem::replace(&mut s.log, log);
+            s.log.add_up(counted);
+            s.unread = false;
+        }
+        Some(Err(e)) => log::debug(&format!("reading the screen time failed: {e}")),
+        None => {}
     }
     delete_leftover(leftover, &mut s, file);
+}
+
+/// Whether days in `file` or beside it would go if only two weeks were kept.
+/// When it can't be read, they may.
+pub fn has_older(file: &Path, today: i64) -> bool {
+    let older = older_file(file);
+    older.exists() || older.with_extension("bad").exists() || kept::try_load::<Log>(file).map_or(true, |l| !too_old(&l.numbers(), today, RECENT, RECENT as usize).is_empty())
 }
 
 /// The older days to show: none when they only could not be deleted yet. That
@@ -281,8 +293,9 @@ fn sort_out(state: &Mutex<State>, file: &Path, today: i64, keep: impl Fn() -> i6
 
 impl Counter {
     pub fn start(file: PathBuf) -> Counter {
-        let state = Arc::new(Mutex::new(State { unread: true, saved_at: unsafe { GetTickCount64() }, ..State::default() }));
-        catch_up(&mut locked(&LEFTOVER), &state, &file);
+        let now = unsafe { GetTickCount64() };
+        let state = Arc::new(Mutex::new(State { unread: true, saved_at: now, ..State::default() }));
+        catch_up(&mut locked(&LEFTOVER), &state, &file, now);
         let (shared, to) = (state.clone(), file.clone());
         net::spawn("screen-time", move || run(&shared, &to));
         Counter { state, file }
@@ -366,7 +379,7 @@ impl Drop for Counter {
         // Held to the end: a sort that still runs changes the last days at its
         // end, and they are saved after it.
         let mut leftover = locked(&LEFTOVER);
-        catch_up(&mut leftover, &self.state, &self.file);
+        catch_up(&mut leftover, &self.state, &self.file, unsafe { GetTickCount64() });
         let mut s = locked(&self.state);
         s.off = true;
         save(&mut s, &self.file);
@@ -458,7 +471,7 @@ fn run(state: &Mutex<State>, file: &Path) {
         if fits(start.0, today, now - start.1) {
             sort_when_due(&mut next, now, || sort_out(state, file, today, || keeping.max(keep())));
         }
-        catch_up(&mut locked(&LEFTOVER), state, file);
+        catch_up(&mut locked(&LEFTOVER), state, file, now);
         let mut s = locked(state);
         if s.off {
             return;
@@ -740,14 +753,14 @@ mod tests {
             s.log.add(120, &App { name: "a".into(), exe: "new.exe".into() }, 5_000);
             s.dirty = true;
         }
-        catch_up(&mut locked(&LEFTOVER), &c.state, &file);
+        catch_up(&mut locked(&LEFTOVER), &c.state, &file, 0);
         // Whether the older days were cleared isn't known yet either.
         assert!(read_days(&c.state, &older).is_err());
         assert!(sort_out(&c.state, &file, 120, || 731).is_err());
         drop(held);
         save(&mut locked(&c.state), &file);
         assert_eq!(kept::load::<Log>(&file), locked(&state_of(100..=120)).log);
-        catch_up(&mut locked(&LEFTOVER), &c.state, &file);
+        catch_up(&mut locked(&LEFTOVER), &c.state, &file, 0);
         drop(c);
         let read = kept::load::<Log>(&file);
         assert_eq!((read.numbers().len(), front(&read, 120), front(&read, 119)), (21, 65_000, 60_000));
@@ -769,16 +782,42 @@ mod tests {
         let file = kept::test_file("foreign-last");
         let bad = file.with_extension("bad");
         std::fs::write(&file, "sealed:by someone else").unwrap();
-        let state = Mutex::new(State { unread: true, saved_at: unsafe { GetTickCount64() }, ..State::default() });
-        let again = || catch_up(&mut locked(&LEFTOVER), &state, &file);
-        again();
+        let state = Mutex::new(State { unread: true, saved_at: 1_000, ..State::default() });
+        let look = |now| catch_up(&mut locked(&LEFTOVER), &state, &file, now);
+        look(1_000 + SETTLED_MS - 1);
         assert!(locked(&state).unread && file.exists());
-        locked(&state).saved_at = unsafe { GetTickCount64() }.saturating_sub(SETTLED_MS);
-        again();
-        again();
+        look(1_000 + SETTLED_MS);
         assert!(!locked(&state).unread && !file.exists());
         assert_eq!(std::fs::read(&bad).unwrap(), b"sealed:by someone else");
         std::fs::remove_file(bad).unwrap();
+    }
+
+    #[test]
+    fn older_days_are_found_in_either_file() {
+        let file = kept::test_file("has-older");
+        assert!(!has_older(&file, 120));
+        write_days(&file, 107..=120);
+        assert!(!has_older(&file, 120));
+        // As when they could not be put away.
+        write_days(&file, 106..=120);
+        assert!(has_older(&file, 120));
+        let held = hold(&file);
+        assert!(has_older(&file, 120));
+        drop(held);
+        // Used once a month: the last 14 days of use stay.
+        let mut log = Log::default();
+        (0..14).for_each(|m| log.add(30 * m, &App { name: "a".into(), exe: "a.exe".into() }, 60_000));
+        kept::save(&file, &log).unwrap();
+        assert!(!has_older(&file, 420));
+        log.add(420, &App { name: "a".into(), exe: "a.exe".into() }, 60_000);
+        kept::save(&file, &log).unwrap();
+        assert!(has_older(&file, 420));
+        std::fs::remove_file(&file).unwrap();
+        for beside in [older_file(&file), older_file(&file).with_extension("bad")] {
+            std::fs::write(&beside, "{").unwrap();
+            assert!(has_older(&file, 120));
+            std::fs::remove_file(beside).unwrap();
+        }
     }
 
     #[test]
@@ -809,7 +848,7 @@ mod tests {
         c.clear();
         assert!(!older.exists() && !unfinished.exists() && !aside[1].exists());
         drop(held);
-        catch_up(&mut locked(&LEFTOVER), &c.state, &file);
+        catch_up(&mut locked(&LEFTOVER), &c.state, &file, 0);
         assert!(!aside[0].exists());
         assert_eq!(c.log(120), (Log::default(), None));
         drop(c);
@@ -834,7 +873,7 @@ mod tests {
         let c = Counter::start(file.clone());
         drop(held);
         assert_eq!(read_days(&c.state, &older).unwrap(), Log::default());
-        catch_up(&mut locked(&LEFTOVER), &c.state, &file);
+        catch_up(&mut locked(&LEFTOVER), &c.state, &file, 0);
         assert!(!older.exists());
         // From now on, older days are none that were cleared.
         assert_eq!(kept::load::<Log>(&file), Log::default());
@@ -851,10 +890,10 @@ mod tests {
         kept::save(&file, &locked(&state).log).unwrap();
         // Nothing is left to delete, but the file can't say so.
         let held = hold(&file);
-        catch_up(&mut locked(&LEFTOVER), &state, &file);
+        catch_up(&mut locked(&LEFTOVER), &state, &file, 0);
         assert!(sort_out(&state, &file, 120, || 731).is_err() && !older.exists());
         drop(held);
-        catch_up(&mut locked(&LEFTOVER), &state, &file);
+        catch_up(&mut locked(&LEFTOVER), &state, &file, 0);
         assert!(!kept::load::<Log>(&file).older_cleared);
         sort_out(&state, &file, 120, || 731).unwrap();
         [older, file].iter().for_each(|f| std::fs::remove_file(f).unwrap());
@@ -965,7 +1004,7 @@ mod tests {
         assert!(locked(&next).older_from.is_none());
         assert_eq!(read_days(&next, &older).unwrap(), Log::default());
         std::fs::remove_dir(&older).unwrap();
-        catch_up(&mut locked(&LEFTOVER), &next, &file);
+        catch_up(&mut locked(&LEFTOVER), &next, &file, 0);
         assert!(!locked(&LEFTOVER).contains(&older));
         std::fs::remove_file(file).unwrap();
     }
