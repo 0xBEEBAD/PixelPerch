@@ -803,3 +803,5 @@ Older days go at the next start or the next day	Daha eski günler sonraki açıl
 3 months	3 ay
 1 year	1 yıl
 2 years	2 yıl
+Compact status icons	Kompakt durum simgeleri
+Less space between the status icons, without smaller icons	Durum simgelerini küçültmeden aralarındaki boşluğu azaltır

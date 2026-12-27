@@ -680,6 +680,8 @@ pub struct TaskbarCfg {
     pub apps: BarApps,
     /// Which screens show the tray icons and "^" button (#112).
     pub tray: BarMonitors,
+    /// Less space between the status icons, without smaller icons.
+    pub compact_status_icons: bool,
     /// Unread notifications counted on the app icons.
     pub badges: bool,
     /// Icons grow under the pointer.
@@ -762,6 +764,7 @@ impl Default for TaskbarCfg {
             hide: BarHide::Maximized,
             apps: BarApps::All,
             tray: BarMonitors::Primary,
+            compact_status_icons: false,
             badges: true,
             zoom: true,
             highlight: true,
@@ -1345,6 +1348,13 @@ speed = \"quick\"
     fn taskbar_vertical_align_defaults_to_centre_and_parses_top() {
         assert_eq!(parse("").unwrap().taskbar.vertical_align, VerticalAlign::Centre);
         assert_eq!(parse("[taskbar]\nvertical_align = \"top\"\n").unwrap().taskbar.vertical_align, VerticalAlign::Top);
+    }
+
+    #[test]
+    fn compact_status_icons_are_off_until_enabled() {
+        assert!(!parse("").unwrap().taskbar.compact_status_icons);
+        assert!(!parse("[taskbar]\ncompact_status_icons = false").unwrap().taskbar.compact_status_icons);
+        assert!(parse("[taskbar]\ncompact_status_icons = true").unwrap().taskbar.compact_status_icons);
     }
 
     #[test]

@@ -29,7 +29,7 @@ use windows::core::{BOOL, PCWSTR, Result, w};
 use super::geometry::{self, Side};
 use super::hide::{self, Hiding, Place};
 use super::drop;
-use super::layout::{BUTTON_W, Contents, DOCK_PAD, DockParts, TRAY_W, layout_dock, stretch};
+use super::layout::{BUTTON_W, Contents, DOCK_PAD, DockParts, SPEED_LEN_V, TRAY_W, layout_dock, stretch};
 use super::lens::{GROWTH, Lens};
 use crate::config::{BarShape, Rgba, StartLogo, StatusItem, TaskbarCfg, Theme, VerticalAlign, resolved_status_order};
 use crate::controls::panel::{battery_color, battery_glyph};
@@ -333,6 +333,7 @@ pub struct Bar {
     /// Down a side: icons start at the top rather than being centred.
     top: bool,
     status_order: [StatusItem; 8],
+    compact_status_icons: bool,
 }
 
 fn register_class() {
@@ -494,6 +495,7 @@ impl Bar {
             full,
             top,
             status_order: resolved_status_order(&cfg.status_order),
+            compact_status_icons: cfg.compact_status_icons,
         };
         bar.place(dev)?;
         drop::accept(hwnd);
@@ -734,8 +736,9 @@ impl Bar {
         self.repaint(dev, text, theme);
     }
 
-    pub fn set_status_order(&mut self, order: &[StatusItem]) {
-        self.status_order = resolved_status_order(order);
+    pub fn set_status_layout(&mut self, cfg: &TaskbarCfg) {
+        self.status_order = resolved_status_order(&cfg.status_order);
+        self.compact_status_icons = cfg.compact_status_icons;
     }
 
     pub fn draw(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme, scene: BarScene) {
@@ -778,6 +781,7 @@ impl Bar {
             clock: scene.clock.is_some(),
             desktop: scene.desktop,
             status_order: self.status_order,
+            compact_status_icons: self.compact_status_icons,
         };
         let swell = rest_swell() + bump(&self.lens);
         let parts = layout_dock(self.thick + swell, span, vertical, contents, BUTTON_W * self.icons);
@@ -1308,10 +1312,10 @@ fn language(p: &mut Painter, cell: RectF, theme: &Theme, l: &super::lang::LangLa
 fn net_speed(p: &mut Painter, cell: RectF, icon: Option<(char, Rgba)>, rates: (f64, f64), theme: &Theme, vertical: bool, zoom: f32) {
     let (down, up) = super::net::speed_lines(rates);
     let size = SPEED_TEXT * zoom;
-    let tray = TRAY_W * zoom;
     let (spot, rest, align) = if vertical {
-        let top = if icon.is_some() { tray } else { 0.0 };
-        (RectF { h: tray, ..cell }, RectF { y: cell.y + top, h: cell.h - top, ..cell }, Align::Center)
+        // Keep the speed's two lines in their usual space, even with a compact icon slot.
+        let top = if icon.is_some() { cell.h - SPEED_LEN_V * zoom } else { 0.0 };
+        (RectF { h: top, ..cell }, RectF { y: cell.y + top, h: cell.h - top, ..cell }, Align::Center)
     } else {
         // Icon and lines centred together, the arrows lined up.
         let st = TextStyle { size, ..TextStyle::default() };
@@ -1676,7 +1680,7 @@ mod tests {
     const THICK: f32 = 48.0;
 
     /// The dock with made-up apps, at the bottom of `h` DIP.
-    fn picture(name: &str, h: f32, lens: impl Fn(f32) -> Lens) {
+    fn picture(name: &str, h: f32, compare: Option<bool>, lens: impl Fn(f32) -> Lens) {
         use crate::ui::painter::shot;
         let app = |p: &mut Painter, glyph, c, (running, active), badge: Option<&str>| TaskCell {
             icon: Some(shot::app_icon(p, 40, glyph, c)),
@@ -1688,7 +1692,9 @@ mod tests {
         };
         let contents = Contents {
             search: true, tasks: 8, bin: true, chevron: true, mic: true, lang: true, net: true,
-            net_speed: true, battery: true, clock: true, desktop: true, ..Contents::default()
+            net_speed: true, battery: true, clock: true, desktop: true,
+            tray: usize::from(compare.is_some()), sound: compare.is_some(),
+            compact_status_icons: compare.unwrap_or(false), ..Contents::default()
         };
         let w = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
         let lens = lens(w);
@@ -1707,7 +1713,7 @@ mod tests {
             ];
             let theme = Theme::default();
             let scene = BarScene {
-                clock: Some(super::super::clock::clock_text()),
+                clock: Some(if compare.is_some() { ("14:48".into(), "26 Dec".into()) } else { super::super::clock::clock_text() }),
                 accent: theme.accent,
                 hover: None,
                 search: true,
@@ -1715,14 +1721,14 @@ mod tests {
                 lang: Some(super::super::lang::LangLabel { lang: "ENG".into(), region: "IN".into() }),
                 start_logo: StartLogo::Accent,
                 start: true,
-                battery: Some((84, false)),
+                battery: Some(if compare.is_some() { (100, true) } else { (84, false) }),
                 net: Some(Net::Wifi(Some(3))),
                 net_rates: Some((250.0, 125.0)),
                 sound: Some(Sound::of(0.5, false)),
                 quick: false,
                 tasks,
                 bin: Some(app(p, '\u{E74D}', Rgba(0x64, 0x74, 0x8B, 0xFF), (false, false), None)),
-                tray: Vec::new(),
+                tray: if compare.is_some() { vec![Some(shot::app_icon(p, 32, '\u{E753}', Rgba(0x64, 0x74, 0x8B, 0xFF)))] } else { Vec::new() },
                 chevron: Some(false),
                 desktop: true,
                 desktop_line: true,
@@ -1736,7 +1742,14 @@ mod tests {
     #[test]
     #[ignore = "a picture for the README"]
     fn picture_dock() {
-        picture("dock", THICK, |_| Lens::default());
+        picture("dock", THICK, None, |_| Lens::default());
+    }
+
+    #[test]
+    #[ignore = "before and after pictures for compact status icons"]
+    fn picture_compact_status_icons() {
+        picture("dock-status-before", THICK, Some(false), |_| Lens::default());
+        picture("dock-status-after", THICK, Some(true), |_| Lens::default());
     }
 
     /// The pointer going along the dock: from 0.08 to 0.68 of it.
@@ -1746,7 +1759,7 @@ mod tests {
         const FRAMES: u32 = 44;
         for i in 0..FRAMES {
             let strength = (i.min(FRAMES - 1 - i) as f32 / 4.0).min(1.0);
-            picture(&format!("film-dock-{i:03}"), THICK + 10.0, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true });
+            picture(&format!("film-dock-{i:03}"), THICK + 10.0, None, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true });
         }
     }
 }
