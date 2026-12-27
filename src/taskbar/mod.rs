@@ -804,8 +804,13 @@ impl Host {
         let stays = self.cfg.keeps_room();
         // Windows keeps a staying dock's strip itself; only if it refuses
         // do we set the work area for that dock (issue #11's flicker).
-        for b in &mut self.bars {
-            b.appbar = appbar::apply(b.hwnd, b.side, b.appbar, stays.then_some(b.area));
+        let wanted = |b: &Bar| stays.then_some(b.area);
+        let news = self.bars.iter().any(|b| appbar::step(b.appbar, wanted(b)) != appbar::Step::Nothing);
+        let bars = &mut self.bars;
+        let mut ask = || bars.iter_mut().for_each(|b| b.appbar = appbar::apply(b.hwnd, b.side, b.appbar, wanted(b)));
+        match self.tray.as_ref().filter(|_| news) {
+            Some(tray) => tray.aside(ask),
+            None => ask(),
         }
         let ours: Vec<RectI> = self.bars.iter().filter_map(|b| b.appbar).collect();
         let here: Vec<RectI> = self.bars.iter().filter(|b| stays && b.appbar.is_none()).map(|b| b.area).collect();

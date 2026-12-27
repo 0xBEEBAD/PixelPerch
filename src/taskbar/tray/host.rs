@@ -16,7 +16,7 @@ use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyIcon, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
-    GetPropW, GetWindowThreadProcessId, HICON, HWND_TOPMOST, InSendMessage, IsWindow, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, RemovePropW,
+    GetPropW, GetWindowThreadProcessId, HICON, HWND_BOTTOM, HWND_TOPMOST, InSendMessage, IsWindow, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, RemovePropW,
     SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetPropW, SetWindowPos, TranslateMessage,
     WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_COPYDATA, WM_DESTROY, WM_USER, WNDCLASSEXW, WNDPROC, WS_CHILD, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_POPUP,
@@ -203,6 +203,19 @@ impl TrayHost {
     pub fn ensure_first(&self) -> bool {
         link_band(self.hwnd());
         come_first(self.hwnd())
+    }
+
+    /// Runs `ask` with ours behind Windows' own taskbar, which is then the one
+    /// that is asked. A dock's strip has to go there directly: to a window of
+    /// the same program Windows sends the question without the place, and its
+    /// taskbar then says yes and keeps no room (#410).
+    pub fn aside<R>(&self, ask: impl FnOnce() -> R) -> R {
+        unsafe {
+            let _ = SetWindowPos(self.hwnd(), Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        let answer = ask();
+        self.ensure_first();
+        answer
     }
 
     /// Drops the icons of a window that is gone; whether there were any.
