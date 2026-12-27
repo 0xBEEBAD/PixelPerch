@@ -805,3 +805,6 @@ Older days go at the next start or the next day	Daha eski günler sonraki açıl
 2 years	2 yıl
 Compact status icons	Kompakt durum simgeleri
 Less space between the status icons, without smaller icons	Durum simgelerini küçültmeden aralarındaki boşluğu azaltır
+Pin lyrics	Sözleri sabitle
+Pin lyrics over maximised windows	Şarkı sözlerini ekranı kaplayan pencerelerin üstünde sabitle
+Keep closed-island lyrics visible instead of shrinking to a thin line	Kapalı ada ince bir çizgiye dönüşmek yerine şarkı sözlerini göstermeye devam eder

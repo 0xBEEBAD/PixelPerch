@@ -805,3 +805,6 @@ Older days go at the next start or the next day	それより古い日は、次�
 2 years	2 年
 Compact status icons	コンパクトなステータスアイコン
 Less space between the status icons, without smaller icons	ステータスアイコンのサイズを変えずに間隔を狭くする
+Pin lyrics	歌詞を固定
+Pin lyrics over maximised windows	最大化したウィンドウの上に歌詞を固定
+Keep closed-island lyrics visible instead of shrinking to a thin line	閉じたアイランドを細い線に縮めず、歌詞を表示し続けます

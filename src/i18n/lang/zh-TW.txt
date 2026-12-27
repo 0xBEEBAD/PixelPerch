@@ -805,3 +805,6 @@ Older days go at the next start or the next day	更早的記錄會在下次啟�
 2 years	2 年
 Compact status icons	緊湊狀態圖示
 Less space between the status icons, without smaller icons	縮小狀態圖示之間的間距，保持圖示大小不變
+Pin lyrics	固定歌詞
+Pin lyrics over maximised windows	在最大化的視窗上方固定歌詞
+Keep closed-island lyrics visible instead of shrinking to a thin line	靈動島收起後仍會顯示歌詞，不會縮成一條細線
