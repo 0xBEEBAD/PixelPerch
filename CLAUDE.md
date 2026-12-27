@@ -395,9 +395,14 @@ it.
   days are sorted only after ten minutes on the same date, not once it was moved
   while the app runs (`fits` in `watch.rs`), and go by age only when three were
   counted in the four weeks up to it (`too_old` in `mod.rs`). What was cleared must
-  stay cleared: a sort may still run when its tab was switched off and on, so the
-  older file is only written and deleted while `LEFTOVER` (`watch.rs`) is held, and
-  not written by a counter that is off or was cleared since it read.
+  stay cleared: a sort may still run when its tab is switched off, so the older file
+  is only sorted and deleted while `LEFTOVER` (`watch.rs`) is held, and not written by
+  a counter that is off. Until everything is deleted, `older_cleared` in
+  `screentime.json` says so to the next start, and no older day is written. A file
+  that can't be read just now is not an empty one: only Clear writes over it, and it
+  is tried again. Only `load` in `watch.rs`, for whoever writes the file next, puts
+  one aside as `.bad`: a damaged one, and after ten minutes one that can't be
+  decrypted.
 - **Updates are never silent** and always signed.
 - **Files are never overwritten** by the converter, and originals only read.
   Office is used in its own hidden process with macros off; an Office the user

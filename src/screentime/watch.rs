@@ -47,10 +47,10 @@ const ICON_PX: i32 = 64;
 /// Days that are kept, with today (`[screentime] keep`).
 static KEEP: AtomicI64 = AtomicI64::new(KeepTime::TwoWeeks.days());
 
-/// Files of older days that are to be gone but could not be deleted yet. It is
-/// held while such a file is written or deleted, and is everyone's: a counter
-/// that was switched off may still be sorting when the next one is cleared.
-/// Taken before a `State`, never after.
+/// Files that are to be gone but could not be deleted yet. It is held while the
+/// file of the older days is sorted or deleted, and is everyone's: a counter
+/// that is switched off may still be sorting. Taken before a `State`, never
+/// after.
 static LEFTOVER: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 /// Taken up at the next start or when the next day begins: whoever only tries
@@ -85,6 +85,10 @@ struct State {
     older_from: Option<i64>,
     /// How often everything was cleared: what was read before doesn't count.
     cleared: u32,
+    /// The file of the last days is there but could not be read yet: until
+    /// then nothing is written over it, and `log` has only what was counted
+    /// since.
+    unread: bool,
     off: bool,
     dirty: bool,
     saved_at: u64,
@@ -101,7 +105,7 @@ fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn save(s: &mut State, file: &Path) {
-    if !s.dirty {
+    if !s.dirty || s.unread {
         return;
     }
     s.saved_at = unsafe { GetTickCount64() };
@@ -117,16 +121,17 @@ fn older_file(file: &Path) -> PathBuf {
     file.with_file_name(format!("{name}-older.json"))
 }
 
-/// The older days. An error only when the file is there but can't be read
-/// just now: writing it anew would lose them. (One that is damaged, or
-/// another account's, is put aside by `kept`.)
-fn load_older(file: &Path) -> io::Result<Log> {
-    match kept::read(file) {
-        Err(e) if !matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::Other) => Err(e),
-        // Not read twice: the second time may fail.
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| kept::load(file))),
-        Err(_) => Ok(kept::load(file)),
-    }
+/// What `file` holds, for whoever writes it next: one that is damaged is put
+/// aside, and once it is `late`, one that can't be decrypted, as that stays so.
+/// An error when it can't be read just now: writing it anew would lose it.
+fn load(file: &Path, late: bool) -> io::Result<Log> {
+    kept::try_load(file).or_else(|e| {
+        if !kept::is_damaged(&e) && !(late && e.kind() == io::ErrorKind::Other) {
+            return Err(e);
+        }
+        log::debug(&format!("{} is put aside: {e}", file.display()));
+        kept::put_aside(file).map(|()| Log::default())
+    })
 }
 
 /// Whether `file` is gone.
@@ -140,34 +145,74 @@ fn delete(file: &Path) -> bool {
     }
 }
 
-/// Deletes a file of older days, with what a write that failed left beside it,
-/// or has it tried again until both are gone.
-fn delete_older(leftover: &mut BTreeSet<PathBuf>, older: &Path) {
-    if delete(older) & delete(&older.with_extension("json.tmp")) {
-        leftover.remove(older);
-    } else {
-        leftover.insert(older.into());
+/// What a write that failed left beside `file`.
+fn unfinished(file: &Path) -> PathBuf {
+    file.with_extension("json.tmp")
+}
+
+/// Everything that clearing deletes beside `file`, also what was put aside.
+fn beside(file: &Path) -> [PathBuf; 4] {
+    let older = older_file(file);
+    [unfinished(&older), older.with_extension("bad"), file.with_extension("bad"), older]
+}
+
+/// Tries again what could not be deleted, and once nothing of it is left, takes
+/// back that the older days were cleared.
+fn delete_leftover(leftover: &mut BTreeSet<PathBuf>, s: &mut State, file: &Path) {
+    let files = beside(file);
+    for f in &files {
+        if leftover.contains(f) && delete(f) {
+            leftover.remove(f);
+        }
+    }
+    if s.log.older_cleared && !files.iter().any(|f| leftover.contains(f)) {
+        s.log.older_cleared = false;
+        s.dirty = true;
+        save(s, file);
+        // As long as the file says so, the next start deletes the older days:
+        // none may be written until then.
+        s.log.older_cleared = s.dirty;
     }
 }
 
-/// Tries again what could not be deleted. Whether nothing of it is left.
-fn delete_leftover(older: &Path) -> bool {
-    let mut leftover = locked(&LEFTOVER);
-    if leftover.contains(older) {
-        delete_older(&mut leftover, older);
+/// Does what could not be done before: reads the last days, and deletes what is
+/// to be gone.
+fn catch_up(leftover: &mut BTreeSet<PathBuf>, state: &Mutex<State>, file: &Path) {
+    let mut s = locked(state);
+    if s.off {
+        return;
     }
-    !leftover.contains(older)
+    if s.unread {
+        // Until it was read, `saved_at` is the start.
+        let late = unsafe { GetTickCount64() }.saturating_sub(s.saved_at) >= SETTLED_MS;
+        match load(file, late) {
+            Ok(log) => {
+                if log.older_cleared {
+                    leftover.extend(beside(file));
+                }
+                let counted = std::mem::replace(&mut s.log, log);
+                s.log.add_up(counted);
+                s.unread = false;
+            }
+            Err(e) => log::debug(&format!("reading the screen time failed: {e}")),
+        }
+    }
+    delete_leftover(leftover, &mut s, file);
 }
 
-/// The older days to show: none when they only could not be deleted yet.
-fn read_days(older: &Path) -> io::Result<Log> {
-    if locked(&LEFTOVER).contains(older) { Ok(Log::default()) } else { load_older(older) }
+/// The older days to show: none when they only could not be deleted yet. That
+/// they were cleared may be in the file of the last days, so it comes first.
+fn read_days(state: &Mutex<State>, older: &Path) -> io::Result<Log> {
+    if locked(state).unread {
+        return Err(io::Error::other("the last days could not be read yet"));
+    }
+    if locked(&LEFTOVER).contains(older) { Ok(Log::default()) } else { kept::try_load(older) }
 }
 
 /// Finds the first of the older days, for the tab's arrows.
 fn look_back(state: &Mutex<State>, file: &Path, today: i64) -> io::Result<()> {
     let cleared = locked(state).cleared;
-    let first = read_days(&older_file(file))?.first(today, keep());
+    let first = read_days(state, &older_file(file))?.first(today, keep());
     let mut s = locked(state);
     if s.cleared == cleared {
         s.older_from = first;
@@ -179,26 +224,30 @@ fn look_back(state: &Mutex<State>, file: &Path, today: i64) -> io::Result<()> {
 /// file, and forgets those that were kept for `keep` days. The file comes
 /// first: cut off in between, a day is in both, and counts once. Days that a
 /// wrong date had put there come back.
-fn sort_out(state: &Mutex<State>, file: &Path, today: i64, keep: i64) -> io::Result<()> {
+fn sort_out(state: &Mutex<State>, file: &Path, today: i64, keep: impl Fn() -> i64) -> io::Result<()> {
     let to = older_file(file);
-    let cleared = locked(state).cleared;
-    if !delete_leftover(&to) {
-        return Ok(());
-    }
-    let older = load_older(&to)?;
-    put_away(state, &to, older, cleared, today, keep)
-}
-
-/// Writes what `sort_out` has read, with the days that join it, unless it was
-/// `cleared` or switched off since: then nobody wants it any more.
-fn put_away(state: &Mutex<State>, to: &Path, mut older: Log, cleared: u32, today: i64, keep: i64) -> io::Result<()> {
-    // Held to the end: whoever clears meanwhile waits, and deletes it then.
+    // Held from reading to the end: whoever clears or switches off meanwhile
+    // waits, and nobody else writes the file.
     let mut leftover = locked(&LEFTOVER);
-    let (mut going, moved, mut all) = {
+    {
         let s = locked(state);
-        if s.off || s.cleared != cleared || leftover.contains(to) {
+        if s.off {
             return Ok(());
         }
+        if s.unread || s.log.older_cleared || leftover.contains(&to) {
+            return Err(io::Error::other("something has to be read or deleted first"));
+        }
+    }
+    // It is never sorted in the first ten minutes.
+    let mut older = load(&to, true)?;
+    // Only now: a longer time chosen meanwhile counts.
+    let keep = keep();
+    if keep <= RECENT {
+        // Two weeks are two weeks, also for what was put aside.
+        leftover.extend(Some(to.with_extension("bad")).filter(|f| !delete(f)));
+    }
+    let (mut going, moved, mut all) = {
+        let s = locked(state);
         let going = too_old(&s.log.numbers(), today, RECENT, 2 * RECENT as usize);
         let moved = s.log.part(&going);
         (going, moved, s.log.numbers())
@@ -210,9 +259,9 @@ fn put_away(state: &Mutex<State>, to: &Path, mut older: Log, cleared: u32, today
     older.remove(&gone);
     let left = older.numbers();
     if left.is_empty() {
-        delete_older(&mut leftover, to);
+        leftover.extend([unfinished(&to), to].into_iter().filter(|f| !delete(f)));
     } else if !going.is_empty() || left != had {
-        kept::save(to, &older)?;
+        kept::save(&to, &older)?;
     }
     let back = older.part(&left.range(today - RECENT + 1..=today).copied().collect());
     let mut s = locked(state);
@@ -232,8 +281,8 @@ fn put_away(state: &Mutex<State>, to: &Path, mut older: Log, cleared: u32, today
 
 impl Counter {
     pub fn start(file: PathBuf) -> Counter {
-        let log: Log = kept::load(&file);
-        let state = Arc::new(Mutex::new(State { log, saved_at: unsafe { GetTickCount64() }, ..State::default() }));
+        let state = Arc::new(Mutex::new(State { unread: true, saved_at: unsafe { GetTickCount64() }, ..State::default() }));
+        catch_up(&mut locked(&LEFTOVER), &state, &file);
         let (shared, to) = (state.clone(), file.clone());
         net::spawn("screen-time", move || run(&shared, &to));
         Counter { state, file }
@@ -252,9 +301,9 @@ impl Counter {
     pub fn read_older(&self, tx: EventSender) -> u64 {
         static ASKED: AtomicU64 = AtomicU64::new(0);
         let number = ASKED.fetch_add(1, Ordering::Relaxed);
-        let older = older_file(&self.file);
+        let (state, older) = (self.state.clone(), older_file(&self.file));
         net::spawn("older-screen-time", move || {
-            let read = read_days(&older).map(Arc::new);
+            let read = read_days(&state, &older).map(Arc::new);
             if let Err(e) = &read {
                 log::debug(&format!("reading older screen time failed: {e}"));
                 // The tab asks again as soon as it hears of it.
@@ -268,12 +317,21 @@ impl Counter {
     pub fn clear(&self) {
         let mut leftover = locked(&LEFTOVER);
         let mut s = locked(&self.state);
-        s.log = Log::default();
+        // Written before anything is deleted: if that fails, or the app ends in
+        // between, the next start goes on with it.
+        s.log = Log { older_cleared: true, ..Log::default() };
         s.older_from = None;
         s.cleared += 1;
+        s.unread = false;
         s.dirty = true;
-        delete_older(&mut leftover, &older_file(&self.file));
         save(&mut s, &self.file);
+        if s.dirty {
+            // This needs neither room on the disk nor encryption.
+            delete(&self.file);
+            delete(&unfinished(&self.file));
+        }
+        leftover.extend(beside(&self.file));
+        delete_leftover(&mut leftover, &mut s, &self.file);
     }
 }
 
@@ -305,12 +363,13 @@ pub fn read_icons(apps: Vec<(String, String)>, tx: EventSender) {
 
 impl Drop for Counter {
     fn drop(&mut self) {
-        {
-            let mut s = locked(&self.state);
-            s.off = true;
-            save(&mut s, &self.file);
-        }
-        delete_leftover(&older_file(&self.file));
+        // Held to the end: a sort that still runs changes the last days at its
+        // end, and they are saved after it.
+        let mut leftover = locked(&LEFTOVER);
+        catch_up(&mut leftover, &self.state, &self.file);
+        let mut s = locked(&self.state);
+        s.off = true;
+        save(&mut s, &self.file);
     }
 }
 
@@ -320,13 +379,57 @@ fn fits(start: i64, today: i64, since_ms: u64) -> bool {
     (today - start - (since_ms / DAY_MS) as i64).abs() <= 1
 }
 
+/// Sorts when it is time to (`next`). What failed is tried again on the same
+/// day; nothing is lost, the days stay where they are until then.
+fn sort_when_due(next: &mut Option<u64>, now: u64, sort: impl FnOnce() -> io::Result<()>) {
+    if next.is_some_and(|at| now >= at) {
+        *next = sort().err().map(|e| {
+            log::debug(&format!("putting older screen time away failed: {e}"));
+            now + SETTLED_MS
+        });
+    }
+}
+
+/// What one look has found.
+struct Look {
+    now: u64,
+    today: i64,
+    ms: u64,
+    here: bool,
+    app: Option<App>,
+}
+
+/// Counts a look, unless everything was `cleared` since the one before.
+fn count(s: &mut State, file: &Path, cleared: &mut u32, running: &mut BTreeSet<String>, look: Look) {
+    let Look { now, today, ms, here, app } = look;
+    if s.cleared != *cleared {
+        // What still runs would be back at once.
+        *cleared = s.cleared;
+        running.clear();
+    } else if here {
+        let front = app.as_ref().map(|a| a.name.as_str());
+        for name in running.iter().filter(|n| Some(n.as_str()) != front) {
+            s.log.add_behind(today, name, ms);
+            s.dirty = true;
+        }
+        if let Some(app) = app {
+            s.log.add(today, &app, ms);
+            s.dirty = true;
+        }
+    }
+    // Clearing may have saved after this look was taken.
+    if now.saturating_sub(s.saved_at) >= SAVE_MS {
+        save(s, file);
+    }
+}
+
 fn run(state: &Mutex<State>, file: &Path) {
     let mut finder = Finder::default();
     let mut last = unsafe { GetTickCount64() };
     let (mut running, mut looks) = (BTreeSet::new(), 0);
     let mut cleared = locked(state).cleared;
-    // The date, since when it is the same, and whether its days were sorted.
-    let (mut date, mut since, mut sorted) = (Day::today().number(), last, false);
+    // The date, and when its days are to be sorted, if they still are.
+    let (mut date, mut next) = (Day::today().number(), Some(last + SETTLED_MS));
     let start = (date, last);
     // As chosen when the day began: a choice made since then can be undone.
     let mut keeping = keep();
@@ -349,40 +452,18 @@ fn run(state: &Mutex<State>, file: &Path) {
         }
         let today = Day::today().number();
         if today != date {
-            (date, since, sorted) = (today, now, false);
+            (date, next) = (today, Some(now + SETTLED_MS));
             keeping = keep();
         }
-        if !sorted && now - since >= SETTLED_MS && fits(start.0, today, now - start.1) {
-            sorted = true;
-            // Nothing is lost: they stay where they are until the next time.
-            if let Err(e) = sort_out(state, file, today, keeping.max(keep())) {
-                log::debug(&format!("putting older screen time away failed: {e}"));
-            }
+        if fits(start.0, today, now - start.1) {
+            sort_when_due(&mut next, now, || sort_out(state, file, today, || keeping.max(keep())));
         }
-        delete_leftover(&older_file(file));
+        catch_up(&mut locked(&LEFTOVER), state, file);
         let mut s = locked(state);
         if s.off {
             return;
         }
-        if s.cleared != cleared {
-            // What still runs would be back at once.
-            cleared = s.cleared;
-            running.clear();
-        }
-        if here {
-            let front = app.as_ref().map(|a| a.name.as_str());
-            for name in running.iter().filter(|n| Some(n.as_str()) != front) {
-                s.log.add_behind(today, name, ms);
-                s.dirty = true;
-            }
-        }
-        if let Some(app) = app {
-            s.log.add(today, &app, ms);
-            s.dirty = true;
-        }
-        if now - s.saved_at >= SAVE_MS {
-            save(&mut s, file);
-        }
+        count(&mut s, file, &mut cleared, &mut running, Look { now, today, ms, here, app });
     }
 }
 
@@ -490,6 +571,10 @@ impl Finder {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    use windows::Win32::Storage::FileSystem::FILE_SHARE_DELETE;
+
     use super::*;
 
     #[test]
@@ -555,16 +640,16 @@ mod tests {
         let file = kept::test_file("sorted");
         let older = older_file(&file);
         let state = state_of(100..=120);
-        sort_out(&state, &file, 120, 92).unwrap();
+        sort_out(&state, &file, 120, || 92).unwrap();
         assert_eq!(locked(&state).log.numbers(), (107..=120).collect());
         assert_eq!(locked(&state).older_from, Some(100));
         assert!(locked(&state).dirty);
         assert_eq!(kept::load::<Log>(&older).numbers(), (100..=106).collect());
         // Again on the same day: nothing changes.
-        sort_out(&state, &file, 120, 92).unwrap();
+        sort_out(&state, &file, 120, || 92).unwrap();
         assert_eq!(kept::load::<Log>(&older).numbers(), (100..=106).collect());
         // Two weeks chosen: the next time they are gone, and the file too.
-        sort_out(&state, &file, 120, 14).unwrap();
+        sort_out(&state, &file, 120, || 14).unwrap();
         assert!(!older.exists() && locked(&state).older_from.is_none());
         assert_eq!(locked(&state).log.numbers().len(), 14);
     }
@@ -578,21 +663,133 @@ mod tests {
         both.add(100, &App { name: "a".into(), exe: "a.exe".into() }, 60_000);
         kept::save(&older, &both).unwrap();
         let state = state_of(100..=120);
-        sort_out(&state, &file, 120, 731).unwrap();
+        sort_out(&state, &file, 120, || 731).unwrap();
         assert_eq!(front(&kept::load::<Log>(&older), 100), 60_000);
         std::fs::remove_file(older).unwrap();
     }
 
+    /// Held so that nobody else can read, write or delete it.
+    fn hold(file: &Path) -> std::fs::File {
+        std::fs::OpenOptions::new().read(true).share_mode(0).open(file).unwrap()
+    }
+
+    fn write_days(file: &Path, days: std::ops::RangeInclusive<i64>) {
+        kept::save(file, &locked(&state_of(days)).log).unwrap();
+    }
+
     #[test]
     fn older_days_that_cannot_be_read_now_are_not_written_over() {
-        // A folder of that name: there, but no file to read.
         let file = kept::test_file("locked");
         let older = older_file(&file);
-        std::fs::create_dir(&older).unwrap();
+        write_days(&older, 1..=5);
         let state = state_of(100..=120);
-        assert!(sort_out(&state, &file, 120, 731).is_err());
-        assert_eq!(locked(&state).log.numbers().len(), 21);
-        std::fs::remove_dir(older).unwrap();
+        // May be replaced, but not read.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_DELETE.0).open(&older).unwrap();
+        // With two weeks too: on a PC that is seldom used they may still count.
+        for keep in [731, 14] {
+            assert!(sort_out(&state, &file, 120, || keep).is_err());
+            assert_eq!(locked(&state).log.numbers().len(), 21);
+        }
+        drop(held);
+        sort_out(&state, &file, 120, || 731).unwrap();
+        assert_eq!(kept::load::<Log>(&older).numbers().len(), 12);
+        std::fs::remove_file(older).unwrap();
+    }
+
+    #[test]
+    fn older_days_of_another_account_are_put_aside() {
+        let file = kept::test_file("foreign");
+        let older = older_file(&file);
+        let bad = older.with_extension("bad");
+        std::fs::write(&older, "sealed:by someone else").unwrap();
+        let state = state_of(100..=120);
+        assert!(read_days(&state, &older).is_err() && older.exists());
+        sort_out(&state, &file, 120, || 731).unwrap();
+        assert_eq!(std::fs::read(&bad).unwrap(), b"sealed:by someone else");
+        assert_eq!(read_days(&state, &older).unwrap().numbers(), (100..=106).collect());
+        // Two weeks stay two weeks.
+        sort_out(&state, &file, 120, || 14).unwrap();
+        assert!(!older.exists() && !bad.exists() && locked(&state).log.numbers().len() == 14);
+    }
+
+    #[test]
+    fn only_sorting_puts_damaged_older_days_aside() {
+        let file = kept::test_file("damaged");
+        let older = older_file(&file);
+        let bad = older.with_extension("bad");
+        std::fs::write(&older, "{\"days\":{\"1").unwrap();
+        let state = state_of(100..=120);
+        assert!(read_days(&state, &older).is_err() && look_back(&state, &file, 120).is_err());
+        assert!(older.exists() && !bad.exists());
+        sort_out(&state, &file, 120, || 731).unwrap();
+        assert_eq!(std::fs::read(&bad).unwrap(), b"{\"days\":{\"1");
+        assert_eq!(kept::load::<Log>(&older).numbers(), (100..=106).collect());
+        [older, bad].iter().for_each(|f| std::fs::remove_file(f).unwrap());
+    }
+
+    #[test]
+    fn last_days_that_cannot_be_read_at_the_start_are_waited_for() {
+        let file = kept::test_file("unread");
+        let older = older_file(&file);
+        write_days(&file, 100..=120);
+        write_days(&older, 1..=5);
+        let held = hold(&file);
+        let c = Counter::start(file.clone());
+        {
+            let mut s = locked(&c.state);
+            s.log.add(120, &App { name: "a".into(), exe: "new.exe".into() }, 5_000);
+            s.dirty = true;
+        }
+        catch_up(&mut locked(&LEFTOVER), &c.state, &file);
+        // Whether the older days were cleared isn't known yet either.
+        assert!(read_days(&c.state, &older).is_err());
+        assert!(sort_out(&c.state, &file, 120, || 731).is_err());
+        drop(held);
+        save(&mut locked(&c.state), &file);
+        assert_eq!(kept::load::<Log>(&file), locked(&state_of(100..=120)).log);
+        catch_up(&mut locked(&LEFTOVER), &c.state, &file);
+        drop(c);
+        let read = kept::load::<Log>(&file);
+        assert_eq!((read.numbers().len(), front(&read, 120), front(&read, 119)), (21, 65_000, 60_000));
+        assert_eq!(read.known()["a"], "new.exe");
+
+        // Nobody waits for what was cleared.
+        let held = hold(&file);
+        let c = Counter::start(file.clone());
+        c.clear();
+        drop(held);
+        drop(c);
+        assert_eq!(kept::load::<Log>(&file), Log::default());
+        assert!(!older.exists());
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn last_days_of_another_account_are_put_aside_after_a_while() {
+        let file = kept::test_file("foreign-last");
+        let bad = file.with_extension("bad");
+        std::fs::write(&file, "sealed:by someone else").unwrap();
+        let state = Mutex::new(State { unread: true, saved_at: unsafe { GetTickCount64() }, ..State::default() });
+        let again = || catch_up(&mut locked(&LEFTOVER), &state, &file);
+        again();
+        assert!(locked(&state).unread && file.exists());
+        locked(&state).saved_at = unsafe { GetTickCount64() }.saturating_sub(SETTLED_MS);
+        again();
+        again();
+        assert!(!locked(&state).unread && !file.exists());
+        assert_eq!(std::fs::read(&bad).unwrap(), b"sealed:by someone else");
+        std::fs::remove_file(bad).unwrap();
+    }
+
+    #[test]
+    fn damaged_last_days_are_put_aside() {
+        let file = kept::test_file("damaged-last");
+        std::fs::write(&file, "{").unwrap();
+        let c = Counter::start(file.clone());
+        assert!(!locked(&c.state).unread);
+        drop(c);
+        assert!(!file.exists());
+        std::fs::remove_file(file.with_extension("bad")).unwrap();
     }
 
     #[test]
@@ -605,10 +802,147 @@ mod tests {
         std::fs::copy(&older, &unfinished).unwrap();
         let state = Arc::new(state_of(100..=120));
         let c = Counter { state, file: file.clone() };
+        // And what was put aside as damaged.
+        let aside = [older.with_extension("bad"), file.with_extension("bad")];
+        aside.iter().for_each(|f| std::fs::write(f, "{").unwrap());
+        let held = hold(&aside[0]);
         c.clear();
-        assert!(!older.exists() && !unfinished.exists());
+        assert!(!older.exists() && !unfinished.exists() && !aside[1].exists());
+        drop(held);
+        catch_up(&mut locked(&LEFTOVER), &c.state, &file);
+        assert!(!aside[0].exists());
         assert_eq!(c.log(120), (Log::default(), None));
         drop(c);
+        std::fs::remove_file(file).unwrap();
+    }
+
+    /// As a new start finds it: nothing is known but what the files say.
+    fn forget_leftover(file: &Path) {
+        locked(&LEFTOVER).retain(|f| !beside(file).contains(f));
+    }
+
+    #[test]
+    fn what_was_cleared_stays_so_after_a_restart() {
+        let file = kept::test_file("restart");
+        let older = older_file(&file);
+        write_days(&older, 1..=5);
+        let c = Counter { state: Arc::new(state_of(100..=120)), file: file.clone() };
+        let held = hold(&older);
+        c.clear();
+        drop(c);
+        forget_leftover(&file);
+        let c = Counter::start(file.clone());
+        drop(held);
+        assert_eq!(read_days(&c.state, &older).unwrap(), Log::default());
+        catch_up(&mut locked(&LEFTOVER), &c.state, &file);
+        assert!(!older.exists());
+        // From now on, older days are none that were cleared.
+        assert_eq!(kept::load::<Log>(&file), Log::default());
+        drop(c);
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn no_older_days_are_written_that_the_next_start_would_delete() {
+        let file = kept::test_file("mark");
+        let older = older_file(&file);
+        let state = state_of(100..=120);
+        locked(&state).log.older_cleared = true;
+        kept::save(&file, &locked(&state).log).unwrap();
+        // Nothing is left to delete, but the file can't say so.
+        let held = hold(&file);
+        catch_up(&mut locked(&LEFTOVER), &state, &file);
+        assert!(sort_out(&state, &file, 120, || 731).is_err() && !older.exists());
+        drop(held);
+        catch_up(&mut locked(&LEFTOVER), &state, &file);
+        assert!(!kept::load::<Log>(&file).older_cleared);
+        sort_out(&state, &file, 120, || 731).unwrap();
+        [older, file].iter().for_each(|f| std::fs::remove_file(f).unwrap());
+    }
+
+    #[test]
+    fn clearing_works_when_nothing_can_be_written() {
+        let file = kept::test_file("full");
+        write_days(&file, 100..=120);
+        // A folder in the way of what is written first.
+        let blocked = unfinished(&file);
+        std::fs::create_dir(&blocked).unwrap();
+        let c = Counter::start(file.clone());
+        c.clear();
+        assert!(!file.exists());
+        drop(c);
+        std::fs::remove_dir(blocked).unwrap();
+    }
+
+    #[test]
+    fn a_look_from_before_clearing_counts_for_nothing() {
+        let file = kept::test_file("look");
+        let c = Counter { state: Arc::new(state_of(120..=120)), file: file.clone() };
+        let (mut cleared, mut running) = (0, BTreeSet::from(["b".to_string()]));
+        let look = |now| Look { now, today: 120, ms: 5_000, here: true, app: Some(App { name: "a".into(), exe: "a.exe".into() }) };
+        c.clear();
+        // Taken before it was saved, too.
+        let saved_at = locked(&c.state).saved_at;
+        count(&mut locked(&c.state), &file, &mut cleared, &mut running, look(saved_at - 1));
+        assert_eq!(locked(&c.state).log, Log::default());
+        count(&mut locked(&c.state), &file, &mut cleared, &mut running, look(saved_at + 1));
+        assert_eq!(front(&locked(&c.state).log, 120), 5_000);
+        assert!(locked(&c.state).log.behind.is_empty());
+        drop(c);
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn sorting_that_failed_is_tried_again_later() {
+        let mut next = Some(100);
+        let failed = || Err(io::Error::other("locked"));
+        sort_when_due(&mut next, 99, || panic!("too early"));
+        sort_when_due(&mut next, 100, failed);
+        sort_when_due(&mut next, 100 + SETTLED_MS - 1, || panic!("too early"));
+        let mut again = false;
+        sort_when_due(&mut next, 100 + SETTLED_MS, || {
+            again = true;
+            Ok(())
+        });
+        assert!(again);
+        sort_when_due(&mut next, u64::MAX, || panic!("done for the day"));
+    }
+
+    #[test]
+    fn a_longer_time_chosen_while_sorting_waits_counts() {
+        let file = kept::test_file("longer");
+        let older = older_file(&file);
+        write_days(&older, 1..=5);
+        let (state, chosen) = (state_of(100..=120), AtomicI64::new(14));
+        std::thread::scope(|on| {
+            let busy = locked(&LEFTOVER);
+            let sorting = on.spawn(|| sort_out(&state, &file, 120, || chosen.load(Ordering::Relaxed)));
+            std::thread::sleep(Duration::from_millis(50));
+            chosen.store(731, Ordering::Relaxed);
+            drop(busy);
+            sorting.join().unwrap().unwrap();
+        });
+        assert_eq!(kept::load::<Log>(&older).numbers().len(), 12);
+        std::fs::remove_file(older).unwrap();
+    }
+
+    #[test]
+    fn switching_off_saves_what_a_sort_has_changed() {
+        let file = kept::test_file("off");
+        let state = Arc::new(state_of(100..=120));
+        locked(&state).dirty = true;
+        let c = Counter { state: state.clone(), file: file.clone() };
+        std::thread::scope(|on| {
+            let sorting = locked(&LEFTOVER);
+            on.spawn(|| drop(c));
+            std::thread::sleep(Duration::from_millis(50));
+            let mut s = locked(&state);
+            s.log.remove(&(100..=106).collect());
+            s.dirty = true;
+            drop(s);
+            drop(sorting);
+        });
+        assert_eq!(kept::load::<Log>(&file).numbers(), (107..=120).collect());
         std::fs::remove_file(file).unwrap();
     }
 
@@ -622,16 +956,17 @@ mod tests {
         let c = Counter { state: state.clone(), file: file.clone() };
         c.clear();
         assert!(locked(&LEFTOVER).contains(&older));
-        assert!(sort_out(&state, &file, 120, 731).is_ok());
+        assert!(sort_out(&state, &file, 120, || 731).is_err());
         assert!(locked(&state).older_from.is_none());
         drop(c);
         // Switched on again before it could be deleted: still not shown.
         let next = state_of(100..=120);
         look_back(&next, &file, 120).unwrap();
         assert!(locked(&next).older_from.is_none());
-        assert_eq!(read_days(&older).unwrap(), Log::default());
+        assert_eq!(read_days(&next, &older).unwrap(), Log::default());
         std::fs::remove_dir(&older).unwrap();
-        assert!(delete_leftover(&older) && !locked(&LEFTOVER).contains(&older));
+        catch_up(&mut locked(&LEFTOVER), &next, &file);
+        assert!(!locked(&LEFTOVER).contains(&older));
         std::fs::remove_file(file).unwrap();
     }
 
@@ -639,29 +974,17 @@ mod tests {
     fn a_sort_that_still_runs_brings_nothing_back() {
         let file = kept::test_file("late");
         let older = older_file(&file);
-        let put = |state: &Mutex<State>, read: Log, cleared| put_away(state, &older, read, cleared, 120, 731).unwrap();
-        let before = || state_of(1..=5).into_inner().unwrap().log;
-        kept::save(&older, &before()).unwrap();
-
-        // Cleared after it had read the older days.
         let state = Arc::new(state_of(100..=120));
-        let c = Counter { state: state.clone(), file: file.clone() };
-        c.clear();
-        put(&state, before(), 0);
-        assert!(!older.exists() && locked(&state).older_from.is_none());
-
-        // Switched off meanwhile, on again, and cleared there.
-        locked(&state).log = state_of(100..=120).into_inner().unwrap().log;
-        kept::save(&older, &before()).unwrap();
-        drop(c);
+        // Switched off before it came to it, on again, and cleared there.
+        drop(Counter { state: state.clone(), file: file.clone() });
         let next = Counter { state: Arc::new(state_of(100..=120)), file: file.clone() };
         next.clear();
-        put(&state, before(), 1);
+        sort_out(&state, &file, 120, || 731).unwrap();
         assert!(!older.exists());
 
         // What counts now is still put away.
         locked(&next.state).log = state_of(100..=120).into_inner().unwrap().log;
-        put(&next.state, Log::default(), 1);
+        sort_out(&next.state, &file, 120, || 731).unwrap();
         assert_eq!(kept::load::<Log>(&older).numbers(), (100..=106).collect());
         next.clear();
         assert!(!older.exists());
@@ -675,7 +998,7 @@ mod tests {
         let older = older_file(&file);
         let c = Counter { state: Arc::new(state_of(100..=120)), file: file.clone() };
         std::thread::scope(|on| {
-            // As in `put_away`: held from the look at the state to the end.
+            // As in `sort_out`: held from the look at the state to the end.
             let writing = locked(&LEFTOVER);
             let clearing = on.spawn(|| c.clear());
             std::thread::sleep(Duration::from_millis(50));
@@ -703,11 +1026,11 @@ mod tests {
         let file = kept::test_file("back");
         let state = state_of(100..=120);
         // Two weeks ahead, already when the PC started.
-        sort_out(&state, &file, 134, 731).unwrap();
+        sort_out(&state, &file, 134, || 731).unwrap();
         assert!(!locked(&state).log.numbers().contains(&115));
-        sort_out(&state, &file, 120, 731).unwrap();
+        sort_out(&state, &file, 120, || 731).unwrap();
         assert_eq!(locked(&state).log.numbers(), (107..=120).collect());
-        assert_eq!(load_older(&older_file(&file)).unwrap().numbers().first(), Some(&100));
+        assert_eq!(kept::load::<Log>(&older_file(&file)).numbers().first(), Some(&100));
         std::fs::remove_file(older_file(&file)).unwrap();
     }
 
@@ -717,7 +1040,7 @@ mod tests {
         let mut log = Log::default();
         (0..5).for_each(|w| log.add(100 + 7 * w, &App { name: "a".into(), exe: "a.exe".into() }, 60_000));
         let state = Mutex::new(State { log, ..State::default() });
-        sort_out(&state, &file, 128, 14).unwrap();
+        sort_out(&state, &file, 128, || 14).unwrap();
         assert_eq!(locked(&state).log.numbers(), [121, 128].into());
         assert!(!older_file(&file).exists());
     }
