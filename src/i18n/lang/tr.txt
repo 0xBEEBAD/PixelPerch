@@ -18,7 +18,7 @@ Accent colour	Vurgu rengi
 Accessibility	Erişilebilirlik
 Activation	Etkinleştirme
 Add a reminder, e.g. Meeting 15:30	Anımsatıcı ekleyin, ör. Toplantı 15:30
-Add a time, like 6pm or tomorrow	Saat ekleyin, ör. 18:00 veya “tomorrow”
+Add a time, like 6pm or tomorrow	Zaman ekleyin, ör. 18:00 veya yarın
 Airplane mode	Uçak modu
 All	Tümü
 All apps	Tüm uygulamalar
@@ -719,7 +719,7 @@ Without it, right-click the island for Settings and Quit	Kapalıyken Ayarlar ve 
 Find an app	Uygulama bul
 No app matches	Eşleşen uygulama yok
 AI apps on this PC, a website, or any program	Bu bilgisayardaki yapay zekâ uygulamaları, bir web sitesi veya herhangi bir program
-Add a task, e.g. Pay rent friday	Görev ekleyin, ör. Kirayı öde 18:00
+Add a task, e.g. Pay rent friday	Görev ekleyin, ör. Cuma kirayı öde
 Add your own	Kendininkini ekle
 Apps show up here once they play something.	Uygulamalar bir şey çaldığında burada görünür.
 Assistants	Asistanlar

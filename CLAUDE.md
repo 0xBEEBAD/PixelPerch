@@ -664,6 +664,11 @@ Coming in 1.4.2 (committed locally after 1.4.1, pushed with the next release):
   first day and the first time into the English words that `words.rs` reads.
   Names that only look like times are in `NOT_TIMES`. "三点" by itself can be "three
   points", so without a day, a part of the day or 半/分/钟 it is no time.
+- **Times in Turkish** (`calendar/turkish.rs`, a wish from a YouTuber's review):
+  the same for "yarın saat 3'te", only while PixelPerch speaks Turkish, as "on",
+  "at" and "15.30" mean other things elsewhere. Its signs don't matter ("yarin").
+  Words left in the text are marked with `GLUE`, so that the English reader
+  doesn't take them for its own. Other languages can follow in the same way.
 
 New in 1.4.1 (2026-12-27):
 

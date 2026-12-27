@@ -3,6 +3,8 @@
 
 use super::dates::{Day, Month};
 use super::glued::{self, GLUE};
+use super::turkish;
+use crate::i18n::Lang;
 
 pub const DAY_MIN: i64 = 24 * 60;
 /// A day without a time means this one (9:00), "tonight" this one (20:00).
@@ -229,8 +231,14 @@ fn capital(s: &str) -> String {
 
 /// What to say, and when. `picked` is the day on show, for text that names none.
 pub fn read(text: &str, picked: Day, now: i64) -> Result<(String, i64), Why> {
+    read_in(text, picked, now, crate::i18n::current())
+}
+
+fn read_in(text: &str, picked: Day, now: i64, lang: Lang) -> Result<(String, i64), Why> {
     let today = Day::from_number(now.div_euclid(DAY_MIN));
+    let turkish = lang == Lang::Tr;
     let text = glued::in_english(text, today);
+    let text = if turkish { turkish::in_english(&text, today) } else { text };
     let text = text.as_str();
     let low = text.trim_start().to_lowercase();
     let text = LEADS.iter().find(|l| low.starts_with(**l)).and_then(|l| text.trim_start().get(l.len()..)).unwrap_or(text);
@@ -247,7 +255,9 @@ pub fn read(text: &str, picked: Day, now: i64) -> Result<(String, i64), Why> {
             when(time.map(|t| t.1), named, picked.max(today), today, now)?
         }
     };
-    let what = capital(unglued(&w.rest()).trim_end_matches([',', ';', '-', ' ', '，', '、', '；']).trim_start_matches(['，', '、', ' ']));
+    let what = unglued(&w.rest());
+    let what = what.trim_end_matches([',', ';', '-', ' ', '，', '、', '；']).trim_start_matches(['，', '、', ' ']);
+    let what = turkish.then(|| turkish::capital(what)).flatten().unwrap_or_else(|| capital(what));
     Ok((if what.is_empty() { crate::i18n::tr("Reminder").into() } else { what }, at))
 }
 
@@ -419,6 +429,7 @@ mod tests {
             assert_eq!(got(text), is(what, days, time), "{text}");
         }
         assert_eq!(read("今天上午9点开会", TODAY, now()), Err(Why::Past));
+        assert_eq!(read("今天09:00开会", TODAY, now()), Err(Why::Past));
     }
 
     #[test]
@@ -547,6 +558,102 @@ mod tests {
             };
             let text: String = (0..next(14)).map(|_| pieces[next(pieces.len())]).collect();
             if let Ok((what, at)) = read(&text, TODAY, now()) {
+                assert!(at > now() && !what.contains(GLUE), "{text}: {what}");
+            }
+        }
+    }
+
+    fn turkish(text: &str) -> Result<(String, i64, String), Why> {
+        read_in(text, TODAY, now(), Lang::Tr).map(|(what, at)| {
+            let m = at.rem_euclid(DAY_MIN);
+            (what, at.div_euclid(DAY_MIN) - TODAY.number(), format!("{}:{:02}", m / 60, m % 60))
+        })
+    }
+
+    #[test]
+    fn times_in_turkish() {
+        // 7 December 2026 is a Monday, 14:05.
+        for (text, what, days, time) in [
+            ("yarın toplantı", "Toplantı", 1, "9:00"),
+            ("Toplantı yarın 15:30", "Toplantı", 1, "15:30"),
+            ("yarın saat 3'te toplantı", "Toplantı", 1, "15:00"),
+            ("yarin saat 3te toplanti", "Toplanti", 1, "15:00"),
+            ("YARIN SAAT 15.30 TOPLANTI", "TOPLANTI", 1, "15:30"),
+            ("Toplantı 15.30", "Toplantı", 0, "15:30"),
+            ("Toplantı 15.30'da", "Toplantı", 0, "15:30"),
+            ("yarın sabah 9'da diş hekimi", "Diş hekimi", 1, "9:00"),
+            ("yarın öğleden sonra 3'te diş hekimi", "Diş hekimi", 1, "15:00"),
+            ("yarın akşam sinema", "Sinema", 1, "20:00"),
+            ("yarın akşam yemeği", "Akşam yemeği", 1, "20:00"),
+            ("bu akşam 8 buçukta maç", "Maç", 0, "20:30"),
+            ("bu akşam maç", "Maç", 0, "20:00"),
+            ("akşam 8'de ilaç al", "İlaç al", 0, "20:00"),
+            ("akşam ekmek al", "Ekmek al", 0, "20:00"),
+            ("gece yarısı bilet al", "Bilet al", 1, "0:00"),
+            ("cuma günü kirayı öde", "Kirayı öde", 4, "9:00"),
+            ("Kirayı öde cuma", "Kirayı öde", 4, "9:00"),
+            ("cumaya kadar rapor", "Rapor", 4, "9:00"),
+            ("salı 10:00 ders", "Ders", 1, "10:00"),
+            ("cuma akşamı saat yedide yemek", "Yemek", 4, "19:00"),
+            ("haftaya salı saat on birde ders", "Ders", 8, "11:00"),
+            ("gelecek hafta cuma sınav", "Sınav", 11, "9:00"),
+            ("pazar günü kahvaltı", "Kahvaltı", 6, "9:00"),
+            ("pazar 11:00 kahvaltı", "Kahvaltı", 6, "11:00"),
+            ("öbür gün muayene", "Muayene", 2, "9:00"),
+            ("25 Aralık'ta parti", "Parti", 18, "9:00"),
+            ("5 Ocak saat 14:00 randevu", "Randevu", 29, "14:00"),
+            ("ayın 15'inde fatura", "Fatura", 8, "9:00"),
+            ("10 dakika sonra çayı kapat", "Çayı kapat", 0, "14:15"),
+            ("yarım saat sonra ara", "Ara", 0, "14:35"),
+            ("1,5 saat sonra çık", "Çık", 0, "15:35"),
+            ("bir buçuk saat sonra çık", "Çık", 0, "15:35"),
+            ("3 gün sonra saat 17:00 yenile", "Yenile", 3, "17:00"),
+            ("çöpü at yarın 8'de", "Çöpü at", 1, "8:00"),
+            ("beşte çay", "Çay", 0, "17:00"),
+            ("3 gibi ara", "Ara", 0, "15:00"),
+            ("yarın saat 3 te toplantı", "Toplantı", 1, "15:00"),
+            ("bugünkü toplantı 16:00", "Toplantı", 0, "16:00"),
+            ("22 Aralık Salı 10:00 sınav", "Sınav", 15, "10:00"),
+            ("on beş dakika sonra ara", "Ara", 0, "14:20"),
+            ("saat on beşte ara", "Ara", 0, "15:00"),
+            ("ilaç 18:00", "İlaç", 0, "18:00"),
+            ("yarın", "Reminder", 1, "9:00"),
+            ("call mum tomorrow 6pm", "Call mum", 1, "18:00"),
+        ] {
+            assert_eq!(turkish(text), Ok(is(what, days, time)), "{text}");
+        }
+        assert_eq!(turkish("bugün 09:00 ders"), Err(Why::Past));
+    }
+
+    #[test]
+    fn turkish_words_that_are_no_time_stay_words() {
+        for (text, what, days, time) in [
+            ("yarın 3 ekmek al", "3 ekmek al", 1, "9:00"),
+            ("yarın pazar alışverişi", "Pazar alışverişi", 1, "9:00"),
+            ("dünkü 15:00 toplantısının notları yarın", "Dünkü 15:00 toplantısının notları", 1, "9:00"),
+            ("her cuma 21:00 halı saha", "Her cuma 21:00 halı saha", 4, "21:00"),
+            ("yarın 10.50 TL öde", "10.50 TL öde", 1, "9:00"),
+        ] {
+            assert_eq!(turkish(text), Ok(is(what, days, time)), "{text}");
+        }
+        for t in ["ekmek al", "pazara git", "pazar alışverişi", "saat al", "2 saat çalış", "3 kişi", "10.50 TL öde", "geçen cuma toplantısı", "sabah namazı vakti", "akşam yemeği hazırla", "Ubuntu 14.04 kur", "on yumurta", "çöpü at", "iki buçuk kilo elma", "cumhuriyet bayramı", "Cuma'yı ara", "onda kalsın", "üçte biri", "bir de süt al"] {
+            assert_eq!(turkish(t), Err(Why::NoTime), "{t}");
+        }
+        // In other languages these mean something else.
+        assert_eq!(read_in("yarın 15.30", TODAY, now(), Lang::En), Err(Why::NoTime));
+    }
+
+    #[test]
+    fn nothing_typed_in_turkish_breaks_it() {
+        let pieces = ["yarın", "saat", "3'te", "15.30", "'", "on", "bir", "buçuk", "sonra", "gün", "cuma", "pazar", "akşam", "bu", "her", "geçen", "25", "Aralık", "ayın", "15'inde", "haftaya", "gece", "yarısı", "1,5", "kadar", "at", "İ", "é9", "99999999999999999999", "9:5", "tl"];
+        let mut seed = 1218u32;
+        for _ in 0..30_000 {
+            let mut next = |most: usize| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 8) as usize % most
+            };
+            let text = (0..next(8)).map(|_| pieces[next(pieces.len())]).collect::<Vec<_>>().join(" ");
+            if let Ok((what, at)) = read_in(&text, TODAY, now(), Lang::Tr) {
                 assert!(at > now() && !what.contains(GLUE), "{text}: {what}");
             }
         }

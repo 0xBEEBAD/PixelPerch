@@ -44,7 +44,7 @@ const FRONT: &str = "端台臺往辈輩女男夫任锋鋒排门門提线線景�
 const COUNTED: &str = "个個人位名元块塊页頁岁歲年月天日号號次条條件张張杯瓶本份台%명개";
 
 #[derive(Clone, Copy, PartialEq)]
-enum Part {
+pub(super) enum Part {
     Early,
     Morning,
     Noon,
@@ -188,15 +188,22 @@ const HALF_HOURS: [&str; 4] = ["半小时", "半小時", "半个小时", "半個
 const LATER: [&str; 8] = ["之后", "之後", "以后", "以後", "后", "後", "뒤", "후"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Clock {
+pub(super) struct Clock {
     /// From the start of its day; one after midnight is over 24 hours.
-    minute: i64,
+    pub minute: i64,
     /// Could be in the morning or in the evening.
-    either: bool,
+    pub either: bool,
+}
+
+impl Clock {
+    /// "09:00" is in the morning, "9:00" could be in the evening too.
+    pub fn written(self, with_zero: bool) -> Clock {
+        Clock { either: self.either && !with_zero, ..self }
+    }
 }
 
 /// What was read at a place, and where the text goes on.
-type Found<T> = Option<(T, usize)>;
+pub(super) type Found<T> = Option<(T, usize)>;
 
 /// Full-width letters and digits as plain ones: "１５：００".
 fn narrow(c: char) -> char {
@@ -310,7 +317,7 @@ fn minutes(t: &[char], i: usize) -> Found<i64> {
 }
 
 /// The hour as the part of the day means it.
-fn on_the_day(h: i64, m: i64, part: Option<Part>) -> Option<Clock> {
+pub(super) fn on_the_day(h: i64, m: i64, part: Option<Part>) -> Option<Clock> {
     if h > 24 || (h == 24 && m > 0) {
         return None;
     }
@@ -349,7 +356,7 @@ fn clock(t: &[char], i: usize, part: Option<Part>, led: bool) -> Found<Clock> {
         return Some(found);
     }
     if after > end {
-        return ends(after).then(|| on_the_day(h, m, part)).flatten().map(|c| (c, after));
+        return ends(after).then(|| on_the_day(h, m, part)).flatten().map(|c| (c.written(t[i] == '0'), after));
     }
     let si = past(t, spaces(t, end), "시").filter(|on| t.get(*on).is_none_or(|c| !hangul(*c) || AFTER_SI.contains(*c)));
     let mark = si.or_else(|| any_of(t, end, &HOUR_MARKS).filter(|m| t[*m - 1] != '시')).filter(|m| !within(OTHER_WORDS, t.get(*m)))?;
@@ -511,7 +518,7 @@ fn time(t: &[char], i: usize, of_day: Option<Part>, led: bool, alone: bool) -> F
 }
 
 /// What the English reader calls this day and this time.
-fn say(day: Option<i64>, time: Option<Clock>) -> String {
+pub(super) fn say(day: Option<i64>, time: Option<Clock>) -> String {
     let over = time.is_some_and(|c| c.minute > DAY_MIN);
     let day = day.map(|d| if over { d + 1 } else { d }).map(|d| match d {
         0 => "today".to_string(),

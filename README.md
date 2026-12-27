@@ -111,6 +111,9 @@ it up to date.
 That's all. PixelPerch starts right away, and again each time you sign in. You
 can switch that off in Settings.
 
+**Türkçe anlatım (video, 4,5 dakika):** [Ebrar Bigeç, kurulumdan kaldırmaya kadar PixelPerch'i gösteriyor](https://www.youtube.com/watch?v=YzYTLvBZ9Z8).
+A guide in Turkish by Ebrar Bigeç: installing it, the island, the dock, themes and removing it.
+
 <img src="docs/pictures/setup.png" width="520" alt="The setup window">
 
 <details>
@@ -207,8 +210,10 @@ type, the line above says what was understood.
 | report friday 10am | next Friday at 10:00 |
 | tea in 5 min | five minutes from now |
 | 明天下午3点开会 · 明日15時に会議 · 내일 오후 3시 회의 | tomorrow at 15:00 ("meeting") |
+| yarın saat 3'te toplantı | the same, when PixelPerch is in Turkish |
 
-Times can be written in English, Chinese, Japanese and Korean.
+Times can be written in English, Chinese, Japanese and Korean, and in Turkish when
+that is PixelPerch's language.
 
 Days with a reminder have a dot. If the island is hidden at that time, for
 example behind a game, you hear the sound and see the reminder afterwards. If
