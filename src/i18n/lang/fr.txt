@@ -805,3 +805,5 @@ Older days go at the next start or the next day	Le reste est supprimé au redém
 2 years	2 ans
 Compact status icons	Icônes d’état compactes
 Less space between the status icons, without smaller icons	Moins d’espace entre les icônes d’état, sans réduire leur taille
+Stay visible on notifications	Rester visible lors des notifications
+With Auto-hide on: keep the dock out while an app has an unread notification or flashes	Avec le masquage automatique activé : garde le dock visible tant qu'une application a une notification non lue ou clignote

@@ -805,3 +805,5 @@ Older days go at the next start or the next day	इससे पुराने 
 2 years	2 साल
 Compact status icons	सघन स्थिति आइकन
 Less space between the status icons, without smaller icons	स्थिति आइकन का आकार बदले बिना उनके बीच कम जगह
+Stay visible on notifications	सूचनाओं पर दृश्यमान रहें
+With Auto-hide on: keep the dock out while an app has an unread notification or flashes	ऑटो-हाइड चालू होने पर: जब तक किसी ऐप में अपठित सूचना हो या वह फ़्लैश कर रहा हो, डॉक को बाहर रखें

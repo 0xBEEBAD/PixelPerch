@@ -805,3 +805,5 @@ Older days go at the next start or the next day	それより古い日は、次�
 2 years	2 年
 Compact status icons	コンパクトなステータスアイコン
 Less space between the status icons, without smaller icons	ステータスアイコンのサイズを変えずに間隔を狭くする
+Stay visible on notifications	通知がある間は表示を維持
+With Auto-hide on: keep the dock out while an app has an unread notification or flashes	自動非表示がオンのとき、未読通知または点滅中のアプリがある間はドックを表示したままにします

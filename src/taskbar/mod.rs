@@ -1231,6 +1231,7 @@ impl Host {
     fn on_notifications(&mut self, all: &[NotifItem]) {
         self.badges.update(all);
         self.saw_active();
+        self.sync_alerts();
         self.redraw_all();
     }
 
@@ -1309,6 +1310,7 @@ impl Host {
                 self.read_if_new(&ShellEvent::Activated(w));
                 self.update_tasks(|t| t.set_active(w));
                 self.saw_active();
+                self.sync_alerts();
                 self.redraw_all();
                 self.look_again();
             }
@@ -1825,6 +1827,13 @@ mod tests {
     }
 
     #[test]
+    fn changing_show_on_notification_keeps_the_same_bars() {
+        let base = TaskbarCfg::default();
+        assert!(same_bars(&base, &TaskbarCfg { show_on_notification: true, ..base.clone() }));
+    }
+
+    #[test]
+
     fn pins_redraw_but_size_shape_gap_and_edge_rebuild() {
         use crate::config::BarShape;
         let base = TaskbarCfg::default();

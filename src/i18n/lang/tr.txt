@@ -805,3 +805,5 @@ Older days go at the next start or the next day	Daha eski günler sonraki açıl
 2 years	2 yıl
 Compact status icons	Kompakt durum simgeleri
 Less space between the status icons, without smaller icons	Durum simgelerini küçültmeden aralarındaki boşluğu azaltır
+Stay visible on notifications	Bildirimlerde görünür kal
+With Auto-hide on: keep the dock out while an app has an unread notification or flashes	Otomatik gizleme açıkken: bir uygulamanın okunmamış bildirimi varken veya yanıp sönerken görev çubuğunu görünür tutar

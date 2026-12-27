@@ -805,3 +805,5 @@ Older days go at the next start or the next day	更早的記錄會在下次啟�
 2 years	2 年
 Compact status icons	緊湊狀態圖示
 Less space between the status icons, without smaller icons	縮小狀態圖示之間的間距，保持圖示大小不變
+Stay visible on notifications	有通知時保持顯示
+With Auto-hide on: keep the dock out while an app has an unread notification or flashes	開啟自動隱藏時：只要應用程式有未讀通知或正在閃爍，就保持 Dock 可見

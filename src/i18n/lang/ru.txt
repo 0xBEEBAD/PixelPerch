@@ -805,3 +805,5 @@ Older days go at the next start or the next day	Старое удаляется 
 2 years	2 года
 Compact status icons	Компактные значки состояния
 Less space between the status icons, without smaller icons	Меньше места между значками состояния без уменьшения их размера
+Stay visible on notifications	Оставлять видимой при уведомлениях
+With Auto-hide on: keep the dock out while an app has an unread notification or flashes	При включённом автоскрытии: держать панель открытой, пока у приложения есть непрочитанное уведомление или оно мигает
