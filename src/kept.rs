@@ -45,21 +45,30 @@ fn sealed(bytes: &[u8]) -> Option<Vec<u8>> {
 /// What is in `file`; the default when there is none. One that can't be
 /// understood is put aside as ".bad", not written over.
 pub fn load<T: DeserializeOwned + Default>(file: &Path) -> T {
-    let bytes = match read(file) {
-        Ok(b) => b,
-        Err(e) => {
-            if e.kind() != io::ErrorKind::NotFound {
-                log::debug(&format!("reading {} failed: {e}", file.display()));
-                let _ = std::fs::copy(file, file.with_extension("bad"));
-            }
-            return T::default();
-        }
-    };
-    serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-        log::debug(&format!("{} is damaged: {e}", file.display()));
-        let _ = std::fs::rename(file, file.with_extension("bad"));
+    try_load(file).unwrap_or_else(|e| {
+        log::debug(&format!("reading {} failed: {e}", file.display()));
+        let _ = if is_damaged(&e) { put_aside(file) } else { std::fs::copy(file, file.with_extension("bad")).map(|_| ()) };
         T::default()
     })
+}
+
+/// The same, but one that can't be read or understood is an error, and stays
+/// as it is.
+pub fn try_load<T: DeserializeOwned + Default>(file: &Path) -> io::Result<T> {
+    match read(file) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Whether `try_load` could read the file, but not understand it.
+pub fn is_damaged(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::InvalidData
+}
+
+pub fn put_aside(file: &Path) -> io::Result<()> {
+    std::fs::rename(file, file.with_extension("bad"))
 }
 
 pub fn save<T: Serialize>(file: &Path, v: &T) -> io::Result<()> {

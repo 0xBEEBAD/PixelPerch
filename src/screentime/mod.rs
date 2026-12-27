@@ -73,6 +73,10 @@ pub struct Log {
     /// Where each app's program is, for its icon. Not what an app is known
     /// by: many are in another folder after every update.
     exes: BTreeMap<String, String>,
+    /// Only in the file of the last days: everything older was cleared, but
+    /// some of its files may still be there.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    older_cleared: bool,
 }
 
 impl Log {
@@ -104,7 +108,7 @@ impl Log {
     /// Only these days, with where their apps are.
     pub fn part(&self, which: &BTreeSet<i64>) -> Log {
         let some = |days: &Days| days.iter().filter(|(d, _)| which.contains(d)).map(|(d, apps)| (*d, apps.clone())).collect();
-        let mut out = Log { days: some(&self.days), behind: some(&self.behind), exes: self.exes.clone() };
+        let mut out = Log { days: some(&self.days), behind: some(&self.behind), exes: self.exes.clone(), ..Log::default() };
         out.tidy();
         out
     }
@@ -124,12 +128,21 @@ impl Log {
     /// Takes in the days of `other`. A day both have counts once, by the
     /// longer time: after a stop between two files it is in each of them.
     pub fn join(&mut self, other: Log) {
+        self.merge(other, u64::max);
+    }
+
+    /// Takes in what was counted at other times: a day both have adds up.
+    fn add_up(&mut self, other: Log) {
+        self.merge(other, |a, b| a + b);
+    }
+
+    fn merge(&mut self, other: Log, both: fn(u64, u64) -> u64) {
         for (mine, theirs) in [(&mut self.days, other.days), (&mut self.behind, other.behind)] {
             for (day, apps) in theirs {
                 let to = mine.entry(day).or_default();
                 for (name, ms) in apps {
                     let had = to.entry(name).or_default();
-                    *had = ms.max(*had);
+                    *had = both(ms, *had);
                 }
             }
         }
@@ -365,6 +378,27 @@ mod tests {
         let once = a.clone();
         a.join(b);
         assert_eq!((&a, of(once.clone()).total(100..=101)), (&once, 10));
+    }
+
+    #[test]
+    fn what_was_counted_at_other_times_adds_up() {
+        let (mut a, mut b) = (Log::default(), Log::default());
+        a.add(100, &app("a"), 5);
+        b.add(100, &app("a"), 9);
+        b.add_behind(100, "a", 2);
+        a.add_up(b);
+        assert_eq!(of(a).apps(100..=100), [Used { name: "a".into(), front: 14, behind: 2 }]);
+    }
+
+    #[test]
+    fn that_the_older_days_were_cleared_is_only_said_when_it_is_so() {
+        let cleared = Log { older_cleared: true, ..Log::default() };
+        let text = serde_json::to_string(&cleared).unwrap();
+        assert_eq!(serde_json::from_str::<Log>(&text).unwrap(), cleared);
+        assert!(!serde_json::to_string(&Log::default()).unwrap().contains("cleared"));
+        let mut other = cleared.part(&set(&[1]));
+        other.join(cleared);
+        assert!(!other.older_cleared);
     }
 
     #[test]

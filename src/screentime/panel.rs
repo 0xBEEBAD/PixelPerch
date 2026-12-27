@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 
 use super::span::{Scale, Span, change, count, month_days};
 use super::watch::{Counter, read_icons};
-use super::{DAYS, History, Icon, Log, MINUTE, News, Used, short_time_text, time_text};
+use super::{DAYS, History, Icon, Log, MINUTE, News, RECENT, Used, short_time_text, time_text};
 use crate::calendar::dates::{Day, Month, week_start};
 use crate::calendar::panel::on_accent;
 use crate::clipboard::panel::{clear_confirmed, tick_ms};
@@ -218,6 +218,12 @@ impl TimePanel {
         true
     }
 
+    /// Whether some of the days looked at are still to be read: the sum of the
+    /// others would pass for all of them.
+    fn waiting(&self) -> bool {
+        self.asked.is_some() && !self.came && *self.span.days(self.today).start() <= self.today - RECENT
+    }
+
     fn draw_pills(&self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         let is_today = self.span.is_today(self.today);
@@ -259,12 +265,10 @@ impl TimePanel {
             b
         };
         hits.push(HitRegion { rect: bin, action: Action::Time(TimeAction::Clear), drag: false });
-        let total = self.history.total(self.span.days(self.today));
-        // Still being read: not "0 min".
-        if total == 0 && self.asked.is_some() && !self.came {
+        if self.waiting() {
             return;
         }
-        let (words, room) = (short_time_text(total), bin.x - r.x - 4.0);
+        let (words, room) = (short_time_text(self.history.total(self.span.days(self.today))), bin.x - r.x - 4.0);
         let st = TextStyle { size: 24.0, weight: 600, color: theme.text, ..TextStyle::default() };
         // Smaller while the bin asks: it takes some of the room.
         let size = (st.size * room / (p.text_width(&words, &st).ceil() + 2.0)).min(st.size);
@@ -299,7 +303,7 @@ impl TimePanel {
     }
 
     fn draw_sum(&self, p: &mut Painter, r: RectF) {
-        if self.span.day.is_some() {
+        if self.span.day.is_some() || self.waiting() {
             return;
         }
         let days = self.span.days(self.today);
@@ -428,13 +432,14 @@ impl TimePanel {
     }
 
     fn draw_apps(&mut self, p: &mut Painter, r: RectF) {
+        if self.waiting() {
+            // The wheel turned meanwhile is not for the list to come.
+            self.scroll = 0.0;
+            return;
+        }
         let theme = p.theme.clone();
         let apps = self.history.apps(self.span.days(self.today));
         let Some(most) = apps.first().map(|a| a.front.max(1) as f32) else {
-            // Still being read: it is there in a moment.
-            if self.asked.is_some() && !self.came {
-                return;
-            }
             let mid = r.y + r.h / 2.0;
             let st = TextStyle { size: 13.5, weight: 600, color: theme.text, align: Align::Center, ..TextStyle::default() };
             p.icon(GLYPH_TIME, RectF { y: mid - 44.0, h: 30.0, ..r }, 24.0, theme.subtext);
@@ -642,6 +647,52 @@ mod tests {
         t.asked = Some(3);
         assert!(t.take(3, older()) && t.came);
         assert_eq!(t.history.total(day..=day), 50);
+    }
+
+    #[test]
+    fn a_part_of_the_time_is_not_said_to_be_all_of_it() {
+        let dev = shot::device();
+        // Whether there is a time, "a day" and a list of apps.
+        let said = |t: &mut TimePanel| {
+            let r = RectF { x: 0.0, y: 0.0, w: LEFT_W, h: ROW_H };
+            let back = Rgba(0, 0, 0, 0xFF);
+            let any = |w: f32, f: &mut dyn FnMut(&mut Painter)| shot::drawn(&dev, (w as u32, r.h as u32), 1.0, (0, 0), back, f).chunks(4).any(|c| c[..3] != [0, 0, 0]);
+            // Without the bin, which is always there.
+            let total = any(LEFT_W - BUTTON, &mut |p| t.draw_total(p, r, &mut Vec::new()));
+            [total, any(r.w, &mut |p| t.draw_sum(p, r)), any(r.w, &mut |p| t.draw_apps(p, r))]
+        };
+        let mut t = TimePanel::bare();
+        // The last day of a year: no month or year begins among the last days.
+        t.today = Day { year: 2026, month: 12, day: 31 }.number();
+        let (today, app) = (t.today, App { name: "a".into(), exe: String::new() });
+        (0..RECENT).for_each(|back| t.history.recent.add(today - back, &app, 60 * MINUTE));
+        let mut older = Log::default();
+        older.add(today - 100, &app, 60 * MINUTE);
+        t.asked = Some(1);
+        let month = whole(&t, Scale::Month);
+        for span in [month, whole(&t, Scale::Year), month.picked(today - RECENT)] {
+            t.span = span;
+            assert_eq!(said(&mut t), [false; 3], "{span:?}");
+            // Not to be read just now, and asked for again.
+            assert!(t.take(1, None));
+            t.asked = Some(1);
+            t.on_wheel(-120);
+            assert_eq!((said(&mut t), t.scroll), ([false; 3], 0.0), "{span:?}");
+        }
+        // The last days are all there, also one of them in a month.
+        t.span = whole(&t, Scale::Week);
+        assert_eq!(said(&mut t), [true; 3]);
+        for span in [Span::today(today), month.picked(today - RECENT + 1)] {
+            t.span = span;
+            assert_eq!(said(&mut t), [true, false, true]);
+        }
+        t.span = whole(&t, Scale::Year);
+        assert!(t.take(1, Some(Arc::new(older))));
+        assert_eq!(said(&mut t), [true; 3]);
+        // Nothing was asked for, and at midnight the day is one of the older: it stays.
+        (t.asked, t.came) = (None, false);
+        (t.span, t.today) = (month.picked(today - RECENT + 1), today + 1);
+        assert_eq!(said(&mut t), [true, false, true]);
     }
 
     /// A year and more of made-up days.
