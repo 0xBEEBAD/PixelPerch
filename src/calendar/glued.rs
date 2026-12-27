@@ -36,7 +36,7 @@ const POINTS: [&str; 12] = ["意见", "意見", "建议", "建議", "要求", "�
 /// What a Korean "o'clock" can be followed by, besides a space.
 const AFTER_SI: &str = "에부까반정쯤의로이";
 /// The furthest day with a name, about a hundred years.
-const MOST_DAYS: i64 = 36_500;
+pub(super) const MOST_DAYS: i64 = 36_500;
 /// "明天10点前交": before that time, unless it starts another word ("前台").
 const BEFORE: char = '前';
 const FRONT: &str = "端台臺往辈輩女男夫任锋鋒排门門提线線景途后後";

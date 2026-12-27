@@ -226,6 +226,10 @@ fn find_day(w: &mut Words, time: Option<usize>, today: Day) -> Option<(Day, bool
 
 fn capital(s: &str) -> String {
     let mut c = s.chars();
+    // "iPhone" is written so.
+    if c.clone().nth(1).is_some_and(char::is_uppercase) {
+        return s.into();
+    }
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
@@ -616,6 +620,51 @@ mod tests {
             ("22 Aralık Salı 10:00 sınav", "Sınav", 15, "10:00"),
             ("on beş dakika sonra ara", "Ara", 0, "14:20"),
             ("saat on beşte ara", "Ara", 0, "15:00"),
+            ("yarın on ikide toplantı", "Toplantı", 1, "12:00"),
+            ("yarın on beşte ders", "Ders", 1, "15:00"),
+            ("yirmi üçte uçak", "Uçak", 0, "23:00"),
+            ("yarın on buçukta ders", "Ders", 1, "10:30"),
+            ("2 saat 30 dakika sonra ara", "Ara", 0, "16:35"),
+            ("1 saat 15 dakika sonra ara", "Ara", 0, "15:20"),
+            ("saat 5'e çeyrek kala ara", "Ara", 0, "16:45"),
+            ("saat 3'e 10 kala çık", "Çık", 0, "14:50"),
+            ("saat 5'i çeyrek geçe çık", "Çık", 0, "17:15"),
+            ("saat beşi on geçe çık", "Çık", 0, "17:10"),
+            ("yarın 1'e çeyrek kala ara", "Ara", 1, "12:45"),
+            ("yarın 8.30 ders", "Ders", 1, "8:30"),
+            ("yarın 15,30 ders", "Ders", 1, "15:30"),
+            ("yarın 9.00 da ders", "Ders", 1, "9:00"),
+            ("ayın 3'ünde kira", "Kira", 27, "9:00"),
+            ("ayın 16'sında kira", "Kira", 9, "9:00"),
+            ("sabahın 5'inde kalk", "Kalk", 1, "5:00"),
+            ("akşamın 8'inde ara", "Ara", 0, "20:00"),
+            ("gecenin 3'ünde maç", "Maç", 1, "3:00"),
+            ("saat sabahın 7'si", "Reminder", 1, "7:00"),
+            ("her akşam ilaç iç", "Her akşam ilaç iç", 0, "20:00"),
+            ("cuma namazı", "Cuma namazı", 4, "9:00"),
+            ("cuma mesajı gönder", "Cuma mesajı gönder", 4, "9:00"),
+            ("yarın sabaha karşı uçak", "Uçak", 1, "5:00"),
+            ("yarın akşam üstü ara", "Ara", 1, "18:00"),
+            ("akşamüstü ara", "Ara", 0, "18:00"),
+            ("25 aralık günü parti", "Parti", 18, "9:00"),
+            ("3 Mayıs 2027 tarihinde ara", "Ara", 147, "9:00"),
+            ("salı günleri spor", "Salı günleri spor", 1, "9:00"),
+            ("cumadan önce rapor", "Rapor", 4, "9:00"),
+            ("saat 4'ten sonra ara", "Ara", 0, "16:00"),
+            ("10dk sonra ara", "Ara", 0, "14:15"),
+            ("yarım saate çık", "Çık", 0, "14:35"),
+            ("10 dakikaya çık", "Çık", 0, "14:15"),
+            ("5 dakika içinde ara", "Ara", 0, "14:10"),
+            ("çeyrek saat sonra ara", "Ara", 0, "14:20"),
+            ("1 ay sonra kontrol", "Kontrol", 31, "9:00"),
+            ("haftaya rapor", "Rapor", 7, "9:00"),
+            ("bu hafta sonu temizlik", "Temizlik", 5, "9:00"),
+            ("25.12.2026 parti", "Parti", 18, "9:00"),
+            ("25/12 parti", "Parti", 18, "9:00"),
+            ("25.12 parti", "Parti", 18, "9:00"),
+            ("12.12 tarihinde parti", "Parti", 5, "9:00"),
+            ("toplantı 15:00-16:00", "Toplantı", 0, "15:00"),
+            ("iPhone şarj 18:00", "iPhone şarj", 0, "18:00"),
             ("ilaç 18:00", "İlaç", 0, "18:00"),
             ("yarın", "Reminder", 1, "9:00"),
             ("call mum tomorrow 6pm", "Call mum", 1, "18:00"),
@@ -636,7 +685,7 @@ mod tests {
         ] {
             assert_eq!(turkish(text), Ok(is(what, days, time)), "{text}");
         }
-        for t in ["ekmek al", "pazara git", "pazar alışverişi", "saat al", "2 saat çalış", "3 kişi", "10.50 TL öde", "geçen cuma toplantısı", "sabah namazı vakti", "akşam yemeği hazırla", "Ubuntu 14.04 kur", "on yumurta", "çöpü at", "iki buçuk kilo elma", "cumhuriyet bayramı", "Cuma'yı ara", "onda kalsın", "üçte biri", "bir de süt al"] {
+        for t in ["ekmek al", "pazara git", "pazar alışverişi", "saat al", "2 saat çalış", "3 kişi", "10.50 TL öde", "geçen cuma toplantısı", "sabah namazı vakti", "akşam yemeği hazırla", "Ubuntu 14.04 kur", "on yumurta", "çöpü at", "iki buçuk kilo elma", "cumhuriyet bayramı", "Cuma'yı ara", "onda kalsın", "üçte biri", "bir de süt al", "Cuma Bey'i ara", "gece kremi al", "sabah akşam ilaç al", "yirmi beşte kaldı", "999999999999999999.5 saat sonra", "3-4 ekmek al"] {
             assert_eq!(turkish(t), Err(Why::NoTime), "{t}");
         }
         // In other languages these mean something else.
@@ -645,7 +694,7 @@ mod tests {
 
     #[test]
     fn nothing_typed_in_turkish_breaks_it() {
-        let pieces = ["yarın", "saat", "3'te", "15.30", "'", "on", "bir", "buçuk", "sonra", "gün", "cuma", "pazar", "akşam", "bu", "her", "geçen", "25", "Aralık", "ayın", "15'inde", "haftaya", "gece", "yarısı", "1,5", "kadar", "at", "İ", "é9", "99999999999999999999", "9:5", "tl"];
+        let pieces = ["yarın", "saat", "3'te", "15.30", "'", "on", "bir", "buçuk", "sonra", "gün", "cuma", "pazar", "akşam", "bu", "her", "geçen", "25", "Aralık", "ayın", "15'inde", "haftaya", "gece", "yarısı", "1,5", "kadar", "at", "İ", "é9", "99999999999999999999", "9:5", "tl", "çeyrek", "kala", "geçe", "5'e", "ay", "10dk", "25/12", "15-16", "sabahın", "5'inde", "günleri", "hafta", "sonu"];
         let mut seed = 1218u32;
         for _ in 0..30_000 {
             let mut next = |most: usize| {
