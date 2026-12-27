@@ -915,5 +915,17 @@ mod screen_tests {
         assert!(!should_look_again(Some(Screen::External(0)), Some(recent), now));
         assert!(should_look_again(Some(Screen::External(0)), Some(old), now));
     }
-}
 
+    #[test]
+    #[ignore = "reads this PC's screens"]
+    fn live_the_screens_say_their_brightness() {
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+        }
+        let mut d = Display::new();
+        println!("{:?}, chosen {:?}: {:?}", d.screens(), d.chosen(), d.brightness());
+        let first = d.brightness().expect("a screen that says its brightness");
+        assert!((0.0..=1.0).contains(&first));
+        assert_eq!(d.look_again(), Some(first));
+    }
+}

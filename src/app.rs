@@ -1086,9 +1086,9 @@ impl App {
         }
     }
 
-    /// Another program, or Windows as it shows the desktop, can take the mark
-    /// off that keeps the island over all windows: every one then covers it
-    /// (#416).
+    /// Another program can take the mark off that keeps the island over all
+    /// windows: every one then covers it (#416). Showing the desktop doesn't,
+    /// so this never raises it in the middle of that (#194).
     fn stay_on_top(&self) {
         if !taskbar::is_topmost(self.hwnd().0 as isize) {
             log::debug("the island had lost its place on top");

@@ -157,6 +157,9 @@ copies ask the newest release for `update-arm64.json`.
   the front, it stays above everything for good. So a dock keeps its place when
   it moves and comes forward only once the windows have settled (`raise` in
   `bar.rs`), and `ontop.rs` takes the mark off any window that still got it.
+  The island comes back on top only when it lost its own mark (`stay_on_top` in
+  `app.rs`, #416); a window that is always on top itself may stay over it, as
+  screenshot tools must.
 - **Windows that get no "created" message** (`unheard_of` in `mod.rs`): one that
   comes forward or flashes without a button, like a UAC prompt, is read then
   (#205).
@@ -583,7 +586,10 @@ Windows 10 and ARM64; its list is further down. The one before was 1.3.0
   previews through Windows' own handlers: see "The dock" above.
 - The island follows the pointer to another screen while a fullscreen app hides
   it, and screens whose brightness can't be set are remembered, not asked again
-  at every start.
+  at every start. A monitor that gave no answer at all is asked once more a minute
+  later (`SECOND_CHANCE_MS` in `controls/display.rs`, #413): it may only have been
+  busy. One that answered but can't be used, or was silent twice, is left alone,
+  because asking makes some screens go black (#85).
 
 New in 1.4.0 (2026-12-22):
 
@@ -601,7 +607,8 @@ New in 1.4.0 (2026-12-22):
   (`[music] closed_lyrics`, #256; a timer runs only while a line can be seen), dots
   to switch between players that are open (#261), the wheel over the volume (#255),
   and players that are only in the Start menu, such as Spotify from its website
-  (`shortcut_in` in `music/empty.rs`, #261).
+  (`shortcut_in` in `music/empty.rs`, #261). Since 1.4.1 `[music] clock` also puts
+  the time at the end of the title and lyrics (`LiveMiddle::TitleAndClock`, #409).
 - **Search:** an open app comes forward instead of starting twice
   (`search/running.rs`, #250); editors, browsers, File Explorer and Terminal open a
   new window (more with `[search] new_window`), and open windows are listed below
