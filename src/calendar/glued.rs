@@ -9,13 +9,37 @@ use super::words::{DAY_MIN, next_date};
 pub const GLUE: char = '\u{2060}';
 
 /// Names and things that only look as if a time was in them.
-const NOT_TIMES: [&str; 6] = ["明日方舟", "明日香", "今日头条", "今日頭條", "下午茶", "后天性"];
+const NOT_TIMES: [&str; 12] =
+    ["明日方舟", "明日香", "今日头条", "今日頭條", "下午茶", "午後の紅茶", "后天性", "後天性", "下午饭", "下午飯", "下午休", "下午餐"];
 const LEADS: [&str; 3] = ["请提醒我", "請提醒我", "提醒我"];
 /// Words that belong to the time before them.
-const AFTER: [&str; 17] = ["之前", "以前", "までに", "まで", "から", "부터", "까지", "的", "の", "に", "は", "에", "은", "는", ",", "、", "。"];
+const AFTER: [&str; 12] = ["之前", "以前", "までに", "まで", "부터", "까지", "的", "에", "은", "는", ",", "、"];
+/// The same in Japanese, but many words start with them ("明日はがきを出す").
+const KANA_AFTER: [&str; 4] = ["から", "の", "に", "は"];
+/// Where a day's name is part of other words: "说明日期", "雨后天气".
+const DATE_AFTER: &str = "期程";
+const NO_DAY_BEFORE: [(&str, &str); 5] = [("明天", "说說"), ("后天", "然以之今最前先背随事雨"), ("後天", "然以之今最前先背隨事雨"), ("明日", "说說説声聲表证証證"), ("本日", "基日资資根")];
+/// Days that are over, with the time in them: "昨天下午3点的邮件".
+const OVER: [&str; 11] = ["昨天", "昨日", "昨晚", "昨夜", "前天", "一昨日", "きのう", "어제", "그제", "昨早", "昨夕"];
+const OVER_WEEKS: [&str; 14] = [
+    "上个星期", "上個星期", "上星期", "上个礼拜", "上個禮拜", "上礼拜", "上禮拜", "上周", "上週", "先週の", "지난주 ", "지난 주 ", "저번주 ", "저번 주 ",
+];
+/// "每周三": one reminder is set, and the words still say what was meant.
+const EVERY: [&str; 6] = ["每个", "每個", "每逢", "每", "毎週", "매주 "];
+/// After "周三": "three times a week", not Wednesday.
+const TIMES: &str = "次个個遍趟顿頓场場";
+/// After "周一" and "一点" these make other words: "一起", "一点都不".
+const WITH_ONE: &str = "起些直定样樣切共";
+const A_BIT: &str = "都也点點儿兒不没沒";
+/// "3点意见" is a number of them.
+const POINTS: [&str; 12] = ["意见", "意見", "建议", "建議", "要求", "原因", "理由", "注意", "经验", "經驗", "想法", "问题"];
+/// What a Korean "o'clock" can be followed by, besides a space.
+const AFTER_SI: &str = "에부까반정쯤의로이";
+/// The furthest day with a name, about a hundred years.
+const MOST_DAYS: i64 = 36_500;
 /// "明天10点前交": before that time, unless it starts another word ("前台").
 const BEFORE: char = '前';
-const FRONT: &str = "端台臺往辈輩女男夫任锋鋒排";
+const FRONT: &str = "端台臺往辈輩女男夫任锋鋒排门門提线線景途后後";
 /// What can come after a counted thing, not after the minutes of a time.
 const COUNTED: &str = "个個人位名元块塊页頁岁歲年月天日号號次条條件张張杯瓶本份台%명개";
 
@@ -140,7 +164,7 @@ const KOREAN: [(&str, i64); 12] = [
 ];
 const HOUR_MARKS: [&str; 7] = ["点钟", "點鐘", "点", "點", "时", "時", "시"];
 /// After an hour mark these make another word of it ("時間", "时候").
-const OTHER_WORDS: &str = "间間候期代간적작";
+const OTHER_WORDS: &str = "间間候期代评評";
 
 const MINUTES: [(&str, i64); 6] = [("分钟", 1), ("分鐘", 1), ("分間", 1), ("分", 1), ("분", 1), ("분간", 1)];
 const HOURS: [(&str, i64); 9] =
@@ -208,6 +232,24 @@ fn any_of(t: &[char], i: usize, words: &[&str]) -> Option<usize> {
     words.iter().filter_map(|w| past(t, i, w)).max()
 }
 
+fn hangul(c: char) -> bool {
+    matches!(c, '\u{AC00}'..='\u{D7A3}')
+}
+
+fn before(t: &[char], i: usize) -> Option<char> {
+    i.checked_sub(1).and_then(|b| t.get(b)).copied()
+}
+
+/// A Korean word starts at `i`, not in the middle of another ("중요한 시험").
+fn starts(t: &[char], i: usize) -> bool {
+    !(t.get(i).is_some_and(|c| hangul(*c)) && before(t, i).is_some_and(hangul))
+}
+
+/// "한", "두", "세": before hours only.
+fn korean(t: &[char], i: usize) -> Found<(i64, bool)> {
+    one_of(t, i, &KOREAN).filter(|_| starts(t, i)).map(|(n, end)| ((n, true), end))
+}
+
 fn spaces(t: &[char], i: usize) -> usize {
     i + t.iter().skip(i).take_while(|c| **c == ' ').count()
 }
@@ -230,9 +272,10 @@ fn is_number(c: char) -> bool {
 }
 
 /// "15", "十五", "三": its value, whether in plain digits, and where it ends.
-/// Not the rest of a longer one.
+/// Not the rest of a longer one, nor one in a row ("第3").
 fn number(t: &[char], i: usize) -> Found<(i64, bool)> {
-    if i > 0 && is_number(t[i - 1]) {
+    let decimal = before(t, i) == Some('.') && i > 1 && t[i - 2].is_ascii_digit();
+    if decimal || before(t, i).is_some_and(|c| is_number(c) || c == '第') {
         return None;
     }
     let plain = t[i.min(t.len())..].iter().take_while(|c| c.is_ascii_digit()).count();
@@ -286,7 +329,7 @@ fn on_the_day(h: i64, m: i64, part: Option<Part>) -> Option<Clock> {
 /// A time at `i`. `led`: right after a day or a part of one, where "三点" is
 /// a time and not "three points".
 fn clock(t: &[char], i: usize, part: Option<Part>, led: bool) -> Found<Clock> {
-    let ((h, plain), end) = number(t, i).or_else(|| one_of(t, i, &KOREAN).map(|(n, end)| ((n, true), end)))?;
+    let ((h, plain), end) = number(t, i).or_else(|| korean(t, i))?;
     let ends = |at: usize| !t.get(at).is_some_and(|c| c.is_ascii_alphanumeric());
     let pair = |at: usize| Some(t.get(at)?.to_digit(10)? * 10 + t.get(at + 1)?.to_digit(10)?).map(i64::from);
     let (m, after) = match t.get(end) {
@@ -308,33 +351,48 @@ fn clock(t: &[char], i: usize, part: Option<Part>, led: bool) -> Found<Clock> {
     if after > end {
         return ends(after).then(|| on_the_day(h, m, part)).flatten().map(|c| (c, after));
     }
-    let korean = past(t, spaces(t, end), "시");
-    let mark = korean.or_else(|| any_of(t, end, &HOUR_MARKS)).filter(|m| !within(OTHER_WORDS, t.get(*m)))?;
+    let si = past(t, spaces(t, end), "시").filter(|on| t.get(*on).is_none_or(|c| !hangul(*c) || AFTER_SI.contains(*c)));
+    let mark = si.or_else(|| any_of(t, end, &HOUR_MARKS).filter(|m| t[*m - 1] != '시')).filter(|m| !within(OTHER_WORDS, t.get(*m)))?;
     let (m, on) = minutes(t, mark).unwrap_or((0, mark));
-    let sure = plain || led || korean.is_some() || on > mark || matches!(t[mark - 1], '钟' | '鐘');
+    if on == mark && ((!plain && h == 1 && within(A_BIT, t.get(mark))) || (part.is_none() && any_of(t, mark, &POINTS).is_some())) {
+        return None;
+    }
+    // "三点开会", but not "记住三点" and not "一点" (a bit).
+    let first = h != 1 && before(t, i).is_none_or(|c| !asian(c) || c == '在');
+    let sure = plain || led || si.is_some() || first || on > mark || matches!(t[mark - 1], '钟' | '鐘');
     sure.then(|| on_the_day(h, m, part)).flatten().map(|c| (c, on))
 }
 
-/// "半小时后", "2時間後", "30분 뒤": minutes from now.
+/// "半小时后", "过10分钟", "2時間後", "30분 뒤": minutes from now.
 fn soon(t: &[char], i: usize) -> Found<i64> {
-    let later = |at: usize| any_of(t, spaces(t, at), &LATER);
+    let passing = any_of(t, i, &["再过", "再過", "过", "過"]);
+    let later = |at: usize| any_of(t, spaces(t, at), &LATER).or(passing.map(|_| at));
+    let i = passing.unwrap_or(i);
     if let Some(end) = any_of(t, i, &HALF_HOURS).and_then(later) {
         return Some((30, end));
     }
-    let ((n, _), end) = number(t, i).or_else(|| one_of(t, i, &KOREAN).map(|(n, end)| ((n, true), end))).filter(|((n, _), _)| *n > 0)?;
+    // "2.5小时后".
+    let tenth = |end: usize| (t.get(end) == Some(&'.')).then(|| number(&t[end + 1..], 0)).flatten().filter(|(_, len)| *len == 1);
+    if let Some((((n, _), end), ((d, _), _))) = number(t, i).and_then(|found| Some((found, tenth(found.1)?))) {
+        let (_, on) = one_of(t, end + 2, &HOURS)?;
+        return later(on).map(|on| (n * 60 + d * 6, on)).filter(|(m, _)| *m > 0);
+    }
+    let in_korean = korean(t, i);
+    let ((n, _), end) = number(t, i).or(in_korean).filter(|((n, _), _)| *n > 0)?;
     let end = spaces(t, end);
     if let Some(on) = any_of(t, end, &["个半小时", "個半小時"]).and_then(later) {
         return Some((n * 60 + 30, on));
     }
-    let (each, on) = one_of(t, end, &MINUTES).or_else(|| one_of(t, end, &HOURS))?;
+    // "두 분" are two people.
+    let (each, on) = one_of(t, end, &MINUTES).filter(|_| in_korean.is_none()).or_else(|| one_of(t, end, &HOURS))?;
     let half = (each == 60).then(|| any_of(t, spaces(t, on), &["半", "반"])).flatten();
     later(half.unwrap_or(on)).map(|end| (n * each + if half.is_some() { 30 } else { 0 }, end))
 }
 
 /// A weekday at `i`, as days from today.
 fn weekday(t: &[char], i: usize, today: Day) -> Found<i64> {
-    // "上周三" is over, and "一周三次" is no day.
-    if i > 0 && (t[i - 1] == '上' || is_number(t[i - 1])) {
+    // "一周三次" is no day.
+    if before(t, i).is_some_and(is_number) {
         return None;
     }
     let (week, at) = one_of(t, i, &WEEKS).unwrap_or((Week::Any, i));
@@ -342,7 +400,11 @@ fn weekday(t: &[char], i: usize, today: Day) -> Found<i64> {
     let place = |all: &str| all.chars().position(|d| d == c).map(|p| p as i64);
     let chinese = at > i && !matches!(t[at - 1], 'の' | ' ');
     let (day, end) = if chinese {
-        (place(WEEKDAYS[0]).or((c == '天').then_some(6))?, at + 1)
+        let (next, then) = (t.get(at + 1), t.get(at + 2));
+        let counted = within(TIMES, next) && !(within("个個", next) && then == Some(&'人'));
+        let one = c == '一' && within(WITH_ONE, next) && then != Some(&'床');
+        let days = next == Some(&'天') && !within("气氣", then);
+        (place(WEEKDAYS[0]).or((c == '天').then_some(6)).filter(|_| !counted && !one && !days)?, at + 1)
     } else {
         let in_words = |names: &str, tail: &str| Some((place(names)?, past(t, at + 1, tail)?));
         in_words(WEEKDAYS[1], "曜日").or_else(|| in_words(WEEKDAYS[2], "요일"))?
@@ -376,35 +438,69 @@ fn date(t: &[char], i: usize, today: Day) -> Found<i64> {
     };
     let found = next_date(month, day, from)?;
     let ahead = found.number() - today.number();
-    (ahead >= 0 && year.is_none_or(|y| i64::from(found.year) == y)).then_some((ahead, end))
+    ((0..=MOST_DAYS).contains(&ahead) && year.is_none_or(|y| i64::from(found.year) == y)).then_some((ahead, end))
+}
+
+/// "25号", "25日に": the next day with this number. "3号线" and "3日間" are none.
+fn day_of_month(t: &[char], i: usize, today: Day) -> Found<i64> {
+    let ((n, _), end) = number(t, i).filter(|((n, plain), _)| *plain && (1..=31).contains(n))?;
+    let end = match any_of(t, end, &["号", "號"]) {
+        Some(on) => Some(on).filter(|on| !within("楼樓线線馆館店机機门門选選桌院库庫球员員车車厅廳仓倉井厂廠房床位码碼", t.get(*on))),
+        None => past(t, end, "日").filter(|on| t.get(*on).is_none_or(|c| " にのは".contains(*c)) || time(t, *on, None, true, true).is_some()),
+    }?;
+    (0..=62).find(|ahead| i64::from(Day::from_number(today.number() + ahead).day) == n).map(|ahead| (ahead, end))
 }
 
 /// A day at `i`: how far ahead, and the part of it that is meant.
 fn day(t: &[char], i: usize, today: Day) -> Found<(i64, Option<Part>)> {
-    if let Some(found) = one_of(t, i, &DAYS) {
-        return Some(found);
+    if let Some((found, end)) = one_of(t, i, &DAYS) {
+        let other = NO_DAY_BEFORE.iter().any(|(w, no)| past(t, i, w).is_some() && before(t, i).is_some_and(|c| no.contains(c)));
+        let cut = t[end - 1] == '日' && within(DATE_AFTER, t.get(end));
+        return (starts(t, i) && !other && !cut).then_some((found, end));
     }
-    if let Some((n, end)) = weekday(t, i, today).or_else(|| date(t, i, today)) {
-        return Some(((n, None), end));
-    }
-    let ((n, _), end) = number(t, i).filter(|((n, _), _)| *n > 0)?;
-    let (each, end) = one_of(t, end, &DAYS_ON)?;
-    any_of(t, spaces(t, end), &LATER).map(|end| ((n * each, None), end))
+    let counted = || {
+        let ((n, _), end) = number(t, i).filter(|((n, _), _)| *n > 0)?;
+        let (each, end) = one_of(t, end, &DAYS_ON)?;
+        any_of(t, spaces(t, end), &LATER).map(|end| (n * each, end))
+    };
+    let (n, end) = weekday(t, i, today).or_else(|| date(t, i, today)).or_else(counted).or_else(|| day_of_month(t, i, today))?;
+    Some(((n, None), end))
+}
+
+/// "昨天下午3点", "上周三": a day that is over, up to the end of its time.
+fn over(t: &[char], i: usize) -> Option<usize> {
+    let week = |at: usize| {
+        let name = |tail: &str| past(t, at + 1, tail);
+        name("曜日").or_else(|| name("요일")).or_else(|| within("一二三四五六日天", t.get(at)).then_some(at + 1))
+    };
+    let end = any_of(t, i, &OVER).filter(|_| starts(t, i)).or_else(|| any_of(t, i, &OVER_WEEKS).and_then(week))?;
+    Some(time(t, links(t, end), None, true, false).map_or(end, |(_, on)| on))
 }
 
 /// Past the small words that belong to a time, and spaces between.
 fn links(t: &[char], i: usize) -> usize {
     let mut i = spaces(t, i);
-    while let Some(on) = any_of(t, i, &AFTER) {
+    while let Some(on) = any_of(t, i, &AFTER).or_else(|| any_of(t, i, &KANA_AFTER)) {
         i = spaces(t, on);
     }
     i
 }
 
+/// Past the small words after a time that is taken out. `clock`: it ends in an
+/// hour, after which "に" is never the start of a word.
+fn small_words(t: &[char], mut i: usize, clock: bool) -> usize {
+    let hiragana = |at: usize| t.get(at).is_some_and(|c| matches!(c, '\u{3041}'..='\u{3096}'));
+    let kana = |i: usize| any_of(t, i, &KANA_AFTER).filter(|on| clock || !hiragana(*on));
+    while let Some(on) = any_of(t, i, &AFTER).filter(|on| !(t[*on - 1] == '的' && t.get(*on) == Some(&'士'))).or_else(|| kana(i)) {
+        i = on;
+    }
+    if t.get(i) == Some(&BEFORE) && !within(FRONT, t.get(i + 1)) { i + 1 } else { i }
+}
+
 /// A part of the day and the time in it, or the time alone. `alone`: the part
 /// of the day will do.
 fn time(t: &[char], i: usize, of_day: Option<Part>, led: bool, alone: bool) -> Found<Clock> {
-    if let Some(((part, hour), end)) = one_of(t, i, &PARTS) {
+    if let Some(((part, hour), end)) = one_of(t, i, &PARTS).filter(|_| starts(t, i)) {
         if let Some(found) = clock(t, links(t, end), Some(part), true) {
             return Some(found);
         }
@@ -445,8 +541,9 @@ pub fn in_english(text: &str, today: Day) -> String {
     let (mut out, mut has_day, mut has_time) = (String::new(), false, false);
     let mut i = any_of(&t, 0, &LEADS).map_or(0, |end| links(&t, end));
     while i < t.len() {
-        let name = any_of(&t, i, &NOT_TIMES);
-        let found = name.is_none().then(|| here(&t, i, today, alone, (has_day, has_time))).flatten();
+        let name = any_of(&t, i, &NOT_TIMES).or_else(|| over(&t, i));
+        let every = any_of(&t, i, &EVERY).filter(|at| weekday(&t, *at, today).is_some());
+        let found = name.is_none().then(|| here(&t, every.unwrap_or(i), today, alone, (has_day, has_time))).flatten();
         let Some(((said, d, c), end)) = found else {
             let end = name.unwrap_or(i + 1);
             out.extend(&typed[i..end]);
@@ -454,8 +551,7 @@ pub fn in_english(text: &str, today: Day) -> String {
             continue;
         };
         (has_day, has_time) = (has_day || d, has_time || c);
-        // "每周三": it is one reminder only, and the words say what was meant.
-        if out.ends_with('每') {
+        if every.is_some() {
             out.extend(&typed[i..end]);
         }
         if let Some(before) = out.strip_suffix(['在', '于', '於']).filter(|b| b.chars().last().is_none_or(|c| !asian(c) || narrow(c) != c)) {
@@ -464,13 +560,8 @@ pub fn in_english(text: &str, today: Day) -> String {
         out.extend([GLUE, ' ']);
         out.push_str(&said);
         out.extend([' ', GLUE]);
-        i = end;
-        while let Some(on) = any_of(&t, i, &AFTER) {
-            i = on;
-        }
-        if t.get(i) == Some(&BEFORE) && !within(FRONT, t.get(i + 1)) {
-            i += 1;
-        }
+        i = small_words(&t, end, c);
+        i = any_of(&t, i, &LEADS).unwrap_or(i);
     }
     out
 }
