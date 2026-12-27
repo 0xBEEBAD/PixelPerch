@@ -803,3 +803,5 @@ Older days go at the next start or the next day	इससे पुराने 
 3 months	3 महीने
 1 year	1 साल
 2 years	2 साल
+Compact status icons	सघन स्थिति आइकन
+Less space between the status icons, without smaller icons	स्थिति आइकन का आकार बदले बिना उनके बीच कम जगह

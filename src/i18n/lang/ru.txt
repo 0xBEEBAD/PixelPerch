@@ -803,3 +803,5 @@ Older days go at the next start or the next day	Старое удаляется 
 3 months	3 месяца
 1 year	1 год
 2 years	2 года
+Compact status icons	Компактные значки состояния
+Less space between the status icons, without smaller icons	Меньше места между значками состояния без уменьшения их размера

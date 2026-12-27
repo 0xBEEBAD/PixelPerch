@@ -803,3 +803,5 @@ Older days go at the next start or the next day	Ngày cũ hơn bị xóa khi kh�
 3 months	3 tháng
 1 year	1 năm
 2 years	2 năm
+Compact status icons	Biểu tượng trạng thái gọn hơn
+Less space between the status icons, without smaller icons	Giảm khoảng cách giữa các biểu tượng trạng thái mà không thu nhỏ chúng

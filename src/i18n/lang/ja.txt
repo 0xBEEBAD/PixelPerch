@@ -803,3 +803,5 @@ Older days go at the next start or the next day	それより古い日は、次�
 3 months	3 か月
 1 year	1 年
 2 years	2 年
+Compact status icons	コンパクトなステータスアイコン
+Less space between the status icons, without smaller icons	ステータスアイコンのサイズを変えずに間隔を狭くする
