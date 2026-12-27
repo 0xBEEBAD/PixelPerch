@@ -31,6 +31,9 @@
 > and the same updates. The price is for the convenience: Microsoft checks
 > and signs it, so Windows shows no warning, and the Store updates it for you.
 >
+> **The only official downloads are here on GitHub and in the Microsoft Store.**
+> Other websites aren't ours.
+>
 > **Updates about once a week.** Open issues and pull requests are looked at
 > every 7 days, and if something needs fixing, a new version follows. The
 > [latest release](https://github.com/Rover1218/PixelPerch/releases/latest) is
