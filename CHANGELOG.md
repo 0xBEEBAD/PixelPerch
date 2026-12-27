@@ -2,6 +2,88 @@
 
 What changed in each version of PixelPerch, newest first: the notes of each release on GitHub. The app shows them in Settings, Data & about, What's new.
 
+# 1.4.1 (2026-12-27)
+
+**PixelPerch 1.4.1 fixes two security problems that were reported privately, so everyone should update.** It also fixes more than 30 bugs, and brings the Recycle Bin on the dock, your choice of which icons by the clock stay there, and cut, copy and paste in every box.
+
+## Which file do I need?
+| Your PC | Setup (recommended) | Portable, without installing |
+|---|---|---|
+| **Windows 11 or 10**, Intel or AMD (most PCs) | [PixelPerch-Setup.exe](https://github.com/Rover1218/PixelPerch/releases/download/v1.4.1/PixelPerch-Setup.exe) | [PixelPerch-portable-x64.zip](https://github.com/Rover1218/PixelPerch/releases/download/v1.4.1/PixelPerch-portable-x64.zip) |
+| **Windows on ARM** (Snapdragon) | [PixelPerch-Setup-arm64.exe](https://github.com/Rover1218/PixelPerch/releases/download/v1.4.1/PixelPerch-Setup-arm64.exe) | [PixelPerch-portable-arm64.zip](https://github.com/Rover1218/PixelPerch/releases/download/v1.4.1/PixelPerch-portable-arm64.zip) |
+
+- **Not sure?** Take `PixelPerch-Setup.exe`. Your processor is named in Windows Settings, System, About.
+- **Already have PixelPerch?** You don't need to download anything: click **Update** when it shows in the island.
+- **Windows 10** needs version 2004 or later.
+- **Portable:** unzip it anywhere and open `pixelperch.exe`.
+- `update.json` and `update-arm64.json` are for PixelPerch's own updates, and "Source code" is for developers. You don't need them.
+
+## New
+- **What's new** in Settings, Data & about: every version's notes, as on this page, right in the app. Pick a version to read what it brought.
+- **Traditional Chinese** (繁體中文), picked by itself on Windows set to Taiwan, Hong Kong or Macau Chinese. Thanks @s1ttidoe477 (#320)
+- **Hebrew reads right to left everywhere**: the island, its popups, the dock's menus, Settings and the setup are mirrored. And **Settings follows a light theme** with a light window. Thanks @Y-PLONI (#318)
+- **Go to the player from the Music tab**: click its name (Spotify, Brave...) under the song, and its window comes to the front. Thanks @bruuhim (#343)
+- **Light under the pointer** in Settings, Taskbar: turn it off to hide the light square behind the dock icon you point at. Thanks @KerimSaman (#322)
+- **The Recycle Bin on the dock**, if you want it: turn it on in Settings, Taskbar. Click it to open the bin, drop files on it to delete them, and right-click it to empty it; Windows asks first, as always. Thanks @Oztugr (#364)
+- **Do Not Disturb**: while it is on in Windows, new notifications no longer pop up on the island; they wait in the Notifications tab. A button in that tab turns it on and off. Thanks @Omer-Gever (#352)
+- **Cut, copy and paste** in Todo, reminders and the search boxes (Ctrl+X, C and V), and with a right-click there and in Notes. Thanks @Tamilvendhan23 (#393)
+- **Choose which icons by the clock stay on the dock**: Settings, Taskbar, "Icons by the clock". Ticked ones stay, the others go under `^`. It works on Windows 10 too, which has no such setting of its own for the dock. Thanks @aktastarik (#399)
+- **An app's right-click menu on the dock shows everything you pinned**, up to 20 folders or files, not only five. Thanks @sgkpnr1126 (#411)
+- **Middle-click closes an app**, if you want it: turn it on in Settings, Taskbar. With several windows open it closes the one in front. Thanks @DarkCent (#403)
+- **Screen time by month and year**: a month is a calendar, a year has a bar for each month, and you see how much more or less it was than the one before. It is kept for 2 weeks as until now, or longer if you choose so in Settings, Tabs, "Keep screen time". Thanks @Omer-Gever (#407)
+- **The clock beside the song**: with the title or lyrics on the closed island, turn on "Clock while music plays" in Settings, Music, and the time stays at the end. Thanks @JAnoxill (#409)
+- **Sums with a decimal comma** in Search: `1,5*2` gives 3. Thanks @MSelcukAkbas (#381)
+- **One small question:** after you have used the island on seven days, PixelPerch asks once if you like it, and never again. A click opens its page on GitHub for a star, or in the copy from the Microsoft Store, the rating there.
+
+## Security
+- **The dock ignores fake "a window is minimising" messages.** Another program on your PC could send one to make the dock crash or change its memory. Thanks @SWAN-HTET-NAING for reporting it privately ([GHSA-grp4-h77j-fgxm](https://github.com/Rover1218/PixelPerch/security/advisories/GHSA-grp4-h77j-fgxm))
+- **Hardening and privacy** ([GHSA-rfh6-5x47-2vq6](https://github.com/Rover1218/PixelPerch/security/advisories/GHSA-rfh6-5x47-2vq6)). Thanks @Omer-Gever for reporting these privately:
+  - A private clipboard item (a password, say) that you copy again from the history stays out of Windows' clipboard history and other clipboard apps.
+  - Private items' file names are kept encrypted in the history, like their text, and search doesn't find them.
+  - The Settings window is safer while it is closed or moved to another screen.
+  - Updates and the uninstaller are kept unchanged in a folder of their own until they start.
+
+## Fixes
+- **The dock's status icons follow the icon size**: the tray icons, network, volume, battery and clock grow with the app icons instead of staying small. Thanks @Chenxi174 (#315, #316)
+- **App icons on the dock without a coloured square** behind them, for apps such as Notepad, Microsoft To Do and Claude. Thanks @TheKyuke (#345, #356)
+- **The dock over a fullscreen game**: its menus and the hidden icons open in front of Start, and the dock stays until you're done with it. Thanks @rambarr01 (#357, #359)
+- **Windows 10: a window opened again from the dock** should no longer stay invisible until you use Alt+Tab. Thanks @Thatsomebullshit (#363)
+- **Windows 10: tray icons show on the dock** instead of all being hidden under `^`, and you choose which ones in Settings. Thanks @aktastarik (#398)
+- **Maximised windows stop above the dock** as soon as you switch Auto-hide off or change the dock's size. Before, the dock covered their bottom edge until PixelPerch started again. Thanks @AbdullahShehzad22 (#410)
+- **Fullscreen games come back from the dock the way they do with Alt+Tab.** This should keep the mouse on the game's screen when you have two. Thanks @m4son (#405)
+- **With more than one screen**, a window minimises to its button on the dock of its own screen, not always on the first one. Thanks @aktastarik (#400)
+- **Switching tabs in the island is smoother**: only the dot under the icons moves, instead of the whole tab being drawn again. Thanks @casual1st (#394)
+- **The closed island comes back at once**: the clock and the music bars no longer wait a moment after it closes. Thanks @TheKyuke (#358)
+- **Dismissed notifications stay away** instead of coming back for a moment. Thanks @Omer-Gever (#351)
+- **Clear all** in Notifications always takes its click, also with the list scrolled. Thanks @casual1st (#361, #362)
+- **Night Light** in Quick Controls works when Windows turns it on and off on a schedule. Thanks @Omer-Gever (#350)
+- **The dock's Wi-Fi icon shows the right number of bars**; it showed one too few. Thanks @casual1st (#334, #335)
+- **The dock's Start button opens other Start menus again**, such as StartOne, as it did before 1.4.0. Thanks @psgonzalogr (#330)
+- **Spotifast's volume**: the slider in the Music tab moves the sound you hear. Thanks @Lock8d (#236)
+- **A click on a notification** goes to an app that is only by the clock, such as QQ, instead of starting it again. Thanks @Siha0569 (#284)
+- **Close window and End task** aren't offered for programs run as administrator: Windows doesn't let PixelPerch close those. Thanks @Siha0569 (#281)
+- **Right-click on tray icons**: more apps that were open before the dock show their own menu. Thanks @yqiuwen (#332)
+- **Duplicate tray icons** on the dock, left behind when an app such as FortiClient starts its icon again, go away by themselves. Thanks @casual1st (#365, #366)
+- **Tray icons that were missing from the dock**, such as Windows Security and WhatsApp from the Microsoft Store, now show. Thanks @casual1st and @nguyendangphiks95-web (#353, #367, #368)
+- **Black tray icons on a dark dock**, such as OpenLogi's, turn white so you can see them, and white ones turn dark on a light dock. Thanks @Rivendeller (#389)
+- **Bluetooth popups** only come for devices paired with your PC, not for others nearby. Thanks @Rivendeller (#390)
+- **The next song starts at 0:00** in the Music tab, also with players such as Spotifast that still send the last song's time. Thanks @efebedelcigil (#373)
+- **Brightness of more monitors**: one that answers late, or only to the simpler way of asking, now gets its slider in Quick Controls. Thanks @emirhankaymakc1 (#413)
+- **The island comes back on top** when it lost its place over other windows. Thanks @whuBobCat (#416)
+- **Typing in Notes** no longer waits for the disk each time the note is saved. Thanks @Nvertd (#395)
+- **Signing in on energy saver** waits until the screen has settled, after a laptop with two graphics chips froze. Thanks @Omer-Gever (#319)
+- **The Widgets tab's drives** no longer write over each other in Portuguese and other languages with long words. Thanks @thiagodnog (#344)
+- **Quick Controls** fits its cards when the island's open height is set low. Thanks @ggbong1300-lgtm
+- **The Wi-Fi page says when location is off**, instead of "No networks found", with a button that opens Windows' location settings. Thanks @Tamilvendhan23 and @MSelcukAkbas (#371, #383, #384)
+- **The battery of a Bluetooth device** stays visible in Quick Controls when its name is long. Thanks @hieuphampm (#387, #388)
+- **Search finds names with the Turkish İ and ı** typed in either case, also in the clipboard and the Task Manager. Thanks @MSelcukAkbas (#377, #379)
+- **Settings, AI** says that the AI apps on your PC are all added, instead of that there are none. Thanks @MSelcukAkbas (#376, #380)
+- **Wallpapers** can be set on PCs where Windows' usual way fails. Thanks @Convoluted-Dense (#374)
+- Two Turkish settings call the dock by its name. Thanks @MSelcukAkbas (#382)
+- **Chrome web apps pinned to the dock** no longer show a blank page after a cleaner deletes their icons. Thanks @victorjiax (#313)
+- **Screenshots are kept** even when Windows won't let PixelPerch into your Screenshots folder (Controlled folder access, or a OneDrive folder that isn't there). They go to PixelPerch's own folder and still show in the Tools tab. Thanks @Krish5706 (#312)
+- More tests for Windows 10. Thanks @zombiek731 (#309, #310, #311)
+
 # 1.4.0 (2026-12-22)
 
 **PixelPerch 1.4.0 is the most stable version so far.** It has more than 40 fixes, big and small, and is more lightweight: it gives memory back soon after the island closes, and does less work in the background.
