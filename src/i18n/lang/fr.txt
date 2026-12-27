@@ -803,3 +803,5 @@ Older days go at the next start or the next day	Le reste est supprimé au redém
 3 months	3 mois
 1 year	1 an
 2 years	2 ans
+Compact status icons	Icônes d’état compactes
+Less space between the status icons, without smaller icons	Moins d’espace entre les icônes d’état, sans réduire leur taille

@@ -803,3 +803,5 @@ Older days go at the next start or the next day	Pasado el plazo, se borra al rei
 3 months	3 meses
 1 year	1 año
 2 years	2 años
+Compact status icons	Iconos de estado compactos
+Less space between the status icons, without smaller icons	Menos espacio entre los iconos de estado, sin reducir su tamaño

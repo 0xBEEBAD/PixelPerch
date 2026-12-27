@@ -803,3 +803,5 @@ Older days go at the next start or the next day	更早的記錄會在下次啟�
 3 months	3 個月
 1 year	1 年
 2 years	2 年
+Compact status icons	緊湊狀態圖示
+Less space between the status icons, without smaller icons	縮小狀態圖示之間的間距，保持圖示大小不變

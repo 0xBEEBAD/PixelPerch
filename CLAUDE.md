@@ -176,6 +176,9 @@ copies ask the newest release for `update-arm64.json`.
   button falls back to the window's own icon (`icon_sources`, #261).
 - **A tucked dock comes out when an app flashes** (`Hiding::flash` in `hide.rs`,
   `show_flash` in `tuck.rs`, #293), never over a game.
+- **Compact status icons** (`[taskbar] compact_status_icons`, off at first):
+  the tray, arrow, microphone, network, sound, quick settings and battery take
+  less room without changing their icon sizes. The slot itself takes clicks.
 - **Items beside the clock** (`[taskbar] status_order`, #254) have an order of
   their own; what the list leaves out follows in the usual order. **IME mode**
   (`[taskbar] ime`, `lang.rs`, #274) is off at first.

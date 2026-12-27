@@ -105,6 +105,7 @@ Cloudy
 Color filters
 Colors
 Colours of the island
+Compact status icons
 Connect
 Connected
 Connected, secured
@@ -273,6 +274,7 @@ Last: {}
 Last: {} · {}
 Left
 Length
+Less space between the status icons, without smaller icons
 LibreOffice couldn't convert that file
 LibreOffice isn't there any more
 LibreOffice took too long

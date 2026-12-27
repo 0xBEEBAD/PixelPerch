@@ -803,3 +803,5 @@ Older days go at the next start or the next day	Depois disso, é apagado ao rein
 3 months	3 meses
 1 year	1 ano
 2 years	2 anos
+Compact status icons	Ícones de estado compactos
+Less space between the status icons, without smaller icons	Menos espaço entre os ícones de estado, sem reduzir seu tamanho

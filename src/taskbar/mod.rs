@@ -456,7 +456,7 @@ fn sync_in_place(h: &mut Host, cfg: &Config, pins_changed: bool) {
     PACE.with(|p| p.set(h.cfg.speed.pace()));
     for b in &mut h.bars {
         b.visual.set_pace(h.cfg.speed.pace());
-        b.set_status_order(&h.cfg.status_order);
+        b.set_status_layout(&h.cfg);
     }
     if pins_changed {
         h.load_pins();
@@ -1816,6 +1816,12 @@ mod tests {
         let base = TaskbarCfg::default();
         let changed = TaskbarCfg { status_order: vec![crate::config::StatusItem::Clock], ..base.clone() };
         assert!(same_bars(&base, &changed));
+    }
+
+    #[test]
+    fn toggling_compact_status_icons_keeps_the_same_bars() {
+        let base = TaskbarCfg::default();
+        assert!(same_bars(&base, &TaskbarCfg { compact_status_icons: true, ..base.clone() }));
     }
 
     #[test]
