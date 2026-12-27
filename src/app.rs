@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, HWND_TOPMOST, KillTimer, PostMessageW, RegisterWindowMessageW, SW_HIDE, SW_SHOWNOACTIVATE,
     SPI_SETDESKWALLPAPER, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetTimer, SetWindowPos, ShowWindow, WM_CAPTURECHANGED, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE, WM_LBUTTONDOWN,
     WM_LBUTTONUP,
-    DefWindowProcW, WM_CHAR, WM_CLIPBOARDUPDATE, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_CLOSE, WM_HOTKEY, WM_KEYDOWN, WM_MOUSEMOVE, WM_SYSCHAR, WM_SYSKEYUP, WM_MOUSEWHEEL, WM_MOUSEHWHEEL, WM_RBUTTONUP, WM_TIMER,
+    DefWindowProcW, WM_CHAR, WM_CLIPBOARDUPDATE, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_REQUEST, WM_IME_SETCONTEXT, WM_KILLFOCUS, WM_IME_STARTCOMPOSITION, WM_CLOSE, WM_HOTKEY, WM_KEYDOWN, WM_MOUSEMOVE, WM_SYSCHAR, WM_SYSKEYUP, WM_MOUSEWHEEL, WM_MOUSEHWHEEL, WM_RBUTTONUP, WM_TIMER,
 };
 use windows::core::{HSTRING, Result, w};
 
@@ -228,6 +228,8 @@ pub struct App {
     /// What a keyboard that composes (Vietnamese Telex, Chinese, Japanese) is
     /// still putting together, as typed into the field so far.
     ime_typed: String,
+    /// Where the box that is typed in has its cursor, for Windows.
+    text_cursor: crate::ui::ime::Cursor,
     popups: PopupQueue,
     /// Popups that wait until the island can show them.
     waiting: Vec<PopupKind>,
@@ -591,6 +593,7 @@ impl App {
             pressed_in: false,
             half_char: None,
             ime_typed: String::new(),
+            text_cursor: Default::default(),
             popups: PopupQueue::default(),
             waiting: Vec::new(),
             rating: Rating::new(),
@@ -1180,6 +1183,7 @@ impl App {
         let panels = &mut self.panels;
         let mut hits = Vec::new();
         let mut shapes = Vec::new();
+        let mut cursor = None;
         let res = draw_on(self.visual.content_surface(), &self.dev.dwrite, &self.text, &theme, self.monitor.scale, |p| {
             if crate::i18n::rtl() {
                 p.mirror(cw);
@@ -1193,6 +1197,7 @@ impl App {
                     }
                     panels[active].draw(p, area, &mut hits);
                     shapes = p.take_shapes();
+                    cursor = p.take_cursor();
                 }
                 SizeClass::Slim => {
                     // No room for art here: the line may glow in the music's colour.
@@ -1245,6 +1250,9 @@ impl App {
         }
         let seen = crate::ui::scroll::take();
         self.hits = hits;
+        let island = island_region(self.target_rect, self.window_rect);
+        let cursor = cursor.map(|c| crate::ui::ime::in_window(c, self.monitor.scale, (island.left, island.top)));
+        self.text_cursor.drawn(self.hwnd(), cursor);
         let slide = std::mem::take(&mut self.slide_tab_dot);
         let dot = (size == SizeClass::Expanded).then(|| tab_dot_rect(full, order.len(), active, crate::i18n::rtl().then_some(cw)));
         self.sync_tab_dot(dot, theme.text, slide);
@@ -2534,6 +2542,7 @@ impl App {
             }
             WM_IME_STARTCOMPOSITION if self.size == SizeClass::Expanded => {
                 self.ime_typed.clear();
+                self.text_cursor.composing(self.hwnd(), true);
                 Some(LRESULT(0))
             }
             WM_IME_COMPOSITION if self.size == SizeClass::Expanded => {
@@ -2542,6 +2551,9 @@ impl App {
                     let done = ime_string(self.hwnd(), GCS_RESULTSTR);
                     self.ime_retype(&done);
                     self.ime_typed.clear();
+                    // What is composed next starts here.
+                    self.text_cursor.composing(self.hwnd(), false);
+                    self.text_cursor.composing(self.hwnd(), true);
                 }
                 if flags & GCS_COMPSTR.0 != 0 || flags & GCS_RESULTSTR.0 == 0 {
                     // Nothing named: the composition was taken back.
@@ -2553,7 +2565,13 @@ impl App {
             WM_IME_ENDCOMPOSITION if self.size == SizeClass::Expanded => {
                 // Ended with nothing given: what was shown goes.
                 self.ime_retype("");
+                self.text_cursor.composing(self.hwnd(), false);
                 Some(LRESULT(0))
+            }
+            WM_IME_REQUEST if self.text_cursor.answer(self.hwnd(), wparam.0, lparam) => Some(LRESULT(1)),
+            WM_KILLFOCUS => {
+                self.text_cursor.lost_keyboard(self.hwnd());
+                None
             }
             WM_APP_PREVIEW => {
                 if let (Some(p), Some(s)) = (&mut self.preview, Signal::from_id(wparam.0)) {

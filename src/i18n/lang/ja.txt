@@ -17,7 +17,7 @@ About this PC	バージョン情報
 Accent colour	アクセントカラー
 Accessibility	アクセシビリティ
 Activation	ライセンス認証
-Add a time, like 6pm or tomorrow	6pm や tomorrow のように時刻を追加してください
+Add a time, like 6pm or tomorrow	「明日15時」のように時刻を追加してください
 Airplane mode	機内モード
 All	すべて
 All apps	すべてのアプリ
@@ -721,7 +721,7 @@ None. Use the button on a clipboard item to skip its app.	なし。クリップ�
 Ready to paste; each one is saved in your Screenshots folder too	すぐに貼り付け可能。スクリーンショット フォルダーにも保存されます
 Without it, right-click the island for Settings and Quit	オフのときは、アイランドを右クリックして設定と終了
 AI apps on this PC, a website, or any program	この PC の AI アプリ、Web サイト、または任意のプログラム
-Add a task, e.g. Pay rent friday	タスクを追加 (例: 家賃を払う 18:00)
+Add a task, e.g. Pay rent friday	タスクを追加 (例: 金曜日に家賃を払う)
 Add your own	自分で追加
 Apps show up here once they play something.	何かを再生するとアプリがここに表示されます。
 Assistants	アシスタント

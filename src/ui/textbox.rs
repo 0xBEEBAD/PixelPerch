@@ -259,7 +259,7 @@ impl TextBox {
         p.draw_lines(&lines, origin.0, origin.1, theme.text);
         if let Some((x, y, h)) = caret.filter(|_| self.keys.active()) {
             let x = (r.x + self.across(x, 0.0)).clamp(r.x, r.x + r.w - CARET_W);
-            p.round_rect(RectF { x, y: origin.1 + y, w: CARET_W, h }, CARET_W / 2.0, theme.text);
+            p.text_cursor(RectF { x, y: origin.1 + y, w: CARET_W, h }, theme.text);
         }
         p.pop_clip();
         if self.text().is_empty() && !self.keys.active() {

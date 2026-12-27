@@ -206,6 +206,9 @@ type, the line above says what was understood.
 | dentist tomorrow 9:30 | tomorrow at 9:30 |
 | report friday 10am | next Friday at 10:00 |
 | tea in 5 min | five minutes from now |
+| 明天下午3点开会 · 明日15時に会議 · 내일 오후 3시 회의 | tomorrow at 15:00 ("meeting") |
+
+Times can be written in English, Chinese, Japanese and Korean.
 
 Days with a reminder have a dot. If the island is hidden at that time, for
 example behind a game, you hear the sound and see the reminder afterwards. If

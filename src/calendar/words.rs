@@ -2,6 +2,7 @@
 //! since 1970, as the clock on the wall shows them.
 
 use super::dates::{Day, Month};
+use super::glued::{self, GLUE};
 
 pub const DAY_MIN: i64 = 24 * 60;
 /// A day without a time means this one (9:00), "tonight" this one (20:00).
@@ -179,7 +180,7 @@ fn day_number(s: &str) -> Option<u8> {
 }
 
 /// The next `day`.`month` that isn't over.
-fn next_date(month: u8, day: u8, today: Day) -> Option<Day> {
+pub(super) fn next_date(month: u8, day: u8, today: Day) -> Option<Day> {
     let there = |d: &Day| Month::of(Day::from_number(d.number())) == Month::of(*d);
     (0..=8).map(|y| Day { year: today.year + y, month, day }).find(|d| there(d) && *d >= today)
 }
@@ -228,10 +229,12 @@ fn capital(s: &str) -> String {
 
 /// What to say, and when. `picked` is the day on show, for text that names none.
 pub fn read(text: &str, picked: Day, now: i64) -> Result<(String, i64), Why> {
+    let today = Day::from_number(now.div_euclid(DAY_MIN));
+    let text = glued::in_english(text, today);
+    let text = text.as_str();
     let low = text.trim_start().to_lowercase();
     let text = LEADS.iter().find(|l| low.starts_with(**l)).and_then(|l| text.trim_start().get(l.len()..)).unwrap_or(text);
     let mut w = Words::new(text);
-    let today = Day::from_number(now.div_euclid(DAY_MIN));
     let ahead = find_in(&mut w);
     let at = match ahead {
         Some(m) if m % DAY_MIN != 0 => now + m,
@@ -244,8 +247,13 @@ pub fn read(text: &str, picked: Day, now: i64) -> Result<(String, i64), Why> {
             when(time.map(|t| t.1), named, picked.max(today), today, now)?
         }
     };
-    let what = capital(w.rest().trim_end_matches([',', ';', '-', ' ']));
+    let what = capital(unglued(&w.rest()).trim_end_matches([',', ';', '-', ' ', '，', '、', '；']).trim_start_matches(['，', '、', ' ']));
     Ok((if what.is_empty() { crate::i18n::tr("Reminder").into() } else { what }, at))
+}
+
+/// Without the marks `glued` left where a time was, and the space between.
+fn unglued(s: &str) -> String {
+    s.replace(&format!("{GLUE} {GLUE}"), "").replace(GLUE, "")
 }
 
 fn when(time: Option<Clock>, named: Option<(Day, bool)>, picked: Day, today: Day, now: i64) -> Result<i64, Why> {
@@ -363,6 +371,134 @@ mod tests {
         assert_eq!(got("pay 6.30 for 2 tickets at 5pm"), is("Pay 6.30 for 2 tickets", 0, "17:00"));
         assert_eq!(got("meet at 5 Park Street 6pm"), is("Meet at 5 Park Street", 0, "18:00"));
         assert_eq!(got("মাকে ফোন 6pm"), is("মাকে ফোন", 0, "18:00"));
+    }
+
+    #[test]
+    fn times_in_chinese_without_spaces() {
+        // 7 December 2026 is a Monday, 14:05.
+        for (text, what, days, time) in [
+            ("明天下午3点开会", "开会", 1, "15:00"),
+            ("明天下午三点开会", "开会", 1, "15:00"),
+            ("开会 明天 15：00", "开会", 1, "15:00"),
+            ("明天15:30开会", "开会", 1, "15:30"),
+            ("明天开会", "开会", 1, "9:00"),
+            ("明天下午开会", "开会", 1, "15:00"),
+            ("今晚8点看电影", "看电影", 0, "20:00"),
+            ("今晚看电影", "看电影", 0, "20:00"),
+            ("今天晚上八点半吃饭", "吃饭", 0, "20:30"),
+            ("今晚12点抢票", "抢票", 1, "0:00"),
+            ("今晚1点看球", "看球", 1, "1:00"),
+            ("明早7点跑步", "跑步", 1, "7:00"),
+            ("明晚聚餐", "聚餐", 1, "20:00"),
+            ("后天上午10点一刻看牙", "看牙", 2, "10:15"),
+            ("大后天交报告", "交报告", 3, "9:00"),
+            ("周五下午2点20交作业", "交作业", 4, "14:20"),
+            ("下周一上午九点例会", "例会", 7, "9:00"),
+            ("这周日去爬山", "去爬山", 6, "9:00"),
+            ("星期三交房租", "交房租", 2, "9:00"),
+            ("12月25日晚上7点聚会", "聚会", 18, "19:00"),
+            ("十二月二十五号聚会", "聚会", 18, "9:00"),
+            ("2027年1月5日续签", "续签", 29, "9:00"),
+            ("3点叫妈妈起床", "叫妈妈起床", 0, "15:00"),
+            ("提醒我18:00买牛奶", "买牛奶", 0, "18:00"),
+            ("和小明明天3点见面", "和小明见面", 1, "15:00"),
+            ("明天和小明下午3点见面", "和小明见面", 1, "15:00"),
+            ("半小时后关火", "关火", 0, "14:35"),
+            ("10分钟后喝水", "喝水", 0, "14:15"),
+            ("两个小时后开会", "开会", 0, "16:05"),
+            ("一个半小时后出门", "出门", 0, "15:35"),
+            ("3天后下午2点取包裹", "取包裹", 3, "14:00"),
+            ("明天3pm开会", "开会", 1, "15:00"),
+            ("明天的会议", "会议", 1, "9:00"),
+            ("明天下午3點開會", "開會", 1, "15:00"),
+            ("週五晚上8點聚餐", "聚餐", 4, "20:00"),
+            ("在明天10点前交作业", "交作业", 1, "10:00"),
+            ("明天10点前台见", "前台见", 1, "10:00"),
+            ("明天下午3点", "Reminder", 1, "15:00"),
+        ] {
+            assert_eq!(got(text), is(what, days, time), "{text}");
+        }
+        assert_eq!(read("今天上午9点开会", TODAY, now()), Err(Why::Past));
+    }
+
+    #[test]
+    fn times_in_japanese_and_korean() {
+        for (text, what, days, time) in [
+            ("明日の午後3時に会議", "会議", 1, "15:00"),
+            ("明日15時30分から会議", "会議", 1, "15:30"),
+            ("明日は歯医者", "歯医者", 1, "9:00"),
+            ("朝の7時に起きる", "起きる", 1, "7:00"),
+            ("金曜日の夜8時半に飲み会", "飲み会", 4, "20:30"),
+            ("来週の月曜日に提出", "提出", 7, "9:00"),
+            ("今夜9時に電話", "電話", 0, "21:00"),
+            ("30分後に薬", "薬", 0, "14:35"),
+            ("2時間後に電話", "電話", 0, "16:05"),
+            ("12月25日にケーキ", "ケーキ", 18, "9:00"),
+            ("내일 오후 3시에 회의", "회의", 1, "15:00"),
+            ("내일 세 시 반에 회의", "회의", 1, "15:30"),
+            ("회의 금요일 15:30", "회의", 4, "15:30"),
+            ("다음 주 월요일 오전 10시 병원", "병원", 7, "10:00"),
+            ("오늘 저녁 7시 약속", "약속", 0, "19:00"),
+            ("30분 뒤에 전화", "전화", 0, "14:35"),
+            ("한 시간 후 출발", "출발", 0, "15:05"),
+            ("12월 25일 파티", "파티", 18, "9:00"),
+            ("모레 치과", "치과", 2, "9:00"),
+        ] {
+            assert_eq!(got(text), is(what, days, time), "{text}");
+        }
+    }
+
+    /// The examples PixelPerch itself shows in these languages.
+    #[test]
+    fn our_own_examples_are_understood() {
+        for (text, what) in [("周五交房租", "交房租"), ("週五交房租", "交房租"), ("金曜日に家賃を払う", "家賃を払う"), ("금요일 월세 내기", "월세 내기")] {
+            assert_eq!(got(text), is(what, 4, "9:00"), "{text}");
+        }
+        for text in ["明天下午3点", "明天下午3點", "明日15時", "내일 오후 3시"] {
+            assert_eq!(got(text), is("Reminder", 1, "15:00"), "{text}");
+        }
+    }
+
+    #[test]
+    fn asian_words_that_are_no_time_stay_words() {
+        for (text, what, days, time) in [
+            ("今晚8点明日方舟更新", "明日方舟更新", 0, "20:00"),
+            ("明天3点下午茶", "下午茶", 1, "15:00"),
+            ("3点20人开会", "20人开会", 0, "15:00"),
+            ("今晚8点看明天的比赛", "看明天的比赛", 0, "20:00"),
+            ("每周三下午3点打球", "每周三下午3点打球", 2, "15:00"),
+            ("明天一周三次的药", "一周三次的药", 1, "9:00"),
+            ("明日の3時間コース", "3時間コース", 1, "9:00"),
+        ] {
+            assert_eq!(got(text), is(what, days, time), "{text}");
+        }
+        for t in ["买牛奶", "早一点回家", "记住三点", "快一点", "上周三的会议", "一周三次", "看时间", "明日方舟", "3時間勉強", "3시간 공부", "牛乳を買う", "우유 사기"] {
+            assert_eq!(read(t, TODAY, now()), Err(Why::NoTime), "{t}");
+        }
+    }
+
+    #[test]
+    fn nothing_typed_in_asian_words_breaks_it() {
+        let pieces: Vec<char> = "明天后今晚早上下午前点點半刻分钟时時間间小个周週星期一二三十两月火日曜来の年号3125:： amp시반분요일오늘내후뒤 세열在每提醒我，开a".chars().collect();
+        let mut seed = 417u32;
+        for _ in 0..30_000 {
+            let mut next = |most: usize| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 8) as usize % most
+            };
+            let text: String = (0..next(14)).map(|_| pieces[next(pieces.len())]).collect();
+            if let Ok((what, at)) = read(&text, TODAY, now()) {
+                assert!(at > now() && !what.contains(GLUE), "{text}: {what}");
+            }
+        }
+    }
+
+    #[test]
+    fn full_width_digits_are_digits() {
+        assert_eq!(got("开会 １５：３０"), is("开会", 0, "15:30"));
+        assert_eq!(got("开会 tomorrow 15：30"), is("开会", 1, "15:30"));
+        // What isn't a time stays as it was typed.
+        assert_eq!(got("买ＡＢＣ！明天"), is("买ＡＢＣ！", 1, "9:00"));
     }
 
     #[test]

@@ -99,6 +99,8 @@ pub struct Painter<'a> {
     shapes: Option<Vec<Shape>>,
     /// The width the drawing is mirrored in, when it is.
     mirror: Option<f32>,
+    /// Where typing goes, if a box that has the keyboard was drawn.
+    cursor: Option<RectF>,
 }
 
 /// Sets `ctx` up for DIPs at `scale`. The surface may be an atlas: `offset`
@@ -140,7 +142,7 @@ fn draw_once<F: FnOnce(&mut Painter)>(
         place(&ctx, scale, offset);
         ctx.Clear(Some(&D2D1_COLOR_F::default()));
         let brush = ctx.CreateSolidColorBrush(&d2d_color(theme.text), None)?;
-        let mut p = Painter { ctx, theme, dwrite, cache, brush, shapes: None, mirror: None };
+        let mut p = Painter { ctx, theme, dwrite, cache, brush, shapes: None, mirror: None, cursor: None };
         f(&mut p);
         interop.EndDraw()
     }
@@ -296,6 +298,17 @@ impl Painter<'_> {
         self.set(c);
         let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r), radiusX: radius, radiusY: radius };
         unsafe { self.ctx.FillRoundedRectangle(&rr, &self.brush) }
+    }
+
+    /// The text cursor of a box that is typed in. Windows has to know its
+    /// place too (`ui::ime`), so it is kept as it shows, mirrored or not.
+    pub fn text_cursor(&mut self, r: RectF, c: Rgba) {
+        self.round_rect(r, r.w / 2.0, c);
+        self.cursor = Some(self.mirror.map_or(r, |w| mirror_x(r, w)));
+    }
+
+    pub fn take_cursor(&mut self) -> Option<RectF> {
+        self.cursor.take()
     }
 
     /// The outline of a rounded rectangle, `width` thick, just inside `r`.
@@ -679,7 +692,7 @@ pub mod shot {
             let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).unwrap();
             let (theme, cache) = (Theme::default(), TextCache::default());
             let brush = ctx.CreateSolidColorBrush(&d2d_color(theme.text), None).unwrap();
-            f(&mut Painter { ctx: ctx.clone(), theme: &theme, dwrite: &dwrite, cache: &cache, brush, shapes: None, mirror: None });
+            f(&mut Painter { ctx: ctx.clone(), theme: &theme, dwrite: &dwrite, cache: &cache, brush, shapes: None, mirror: None, cursor: None });
             ctx.EndDraw(None, None).unwrap();
             read.CopyFromBitmap(None, &target, None).unwrap();
             let map = read.Map(D2D1_MAP_OPTIONS_READ).unwrap();
@@ -861,6 +874,20 @@ mod tests {
         });
         let at = |x: usize| dot[(5 * W as usize + x) * 4 + 3];
         assert_eq!((at(5), at(W as usize - 5)), (0, 0xFF));
+    }
+
+    #[test]
+    fn the_text_cursor_is_kept_where_it_shows() {
+        let dev = shot::device();
+        let (r, white) = (RectF { x: 20.0, y: 4.0, w: 2.0, h: 14.0 }, Rgba(0xFF, 0xFF, 0xFF, 0xFF));
+        drawn(&dev, 1.0, (0, 0), &|p: &mut Painter| {
+            assert_eq!(p.take_cursor(), None);
+            p.text_cursor(r, white);
+            assert_eq!((p.take_cursor(), p.take_cursor()), (Some(r), None));
+            p.mirror(W as f32);
+            p.text_cursor(r, white);
+            assert_eq!(p.take_cursor(), Some(RectF { x: W as f32 - 22.0, ..r }));
+        });
     }
 
     #[test]

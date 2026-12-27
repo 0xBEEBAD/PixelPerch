@@ -17,7 +17,7 @@ About this PC	系統資訊
 Accent colour	強調色
 Accessibility	協助工具
 Activation	啟用
-Add a time, like 6pm or tomorrow	請加上時間，例如 6pm 或 tomorrow
+Add a time, like 6pm or tomorrow	請加上時間，例如「明天下午3點」
 Airplane mode	飛航模式
 All	全部
 All apps	所有應用程式
@@ -721,7 +721,7 @@ None. Use the button on a clipboard item to skip its app.	暫無。在剪貼簿�
 Ready to paste; each one is saved in your Screenshots folder too	可直接貼上；每張也會儲存在“螢幕截圖”資料夾中
 Without it, right-click the island for Settings and Quit	關閉後，在靈動島上按右鍵即可開啟設定或結束程式
 AI apps on this PC, a website, or any program	此電腦上的 AI 應用程式、網站或任何程式
-Add a task, e.g. Pay rent friday	新增待辦，例如：交房租 18:00
+Add a task, e.g. Pay rent friday	新增待辦，例如：週五交房租
 Add your own	新增你自己的
 Apps show up here once they play something.	應用程式播放內容後會顯示在這裡。
 Assistants	助手

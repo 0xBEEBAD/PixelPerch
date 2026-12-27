@@ -212,7 +212,7 @@ impl Field {
             let x = if ltr_in_rtl { r.x - 1.0 } else { caret_x(r.x, r.w, tw) };
             let caret = RectF { x, y: r.y + (r.h - CARET_H) / 2.0, w: 1.5, h: CARET_H };
             let c = p.theme.text;
-            p.round_rect(caret, 0.75, c);
+            p.text_cursor(caret, c);
         }
     }
 }

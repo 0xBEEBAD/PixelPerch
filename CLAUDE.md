@@ -571,8 +571,9 @@ Since then, work follows GitHub issues: each fix is its own commit naming the
 issue, the issue is closed with "coming in the next update", and releases
 gather several days of fixes.
 
-Latest release: 1.4.0 (2026-12-22), the most stable one so far, and the first for
-Windows 10 and ARM64; its list is further down. The one before was 1.3.0
+Latest release: 1.4.1 (2026-12-27): two security fixes, over 30 bugs, and the
+Recycle Bin on the dock; its list is further down, as is that of 1.4.0
+(2026-12-22), the first for Windows 10 and ARM64. The one before was 1.3.0
 (2026-12-16), about 2.9 MB instead of 5.2. New in 1.3.0, and where it is:
 
 - **Opacity** (`[island] opacity`, 20 to 100): `Theme::with_opacity`. One the
@@ -643,7 +644,20 @@ New in 1.4.0 (2026-12-22):
   #210, #211, #215, #217, #234, #235 (#209), #236, #244, #247, #248, #253, #263, #268, #270,
   #272, #273, #275, #277, #279, #284, #285, #304.
 
-Coming in 1.4.1 (committed locally after 1.4.0, pushed with the next release):
+Coming in 1.4.2 (committed locally after 1.4.1, pushed with the next release):
+
+- **Typing with a composing keyboard** (#417): `ui/ime.rs` tells Windows where the
+  drawn text cursor is (`Painter::text_cursor`, taken in `redraw`), in three ways,
+  because keyboards differ: Windows' own cursor (never shown), the place of the
+  list, and the answer to WM_IME_REQUEST. While something is composed the place
+  stays, so that the list doesn't jump. A box with a cursor of its own must draw it
+  with `text_cursor`, not `round_rect`.
+- **Times in Chinese, Japanese and Korean** (#417): `calendar/glued.rs` puts the
+  first day and the first time into the English words that `words.rs` reads.
+  Names that only look like times are in `NOT_TIMES`. "三点" by itself can be "three
+  points", so without a day, a part of the day or 半/分/钟 it is no time.
+
+New in 1.4.1 (2026-12-27):
 
 - **Security, from two private advisories** (GHSA-grp4-h77j-fgxm and
   GHSA-rfh6-5x47-2vq6). Name neither in public before the release; publish
