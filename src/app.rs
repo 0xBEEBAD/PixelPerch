@@ -693,8 +693,8 @@ impl App {
         if want {
             self.caps_registered = sources::register_caps_lock(self.hwnd()).is_ok();
         } else {
-            sources::unregister_caps_lock();
-            self.caps_registered = false;
+            // Refused: still listening, and the next call tries again.
+            self.caps_registered = sources::unregister_caps_lock().is_err();
         }
     }
 

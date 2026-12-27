@@ -224,11 +224,9 @@ pub fn register_caps_lock(hwnd: HWND) -> Result<()> {
 }
 
 /// Stops raw keyboard input (caps lock popups turned off).
-pub fn unregister_caps_lock() {
+pub fn unregister_caps_lock() -> Result<()> {
     let dev = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x06, dwFlags: RIDEV_REMOVE, hwndTarget: HWND::default() };
-    unsafe {
-        let _ = RegisterRawInputDevices(&[dev], size_of::<RAWINPUTDEVICE>() as u32);
-    }
+    unsafe { RegisterRawInputDevices(&[dev], size_of::<RAWINPUTDEVICE>() as u32) }
 }
 
 /// From `WM_INPUT`: on a Caps Lock key release, the new caps lock state.
