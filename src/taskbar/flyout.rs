@@ -152,10 +152,19 @@ pub fn menu_max_height(anchor: RectI, monitor: RectI, scale: f32, side: Side) ->
     (px as f32 / scale - 2.0 * GAP).max(0.0)
 }
 
-/// Trims Jump List `sections` (`(item_count, is_tasks, has_header)`) so the menu fits
+/// What a Jump List section has, for `fit_jump_sections`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JumpKind {
+    Pinned,
+    Tasks,
+    Other,
+}
+
+/// Trims Jump List `sections` (`(item_count, kind, has_header)`) so the menu fits
 /// within `max_h` DIP alongside `fixed_items`. Drops lines from the longest
-/// non-Tasks section first, dropping Tasks only when nothing else remains.
-pub fn fit_jump_sections(sections: &[(usize, bool, bool)], fixed_items: usize, max_h: f32) -> Vec<usize> {
+/// section first, where what is pinned counts as half as long (#411), and
+/// drops Tasks only when nothing else remains.
+pub fn fit_jump_sections(sections: &[(usize, JumpKind, bool)], fixed_items: usize, max_h: f32) -> Vec<usize> {
     let mut keep: Vec<usize> = sections.iter().map(|s| s.0).collect();
     let total_h = |k: &[usize]| -> f32 {
         let mut jump_h = 0.0;
@@ -169,8 +178,8 @@ pub fn fit_jump_sections(sections: &[(usize, bool, bool)], fixed_items: usize, m
     while total_h(&keep) > max_h {
         let longest = |tasks: bool| {
             (0..keep.len())
-                .filter(|&i| sections[i].1 == tasks && keep[i] > 0)
-                .max_by_key(|&i| (keep[i], i))
+                .filter(|&i| (sections[i].1 == JumpKind::Tasks) == tasks && keep[i] > 0)
+                .max_by_key(|&i| (if sections[i].1 == JumpKind::Pinned { keep[i] } else { 2 * keep[i] }, i))
         };
         let Some(i) = longest(false).or_else(|| longest(true)) else { break };
         keep[i] -= 1;
@@ -453,7 +462,8 @@ mod tests {
 
     #[test]
     fn fit_jump_sections_drops_longest_non_tasks_first_and_tasks_last() {
-        let sections = [(5, false, true), (5, false, true), (2, true, true)];
+        use JumpKind::{Other, Pinned, Tasks};
+        let sections = [(5, Other, true), (5, Other, true), (2, Tasks, true)];
         // Full height: 12 + 3*32 + 3*(26+9) + 12*32 = 12 + 96 + 105 + 384 = 597
         assert_eq!(fit_jump_sections(&sections, 3, 600.0), vec![5, 5, 2], "fits");
         assert_eq!(fit_jump_sections(&sections, 3, 505.0), vec![4, 3, 2], "lower longest non-tasks trimmed first");
@@ -463,9 +473,15 @@ mod tests {
         assert_eq!(fit_jump_sections(&sections, 3, 100.0), vec![0, 0, 0], "all trimmed on tiny space");
 
         // Headerless section omits MENU_HEADER_H (26): 12 + 3*32 + (9 + 2*32) = 181
-        let headerless = [(2, false, false)];
+        let headerless = [(2, Other, false)];
         assert_eq!(fit_jump_sections(&headerless, 3, 181.0), vec![2], "headerless height skips header row");
         assert_eq!(fit_jump_sections(&headerless, 3, 180.0), vec![1]);
+
+        // Pinned folders give way last, but don't push the rest out.
+        let pinned = [(12, Pinned, true), (5, Other, true)];
+        assert_eq!(fit_jump_sections(&pinned, 3, 722.0), vec![12, 5], "fits");
+        assert_eq!(fit_jump_sections(&pinned, 3, 600.0), vec![9, 4]);
+        assert_eq!(fit_jump_sections(&pinned, 3, 400.0), vec![4, 2]);
     }
 
     #[test]

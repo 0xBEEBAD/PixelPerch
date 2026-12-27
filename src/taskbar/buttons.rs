@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::bar::{BarHit, ICON, TaskCell};
-use super::flyout::{self, Flyout, FlyoutKind, MenuOf, MenuRowKind, RowHit};
+use super::flyout::{self, Flyout, FlyoutKind, JumpKind, MenuOf, MenuRowKind, RowHit};
 use super::geometry;
 use super::jumplist::{self, JumpAction};
 use super::pins::{self, PinTarget};
@@ -657,10 +657,17 @@ impl Host {
         let closable = group.windows.iter().filter(|w| !winwatch::is_administrators(**w)).count();
         let base_lines = task_lines(group.pin.is_some(), closable, windows_offers_end_task());
         let fixed_items = 1 + base_lines.len();
-        let section_meta: Vec<(usize, bool, bool)> = jl
+        let section_meta: Vec<(usize, JumpKind, bool)> = jl
             .sections
             .iter()
-            .map(|s| (s.items.len(), s.title == "Tasks", !s.title.is_empty()))
+            .map(|s| {
+                let kind = match s.title.as_str() {
+                    jumplist::PINNED => JumpKind::Pinned,
+                    jumplist::TASKS => JumpKind::Tasks,
+                    _ => JumpKind::Other,
+                };
+                (s.items.len(), kind, !s.title.is_empty())
+            })
             .collect();
         let keep = if let Some(a) = anchor {
             let max_h = flyout::menu_max_height(a, self.bars[i].monitor.rect, self.bars[i].monitor.scale, self.bars[i].side);
