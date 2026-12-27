@@ -269,8 +269,39 @@ fn user_is_pressing() -> bool {
     [VK_LBUTTON, VK_MENU, VK_TAB].into_iter().any(|k| unsafe { GetAsyncKeyState(i32::from(k.0)) } < 0)
 }
 
+/// Whether `size`, of a window that isn't maximised, is all of `screen`.
+fn covers(size: (i32, i32), screen: (i32, i32), maximised: bool) -> bool {
+    !maximised && size.0 >= screen.0 && size.1 >= screen.1
+}
+
+/// Whether `hwnd` is minimised and fills its whole screen once it is back: a
+/// fullscreen game that minimised itself.
+fn comes_back_fullscreen(hwnd: HWND) -> bool {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED};
+    let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: plain queries; a window that is gone fails them.
+    let known = unsafe {
+        IsIconic(hwnd).as_bool()
+            && GetWindowPlacement(hwnd, &mut p).is_ok()
+            && GetMonitorInfoW(MonitorFromRect(&p.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mut m).as_bool()
+    };
+    let size = |r: RECT| (r.right - r.left, r.bottom - r.top);
+    known && covers(size(p.rcNormalPosition), size(m.rcMonitor), p.flags.contains(WPF_RESTORETOMAXIMIZED))
+}
+
 fn bring_forward(h: isize) {
     let hwnd = HWND(h as *mut _);
+    // A fullscreen game comes back as with Alt+Tab: in front first, and then
+    // it opens itself. Opened from here, one was told it is active before it
+    // was in front, and no longer kept the mouse on its screen (#405).
+    if comes_back_fullscreen(hwnd) && shell_panel_in_front().is_none() {
+        unsafe { SwitchToThisWindow(hwnd, true) };
+        if wait_until(|| unsafe { GetForegroundWindow() } == hwnd) {
+            return;
+        }
+    }
     unsafe {
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -555,6 +586,14 @@ pub fn stop(hwnd: HWND) {
 mod tests {
     use super::*;
     use crate::taskbar::tasks::TaskList;
+
+    #[test]
+    fn only_a_window_that_covers_the_whole_screen_comes_back_as_a_game() {
+        assert!(covers((2560, 1440), (2560, 1440), false));
+        assert!(covers((2562, 1442), (2560, 1440), false), "with a frame outside the screen");
+        assert!(!covers((2560, 1392), (2560, 1440), false), "a taskbar's room is left");
+        assert!(!covers((2560, 1440), (2560, 1440), true), "a maximised window is no game");
+    }
 
     #[test]
     fn a_fullscreen_app_given_the_front_back_makes_way_once() {
