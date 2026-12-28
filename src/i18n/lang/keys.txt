@@ -465,9 +465,9 @@ Paused
 Permission wasn't given
 Photos
 Pick an area or a window, from any app
-Pin to Start
 Pin lyrics
 Pin lyrics over maximised windows
+Pin to Start
 Pin to taskbar
 Pinned
 Pinned items are always kept
