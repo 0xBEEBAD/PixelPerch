@@ -638,11 +638,9 @@ impl Launcher {
                 true
             }
             other => {
-                let (apps, icon) = (matches!(other, News::Apps(_)), matches!(other, News::Icon { .. }));
-                if let News::Icon { of, pixels, .. } = &other
-                    && let Some(c) = scenery::shade_of(pixels)
-                {
-                    self.shades.insert(of.clone(), c);
+                let (apps, icon) = (matches!(other, News::Apps(_)), matches!(other, News::Icons(_)));
+                if let News::Icons(all) = &other {
+                    self.shades.extend(all.iter().filter_map(|i| Some((i.of.clone(), scenery::shade_of(&i.pixels)?))));
                 }
                 let changed = self.with_search(dev, hwnd, |s, ctx| s.on_event(&AppEvent::DockSearch(other), ctx));
                 if apps {

@@ -89,8 +89,16 @@ pub enum News {
     Account { account: crate::taskbar::launcher::account::Account, picture: Option<crate::taskbar::launcher::account::Picture> },
     /// For the dock's Start: the desktop's picture, when it is another one.
     Scenery { seen: crate::taskbar::launcher::scenery::Seen, picture: crate::taskbar::launcher::account::Picture },
-    /// An icon's pixels (premultiplied BGRA), by what it belongs to.
-    Icon { of: String, size: (u32, u32), pixels: Vec<u8> },
+    /// Icons that were read soon after one another.
+    Icons(Vec<IconRead>),
+}
+
+/// An icon's pixels (premultiplied BGRA), by what it belongs to.
+#[derive(Clone, Debug)]
+pub struct IconRead {
+    pub of: String,
+    pub size: (u32, u32),
+    pub pixels: Vec<u8>,
 }
 
 /// Most results kept.

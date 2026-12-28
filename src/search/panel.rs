@@ -19,7 +19,7 @@ use crate::layout::RectF;
 use crate::log;
 use crate::net::url_encode;
 use crate::panels::{Ctx, Panel, PanelId};
-use crate::render::sheet::{Picture, Sheets};
+use crate::render::sheet::{Picture, together};
 use crate::taskbar::{pins, winwatch};
 use crate::ui::field::Field;
 use crate::ui::hit::{Action, HitRegion};
@@ -201,7 +201,6 @@ pub struct SearchPanel {
     seen: usize,
     rows: usize,
     icons: HashMap<String, Picture>,
-    sheets: Sheets,
     icons_asked: HashSet<String>,
     /// The open windows of the apps found, by app id, while Search is open.
     windows: HashMap<String, Open>,
@@ -674,7 +673,6 @@ impl SearchPanel {
         let Some(shell) = &self.shell else { return };
         if self.icons.len() > self.place.most_icons() {
             self.icons.clear();
-            self.sheets.tidy();
             self.icons_asked.clear();
         }
         for of in self.found.iter().filter_map(|f| icon_of(&f.target)) {
@@ -965,12 +963,13 @@ impl Panel for SearchPanel {
             }
             // For Start, which asked.
             News::Names(_) | News::Added(_) | News::Account { .. } | News::Scenery { .. } => return false,
-            News::Icon { of, size, pixels } => match self.sheets.add(ctx.dev, self.place.icon_px() as u32, size.0, size.1, pixels) {
-                Ok(pic) => {
-                    self.icons.insert(of.clone(), pic);
+            News::Icons(all) => {
+                let pixels: Vec<_> = all.iter().map(|i| (i.size.0, i.size.1, i.pixels.as_slice())).collect();
+                match together(ctx.dev, &pixels) {
+                    Ok(pics) => self.icons.extend(all.iter().map(|i| i.of.clone()).zip(pics)),
+                    Err(e) => log::debug(&format!("search icons failed: {e}")),
                 }
-                Err(e) => log::debug(&format!("search icon failed: {e}")),
-            },
+            }
         }
         true
     }

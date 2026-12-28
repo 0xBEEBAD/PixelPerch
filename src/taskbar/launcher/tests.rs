@@ -847,7 +847,7 @@ fn many_changes_between_two_frames_are_drawn_once() {
     assert!(l.take_mark(Part::Main), "and shrink once");
     // An icon that comes while frames do waits for the next.
     l.waits = false;
-    let icon = News::Icon { of: "x".into(), size: (1, 1), pixels: vec![0, 0, 255, 255] };
+    let icon = News::Icons(vec![crate::search::IconRead { of: "x".into(), size: (1, 1), pixels: vec![0, 0, 255, 255] }]);
     l.take_news(icon, &dev, HWND::default());
     assert!(l.take_mark(Part::Main) && !l.take_mark(Part::Field), "the field has no icons");
 }
