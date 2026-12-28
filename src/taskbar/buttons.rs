@@ -361,6 +361,15 @@ impl OpenFlyout {
         OpenFlyout { flyout, bar, anchor, rows: Vec::new(), items: Vec::new(), menu_width: flyout::MENU_W, hover: None, tracking: false, tray }
     }
 
+    /// Start or Search, whose content is `Host::launcher`.
+    pub fn launcher(flyout: Flyout, bar: usize, anchor: RectI) -> OpenFlyout {
+        OpenFlyout { flyout, bar, anchor, rows: Vec::new(), items: Vec::new(), menu_width: flyout::MENU_W, hover: None, tracking: false, tray: Vec::new() }
+    }
+
+    pub(super) fn is_launcher(&self) -> bool {
+        matches!(self.flyout.kind, FlyoutKind::Start | FlyoutKind::Search)
+    }
+
     fn is_menu(&self) -> bool {
         matches!(self.flyout.kind, FlyoutKind::Menu(_))
     }
@@ -1089,7 +1098,7 @@ impl Host {
     }
 
     /// Lets a closed flyout shrink and fade before its window goes.
-    fn fade(&mut self, f: Flyout) {
+    fn fade(&mut self, mut f: Flyout) {
         f.fade_out();
         self.fading.push(f);
         if let Some(b) = self.bars.first() {
@@ -1111,6 +1120,9 @@ impl Host {
 
     /// Messages for the open flyout's window.
     pub(super) fn on_flyout(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+        if self.flyout.as_ref().is_some_and(OpenFlyout::is_launcher) {
+            return self.on_launcher(msg, wp, lp);
+        }
         let overflow = self.flyout.as_ref().is_some_and(OpenFlyout::is_overflow);
         let icon_at = |f: &OpenFlyout| {
             let (px, py) = point(lp);

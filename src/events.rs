@@ -47,6 +47,8 @@ pub const WM_APP_GPU_LOST: u32 = WM_APP + 16;
 pub const WM_APP_BIN: u32 = WM_APP + 17;
 /// Whether the Recycle Bin has anything in it (wParam).
 pub const WM_APP_BIN_FULL: u32 = WM_APP + 18;
+/// The Windows key or Win+S, for the dock's own Start or Search (wParam).
+pub const WM_APP_LAUNCHER: u32 = WM_APP + 19;
 
 #[derive(Debug)]
 pub enum AppEvent {
@@ -109,6 +111,10 @@ pub enum AppEvent {
     OpenControls,
     /// Found by the Search tab's background threads.
     Search(crate::search::News),
+    /// The same for the dock's own Search and Start.
+    DockSearch(crate::search::News),
+    /// Something was opened from them, or Esc was pressed: they close.
+    CloseDockSearch,
     /// A file was loaded for the preview.
     Preview(crate::preview::News),
     /// For the Tools tab.

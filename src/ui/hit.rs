@@ -22,6 +22,8 @@ pub enum Action {
     Widget(crate::widgets::panel::WidgetAction),
     Wall(crate::wallpaper::panel::WallAction),
     Search(crate::search::panel::SearchAction),
+    /// In the dock's own Start.
+    Start(crate::taskbar::launcher::StartAction),
     Tool(crate::tools::panel::ToolAction),
     Shelf(crate::shelf::panel::ShelfAction),
     Time(crate::screentime::panel::TimeAction),

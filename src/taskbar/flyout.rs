@@ -25,6 +25,7 @@ use crate::layout::{RectF, RectI};
 use crate::monitors::MonitorInfo;
 use crate::render::device::RenderDevice;
 use crate::render::island::IslandVisual;
+use crate::render::panes::Panes;
 use crate::ui::painter::{Painter, TextCache, draw_on};
 
 pub const CLASS: PCWSTR = w!("PixelPerchFlyout");
@@ -60,6 +61,9 @@ pub enum FlyoutKind {
     Windows(String),
     Menu(MenuOf),
     TrayOverflow,
+    /// The dock's own Start and Search (`launcher`).
+    Start,
+    Search,
 }
 
 /// Which menu a flyout is.
@@ -260,6 +264,12 @@ fn register_class() {
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // Start and Search take Esc themselves: it can also close a menu in them.
+    if msg == WM_KEYDOWN
+        && let Some(r) = super::route(hwnd, msg, wp, lp)
+    {
+        return r;
+    }
     let close = match msg {
         WM_ACTIVATE => (wp.0 & 0xFFFF) as u32 == WA_INACTIVE,
         WM_KEYDOWN => wp.0 as u16 == VK_ESCAPE.0,
@@ -281,15 +291,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
 }
 
+/// A hidden window at `r` (screen px) that may show a blur of what is behind.
+fn window(r: RectI) -> Result<HWND> {
+    let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP;
+    let on = BOOL(1);
+    unsafe {
+        let hwnd = CreateWindowExW(ex, CLASS, w!("PixelPerch flyout"), WS_POPUP, r.left, r.top, r.width(), r.height(), None, None, Some(GetModuleHandleW(None)?.into()), None)?;
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, (&on as *const BOOL).cast(), size_of::<BOOL>() as u32);
+        Ok(hwnd)
+    }
+}
+
 pub struct Flyout {
     pub hwnd: HWND,
     pub kind: FlyoutKind,
-    visual: IslandVisual,
+    visual: Glass,
     scale: f32,
     /// Its size (DIP).
     pub size: (f32, f32),
     /// Where it grows from and shrinks back to (px, from its corner).
     origin: Vector2,
+}
+
+/// What a flyout is made of.
+enum Glass {
+    /// One sheet, as large as it.
+    Sheet(IslandVisual),
+    /// Several pieces with room between them (Start and Search).
+    Pieces(Panes),
 }
 
 impl Flyout {
@@ -305,28 +334,9 @@ impl Flyout {
             geometry::flyout_rect(anchor, w, h, mon.rect, gap, side)
         };
         let (ox, oy) = pop_origin(r, anchor);
-        let hwnd = unsafe {
-            CreateWindowExW(
-                WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP,
-                CLASS,
-                w!("PixelPerch flyout"),
-                WS_POPUP,
-                r.left,
-                r.top,
-                w,
-                h,
-                None,
-                None,
-                Some(GetModuleHandleW(None)?.into()),
-                None,
-            )?
-        };
+        let hwnd = window(RectI { left: r.left, top: r.top, right: r.left + w, bottom: r.top + h })?;
         // From here, a failure destroys the window.
         let built = (|| {
-            let on = BOOL(1);
-            unsafe {
-                let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, (&on as *const BOOL).cast(), size_of::<BOOL>() as u32);
-            }
             let mut visual = IslandVisual::new(dev, hwnd)?;
             visual.set_pace(super::pace());
             visual.set_theme(theme)?;
@@ -336,7 +346,7 @@ impl Flyout {
             Ok(visual)
         })();
         match built {
-            Ok(visual) => Ok(Flyout { hwnd, kind, visual, scale: s, size: size_dip, origin: Vector2 { x: ox, y: oy } }),
+            Ok(visual) => Ok(Flyout { hwnd, kind, visual: Glass::Sheet(visual), scale: s, size: size_dip, origin: Vector2 { x: ox, y: oy } }),
             Err(e) => {
                 unsafe {
                     let _ = DestroyWindow(hwnd);
@@ -346,9 +356,50 @@ impl Flyout {
         }
     }
 
+    /// A hidden window at `rect` (screen px) for `n` pieces of glass, none of
+    /// which shows yet; they leave towards `anchor`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn pieces(dev: &RenderDevice, theme: &Theme, kind: FlyoutKind, rect: RectI, anchor: RectI, scale: f32, size: (f32, f32), n: usize) -> Result<Flyout> {
+        register_class();
+        let hwnd = window(rect)?;
+        match Panes::new(dev, hwnd, n, theme, super::pace()) {
+            Ok(panes) => {
+                let origin = Vector2 { x: (anchor.left + anchor.right) as f32 / 2.0 - rect.left as f32, y: (anchor.top + anchor.bottom) as f32 / 2.0 - rect.top as f32 };
+                Ok(Flyout { hwnd, kind, visual: Glass::Pieces(panes), scale, size, origin })
+            }
+            Err(e) => {
+                unsafe {
+                    let _ = DestroyWindow(hwnd);
+                }
+                Err(e)
+            }
+        }
+    }
+
+    pub fn glass(&mut self) -> Option<&mut Panes> {
+        match &mut self.visual {
+            Glass::Pieces(p) => Some(p),
+            Glass::Sheet(_) => None,
+        }
+    }
+
     /// Paints the content (DIP coordinates from the flyout's corner).
     pub fn draw(&self, dev: &RenderDevice, text: &TextCache, theme: &Theme, f: impl FnOnce(&mut Painter)) -> Result<()> {
-        draw_on(self.visual.content_surface(), &dev.dwrite, text, theme, self.scale, |p| {
+        let Glass::Sheet(visual) = &self.visual else { return Ok(()) };
+        draw_on(visual.content_surface(), &dev.dwrite, text, theme, self.scale, |p| {
+            if crate::i18n::rtl() {
+                p.mirror(self.size.0);
+            }
+            f(p);
+        })
+    }
+
+    /// Paints piece `i`, in the same coordinates.
+    pub fn draw_piece(&self, i: usize, dev: &RenderDevice, text: &TextCache, theme: &Theme, f: impl FnOnce(&mut Painter)) -> Result<()> {
+        let Glass::Pieces(panes) = &self.visual else { return Ok(()) };
+        let (surface, corner) = panes.surface(i);
+        draw_on(surface, &dev.dwrite, text, theme, self.scale, |p| {
+            p.look_at(corner.0 / self.scale, corner.1 / self.scale);
             if crate::i18n::rtl() {
                 p.mirror(self.size.0);
             }
@@ -359,7 +410,9 @@ impl Flyout {
     /// Shows it, springing out of its button, and takes focus so a click
     /// elsewhere closes it.
     pub fn show(&self) {
-        if let Err(e) = self.visual.pop(self.origin, true) {
+        if let Glass::Sheet(visual) = &self.visual
+            && let Err(e) = visual.pop(self.origin, true)
+        {
             crate::log::debug(&format!("taskbar flyout animation failed: {e}"));
         }
         unsafe {
@@ -370,9 +423,14 @@ impl Flyout {
 
     /// Shrinks it back toward its button and fades it out; the owner drops
     /// it once that is over (`FADE_MS`).
-    pub fn fade_out(&self) {
-        if let Err(e) = self.visual.pop(self.origin, false) {
-            crate::log::debug(&format!("taskbar flyout animation failed: {e}"));
+    pub fn fade_out(&mut self) {
+        match &mut self.visual {
+            Glass::Pieces(panes) => panes.leave((self.origin.x, self.origin.y)),
+            Glass::Sheet(visual) => {
+                if let Err(e) = visual.pop(self.origin, false) {
+                    crate::log::debug(&format!("taskbar flyout animation failed: {e}"));
+                }
+            }
         }
     }
 
@@ -382,7 +440,8 @@ impl Flyout {
         let px = r.map(|r| self.shown_at(r)).map(|r| RectF { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s });
         let c = Rgba(theme.text.0, theme.text.1, theme.text.2, HOVER_ALPHA);
         // Like Windows' menus, the row lights up under the pointer at once.
-        if let Err(e) = self.visual.set_highlight_now(px, HOVER_RADIUS * s, c) {
+        let Glass::Sheet(visual) = &mut self.visual else { return };
+        if let Err(e) = visual.set_highlight_now(px, HOVER_RADIUS * s, c) {
             crate::log::debug(&format!("taskbar flyout hover failed: {e}"));
         }
     }

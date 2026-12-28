@@ -12,6 +12,7 @@ pub mod shell;
 
 use std::collections::HashMap;
 
+use crate::events::AppEvent;
 use crate::i18n::{Lang, fold, tr, trf};
 use pages::{PAGES, TOOLS};
 
@@ -68,8 +69,11 @@ impl Found {
     }
 }
 
+/// Whom the news is for: the island's Search or the dock's.
+pub type Tell = fn(News) -> AppEvent;
+
 /// News from the background.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum News {
     Apps(Vec<AppItem>),
     /// Paths for question number `asked`, newest first; `None` when Windows'
@@ -77,6 +81,12 @@ pub enum News {
     Files { asked: u64, paths: Option<Vec<String>> },
     /// The open windows of apps, by app id.
     Windows(Vec<(String, running::Open)>),
+    /// What entries of the dock's list of pins are called, as Start shows them.
+    Names(Vec<(String, String)>),
+    /// For the dock's Start: whose PC this is.
+    Account { account: crate::taskbar::launcher::account::Account, picture: Option<crate::taskbar::launcher::account::Picture> },
+    /// For the dock's Start: the desktop's picture, when it is another one.
+    Scenery { seen: crate::taskbar::launcher::scenery::Seen, picture: crate::taskbar::launcher::account::Picture },
     /// An icon's pixels (premultiplied BGRA), by what it belongs to.
     Icon { of: String, size: (u32, u32), pixels: Vec<u8> },
 }

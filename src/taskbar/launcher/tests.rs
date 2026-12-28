@@ -1,0 +1,430 @@
+use windows::Win32::Foundation::HWND;
+
+use super::*;
+use crate::ui::painter::Painter;
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+fn launcher(what: What, pins: &[&str]) -> Launcher {
+    let (tx, _rx) = EventSender::new(HWND::default());
+    let mut l = Launcher::new(&Config::default(), &tx);
+    l.what = what;
+    l.pins = names(pins);
+    l.dock = names(pins);
+    l.animate = false;
+    l.can = power::Can { sleep: true, standby: false, hibernate: true };
+    l
+}
+
+#[test]
+fn a_store_app_has_no_run_as_administrator() {
+    use AppCmd::*;
+    assert_eq!(commands("shell:AppsFolder\\Microsoft.Paint_8wekyb3d8bbwe!App", None, false), [Open, Pin, ToDock, Uninstall]);
+    assert_eq!(commands("shell:AppsFolder\\Chrome", Some(2), true), [Open, AsAdmin, Unpin, ToFront, OffDock, Uninstall]);
+    assert_eq!(commands("C:\\Tools\\a.exe", Some(0), false), [Open, AsAdmin, Unpin, ToDock, Uninstall], "the first is in front already");
+}
+
+#[test]
+fn a_pin_moves_to_where_it_is_dragged() {
+    let l = names(&["a", "b", "c", "d"]);
+    assert_eq!(moved(&l, 0, 2), ["b", "c", "a", "d"]);
+    assert_eq!(moved(&l, 3, 0), ["d", "a", "b", "c"]);
+    assert_eq!(moved(&l, 1, 9), ["a", "c", "d", "b"]);
+    assert_eq!(moved(&l, 7, 0), l);
+}
+
+#[test]
+fn esc_goes_back_a_step_at_a_time() {
+    let mut l = launcher(What::Start, &["a"]);
+    l.go(View::Apps);
+    l.open_card(Card::Power);
+    assert_eq!(l.back().todo, None);
+    assert!(l.card.is_none());
+    assert_eq!(l.back().todo, None);
+    assert_eq!(l.view, View::Home);
+    assert_eq!(l.back().todo, Some(Todo::Close));
+}
+
+/// What a click at the middle of `a`, in `part`, would hit.
+fn on_top(l: &Launcher, part: Part, a: &StartAction) -> Option<Action> {
+    let r = l.rect_of(&(part, Action::Start(a.clone())))?;
+    l.under(r.x + r.w / 2.0, r.y + r.h / 2.0).map(|u| u.1)
+}
+
+fn has(l: &Launcher, part: Part, a: StartAction) -> bool {
+    on_top(l, part, &a) == Some(Action::Start(a))
+}
+
+/// Draws all of `l` over a made-up desktop, with real icons of Windows' own
+/// programs; twice, as what is lit is known only from the first.
+fn shot(name: &str, l: &mut Launcher) {
+    shot_with(name, l, |_| {});
+}
+
+fn shot_with(name: &str, l: &mut Launcher, ready: impl Fn(&mut Launcher)) {
+    use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT};
+    use windows::Win32::Graphics::Direct2D::D2D1_BITMAP_PROPERTIES1;
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
+    }
+    let size = l.size;
+    crate::ui::painter::shot::take(name, size.0 as u32, size.1 as u32, |p: &mut Painter| {
+        let mut all = Vec::new();
+        for (_, e) in PROGRAMS {
+            let Ok((w, h, px)) = crate::taskbar::icons::icon_pixels(e, 64) else { continue };
+            if let Some(c) = scenery::shade_of(&px) {
+                l.shades.insert(e.to_string(), c);
+                l.shades.insert(format!("shell:AppsFolder\\{e}"), c);
+            }
+            let how = D2D1_BITMAP_PROPERTIES1 { pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, ..Default::default() };
+            if let Ok(b) = unsafe { p.ctx.CreateBitmap(D2D_SIZE_U { width: w, height: h }, Some(px.as_ptr().cast()), w * 4, &how) } {
+                all.push((e.to_string(), b.clone()));
+                all.push((format!("shell:AppsFolder\\{e}"), b));
+            }
+        }
+        l.search.filled(l.search.apps().to_vec(), all, &[]);
+        let desktop = crate::ui::painter::shot::landscape(p, 1280, 800, 0);
+        l.wall = Some(crate::ui::painter::shot::landscape(p, 1280, 400, 1));
+        if l.media.is_some() {
+            l.art = Some(crate::render::image::Art { bitmap: crate::ui::painter::shot::landscape(p, 420, 420, 2), accent: Some(Rgba(0xF2, 0x9A, 0x5B, 0xFF)) });
+        }
+        for _ in 0..2 {
+            ready(l);
+            p.image(&desktop, RectF { x: 0.0, y: 0.0, w: size.0, h: size.1 }, 0.0);
+            for (part, (r, radius)) in l.arrange() {
+                let back = l.in_front().is_some_and(|f| f != part);
+                p.moved(if back { 0.5 } else { 1.0 }, (0.0, 0.0), 1.0, (0.0, 0.0), |p| {
+                    let t = p.theme.tint;
+                    p.round_rect(r, radius, Rgba(t.0, t.1, t.2, 0xEC));
+                    l.draw_part(p, part, (r, radius));
+                });
+            }
+        }
+    });
+}
+
+/// Windows' own programs, for pictures.
+const PROGRAMS: [(&str, &str); 14] = [
+    ("File Explorer", "C:\\Windows\\explorer.exe"),
+    ("Notepad", "C:\\Windows\\System32\\notepad.exe"),
+    ("Calculator", "C:\\Windows\\System32\\calc.exe"),
+    ("Command Prompt", "C:\\Windows\\System32\\cmd.exe"),
+    ("Registry Editor", "C:\\Windows\\regedit.exe"),
+    ("Task Manager", "C:\\Windows\\System32\\Taskmgr.exe"),
+    ("Character Map", "C:\\Windows\\System32\\charmap.exe"),
+    ("Control Panel", "C:\\Windows\\System32\\control.exe"),
+    ("Disk Cleanup", "C:\\Windows\\System32\\cleanmgr.exe"),
+    ("Magnifier", "C:\\Windows\\System32\\Magnify.exe"),
+    ("On-Screen Keyboard", "C:\\Windows\\System32\\osk.exe"),
+    ("Resource Monitor", "C:\\Windows\\System32\\perfmon.exe"),
+    ("Remote Desktop Connection", "C:\\Windows\\System32\\mstsc.exe"),
+    ("Steps Recorder", "C:\\Windows\\System32\\msinfo32.exe"),
+];
+
+fn sample(what: What) -> Launcher {
+    let entries: Vec<&str> = PROGRAMS.iter().map(|p| p.1).collect();
+    let mut l = launcher(what, &entries);
+    l.names = PROGRAMS.iter().map(|(n, e)| (e.to_string(), n.to_string())).collect();
+    let more = ["7-Zip", "Audacity", "Blender", "Calendar", "Camera", "Discord", "Edge", "Firefox", "GIMP", "Inkscape", "Maps", "OBS Studio", "Paint", "Photos", "Settings", "Spotify", "Terminal", "VLC", "Weather"];
+    let own = PROGRAMS.iter().map(|(n, e)| AppItem { name: n.to_string(), id: e.to_string() });
+    let apps = more.iter().map(|n| AppItem { name: n.to_string(), id: n.to_lowercase() }).chain(own).collect();
+    let file = |n: &str, d: &str| Found { name: n.into(), detail: d.into(), target: Target::File(format!("D:\\{n}")) };
+    let app = |k: usize| Found { name: PROGRAMS[k].0.into(), detail: "App".into(), target: Target::App(PROGRAMS[k].1.into()) };
+    l.search.filled(apps, Vec::new(), &[file("Holiday plan.docx", "D:\\Documents"), app(5), file("Budget.xlsx", "D:\\Documents\\2026"), app(4), file("Evening.mp3", "D:\\Music"), app(9), file("Slides.pptx", "D:\\Work")]);
+    l.sections = apps::sections(l.search.apps());
+    (l.lines, l.lines_h) = apps::lines(&l.sections);
+    l.account = Account { name: "Ada Lovelace".into(), mail: Some("ada@example.com".into()) };
+    l.scale = 1.0;
+    l.size = l.wanted_size((1200.0, 900.0), (1707.0, 1067.0));
+    l
+}
+
+fn song() -> MediaSnapshot {
+    MediaSnapshot { title: "Evening Lights".into(), artist: "The Sample Band".into(), playing: true, duration_ms: 200_000, ..Default::default() }
+}
+
+/// Run with NP_SHOTS set to look at it.
+#[test]
+fn start_shows_pins_recent_things_the_account_and_power() {
+    let mut l = sample(What::Start);
+    shot("start-home", &mut l);
+    assert!(has(&l, Part::Main, StartAction::All));
+    assert!(has(&l, Part::Account, StartAction::Account) && has(&l, Part::Power, StartAction::PowerMenu));
+    assert!(has(&l, Part::Settings, StartAction::Link(Link::Settings)));
+    assert!(has(&l, Part::Main, StartAction::Pin(PROGRAMS[13].1.into())));
+    assert!(has(&l, Part::Recent, StartAction::Pin(draw::FOLDERS[1].into())));
+    // Everything is inside its own piece of glass.
+    for (part, (r, _)) in l.arrange() {
+        assert!(l.hits[part.index()].iter().all(|h| h.rect.x >= r.x - 0.5 && h.rect.y >= r.y - 0.5 && h.rect.x + h.rect.w <= r.x + r.w + 0.5 && h.rect.y + h.rect.h <= r.y + r.h + 0.5), "{part:?}");
+    }
+    // While a song plays it is beside the picture, with its buttons.
+    l.media = Some(song());
+    l.hover = Some((Part::Main, Action::Start(StartAction::Pin(PROGRAMS[1].1.into()))));
+    l.grown = vec![(l.hover.clone().unwrap(), 1.0)];
+    shot("start-song", &mut l);
+    assert!(l.hits[Part::Now.index()].iter().any(|h| h.action == Action::Music(MusicAction::PlayPause)));
+}
+
+/// Run with NP_SHOTS set to look at it.
+#[test]
+fn all_apps_stand_under_their_letters() {
+    let mut l = sample(What::Start);
+    l.go(View::Apps);
+    assert!(l.arrange().iter().all(|(p, _)| !matches!(p, Part::Hero | Part::Now | Part::Recent)), "one island for all of them");
+    l.pointer = l.arrange().iter().find(|(p, _)| *p == Part::Main).map(|(_, (r, _))| (r.x + r.w - 24.0, r.y + r.h * 0.5));
+    shot("start-apps", &mut l);
+    assert!(l.info.is_some_and(|i| i.max() > 0.0));
+    let list = l.list_area();
+    let apps = |l: &Launcher| l.hits[Part::Main.index()].iter().filter_map(|h| if let Action::Start(StartAction::App(i)) = h.action { Some((i, h.rect)) } else { None }).collect::<Vec<_>>();
+    assert!(apps(&l).iter().all(|(_, r)| r.y >= list.y && r.y + r.h <= list.y + list.h));
+    // A letter leads to its apps.
+    let m = l.sections.iter().position(|s| s.letter == 'M').unwrap();
+    l.glide_to(m);
+    shot("start-letter", &mut l);
+    let first = apps(&l).into_iter().filter(|(_, r)| r.h > 40.0).min_by(|a, b| (a.1.y, a.1.x).partial_cmp(&(b.1.y, b.1.x)).unwrap()).unwrap();
+    assert_eq!(l.search.apps()[first.0].name, "Magnifier");
+}
+
+/// Run with NP_SHOTS set to look at it.
+#[test]
+fn the_buttons_grow_into_the_power_row_and_the_account() {
+    let mut l = sample(What::Start);
+    let small = l.place_of(Part::Power).unwrap();
+    l.open_card(Card::Power);
+    let large = l.place_of(Part::Power).unwrap();
+    assert!(large.w > 4.0 * small.w && (large.x + large.w - small.x - small.w).abs() < 0.01, "from its own corner");
+    l.hover = Some((Part::Power, Action::Start(StartAction::Do(Power::Restart))));
+    l.grown = vec![(l.hover.clone().unwrap(), 1.0)];
+    shot("start-power", &mut l);
+    for p in [Power::Lock, Power::Sleep, Power::Hibernate, Power::ShutDown, Power::Restart] {
+        assert!(has(&l, Part::Power, StartAction::Do(p)), "{p:?}");
+    }
+    // Beside it, a click closes it and opens nothing.
+    assert_eq!(l.under(60.0, 260.0).map(|u| u.1), Some(Action::Start(StartAction::CloseCard)));
+    l.open_card(Card::Account);
+    shot("start-account", &mut l);
+    for a in [StartAction::Do(Power::SignOut), StartAction::Link(Link::Microsoft), StartAction::Link(Link::Office), StartAction::Link(Link::Storage), StartAction::Link(Link::Benefits), StartAction::Link(Link::Account)] {
+        assert!(has(&l, Part::Account, a.clone()), "{a:?}");
+    }
+    // An account of this PC only has none of Microsoft's pages.
+    l.account.mail = None;
+    shot("start-local", &mut l);
+    assert!(!has(&l, Part::Account, StartAction::Link(Link::Microsoft)) && !has(&l, Part::Account, StartAction::Link(Link::Office)));
+    let cmds = commands(PROGRAMS[2].1, Some(2), true);
+    l.open_card(Card::App { entry: PROGRAMS[2].1.into(), name: "Calculator".into(), cmds, at: (260.0, 300.0) });
+    l.hover = Some((Part::Menu, Action::Start(StartAction::Cmd(AppCmd::ToFront))));
+    shot("start-menu", &mut l);
+    assert!(has(&l, Part::Menu, StartAction::Cmd(AppCmd::ToFront)));
+}
+
+/// Run with NP_SHOTS set to look at it.
+#[test]
+fn typing_in_start_searches_with_the_chosen_one_beside() {
+    let mut l = sample(What::Start);
+    l.search.typed("ca");
+    l.show_typed();
+    shot("start-found", &mut l);
+    assert!(l.typed && l.hits[Part::Main.index()].iter().any(|h| h.action == Action::Search(SearchAction::Open(0))));
+    assert!(has(&l, Part::Main, StartAction::Chosen(false)));
+}
+
+/// Run with NP_SHOTS set to look at it.
+#[test]
+fn search_is_a_bar_that_grows_as_something_is_typed() {
+    let mut l = sample(What::Search);
+    shot("spot-idle", &mut l);
+    assert!(has(&l, Part::Apps, StartAction::Only(Only::Apps)));
+    assert!(l.place_of(Part::Power).is_none(), "nothing but the search");
+    let (bar, strip) = (l.place_of(Part::Field).unwrap(), l.place_of(Part::Main).unwrap());
+    l.search.typed("cal");
+    l.show_typed();
+    shot("spot-found", &mut l);
+    assert!(l.place_of(Part::Field).unwrap().w > bar.w + 100.0);
+    assert!(l.place_of(Part::Main).unwrap().h != strip.h && l.place_of(Part::Files).is_none());
+    // Only one kind: its name stands in the bar, and Backspace takes it off.
+    l.search.typed("");
+    l.show_typed();
+    l.search.set_only(Some(Only::Files));
+    shot("spot-files", &mut l);
+    assert!(l.search.found().iter().all(|f| matches!(f.target, Target::File(_))));
+    assert!(l.place_of(Part::Files).is_none());
+}
+
+/// Halfway in: run with NP_SHOTS set to look at it.
+#[test]
+fn things_come_in_one_after_the_other() {
+    let mut l = sample(What::Start);
+    l.animate = true;
+    let halfway = |l: &mut Launcher| l.came = Instant::now() - std::time::Duration::from_millis(130);
+    halfway(&mut l);
+    assert!(l.came_in(0) > l.came_in(2) && l.came_in(2) > l.came_in(4));
+    assert!(l.is_moving());
+    shot_with("start-coming", &mut l, halfway);
+    l.came = Instant::now() - std::time::Duration::from_secs(2);
+    assert_eq!(l.came_in(20), 1.0);
+    assert!(!l.is_moving(), "at rest nothing is drawn again");
+}
+
+#[test]
+fn arrow_keys_go_through_start_and_a_card_keeps_them() {
+    let mut l = sample(What::Start);
+    shot("start-keys", &mut l);
+    assert!(l.arrow(Way::Down));
+    let first = l.focus.clone();
+    assert!(first.is_some());
+    // Tab goes everywhere and comes back around.
+    let n = l.reachable().len();
+    for _ in 0..n {
+        l.next_focus(false);
+    }
+    assert_eq!(l.focus, first);
+    l.open_card(Card::Power);
+    shot("start-keys", &mut l);
+    assert_eq!(l.reachable().len(), 5, "only the menu's buttons");
+    l.arrow(Way::Right);
+    l.arrow(Way::Right);
+    assert_eq!(l.focus, Some((Part::Power, Action::Start(StartAction::Do(Power::Sleep)))));
+}
+
+#[test]
+fn a_dragged_pin_changes_places_with_the_others() {
+    let mut l = sample(What::Start);
+    shot("start-drag", &mut l);
+    let a = l.pins[0].clone();
+    let r = l.rect_of(&(Part::Main, Action::Start(StartAction::Pin(a.clone())))).unwrap();
+    let from = (r.x + 40.0, r.y + 40.0);
+    l.drag = Some(Drag { entry: a.clone(), from, at: from, moving: false });
+    assert!(l.on_move((from.0 + 3.0, from.1)).todo.is_none());
+    assert_eq!(l.pins[0], a, "a shaky click is no drag");
+    l.on_move((from.0 + 210.0, from.1));
+    assert_eq!(l.pins[2], a);
+    shot("start-drag", &mut l);
+}
+
+#[test]
+fn only_what_changed_is_drawn_again() {
+    let mut l = sample(What::Start);
+    shot("start-marks", &mut l);
+    l.marked = [false; PARTS];
+    let at = |l: &Launcher, p: Part, a: StartAction| l.rect_of(&(p, Action::Start(a))).map(|r| (r.x + r.w / 2.0, r.y + r.h / 2.0)).unwrap();
+    let power = at(&l, Part::Power, StartAction::PowerMenu);
+    l.on_move(power);
+    assert!(l.take_mark(Part::Power) && !l.take_mark(Part::Hero) && !l.take_mark(Part::Main));
+    l.on_move((power.0 + 1.0, power.1));
+    assert!(!l.take_mark(Part::Power), "still over the same button");
+    l.tick();
+    assert!(l.take_mark(Part::Hero) && !l.take_mark(Part::Main));
+}
+
+/// Opens the real thing over a preview dock for a few seconds, and keeps
+/// pictures of it from the screen (NP_SHOTS). Run:
+/// cargo test live_start_opens -- --ignored --nocapture
+#[test]
+#[ignore = "shows Start on screen for a while"]
+fn live_start_opens() {
+    use crate::taskbar::{HOST, enter, sync};
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetWindowRect, MSG, PM_REMOVE, PeekMessageW, TranslateMessage};
+    let _queue = crate::ui_thread().unwrap();
+    let dev = RenderDevice::new().unwrap();
+    let (tx, rx) = EventSender::new(HWND::default());
+    let mut cfg = Config::default();
+    cfg.taskbar.preview = true;
+    cfg.taskbar.start_opens = crate::config::Opens::PixelPerch;
+    // The dock's pins, without asking Windows for the owner's.
+    cfg.taskbar.pinned = Some(PROGRAMS.iter().map(|p| p.1.to_string()).collect());
+    cfg.taskbar.windows_pins = Some(Vec::new());
+    cfg.taskbar.start_pinned = cfg.taskbar.pinned.clone();
+    cfg.taskbar.search_opens = crate::config::Opens::PixelPerch;
+    let pump = |ms: u64| {
+        let until = Instant::now() + std::time::Duration::from_millis(ms);
+        let mut m = MSG::default();
+        let (mut frames, mut longest) = (0, 0.0f32);
+        while Instant::now() < until {
+            while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                let t = Instant::now();
+                unsafe {
+                    let _ = TranslateMessage(&m);
+                    DispatchMessageW(&m);
+                }
+                if m.message == WM_APP_FRAME {
+                    frames += 1;
+                    longest = longest.max(t.elapsed().as_secs_f32() * 1000.0);
+                }
+            }
+            for e in rx.try_iter() {
+                match e {
+                    // Whose PC this is stays out of the pictures.
+                    AppEvent::DockSearch(News::Account { .. }) => crate::taskbar::on_launcher_news(News::Account { account: Account { name: "Ada Lovelace".into(), mail: Some("ada@example.com".into()) }, picture: None }),
+                    AppEvent::DockSearch(n) => crate::taskbar::on_launcher_news(n),
+                    _ => {}
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        println!("{ms} ms: {frames} frames, the longest took {longest:.1} ms");
+    };
+    let picture = |name: &str| {
+        let Some(hwnd) = HOST.with_borrow(|h| h.as_ref().and_then(|h| h.launcher_hwnd())) else {
+            let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+            return println!("{name}: closed; in front is a {}", crate::taskbar::winwatch::class_of(front));
+        };
+        let mut r = Default::default();
+        unsafe { GetWindowRect(hwnd, &mut r).unwrap() };
+        let shot = crate::tools::capture::grab(crate::layout::RectI { left: r.left, top: r.top, right: r.right, bottom: r.bottom }).unwrap();
+        if let Some(dir) = std::env::var_os("NP_SHOTS") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("{name}-{}x{}.raw", shot.at.width(), shot.at.height())), shot.px).unwrap();
+        }
+    };
+    let ask = |f: &dyn Fn(&mut Launcher)| {
+        enter(|slot| {
+            let h = slot.as_mut().unwrap();
+            f(h.launcher.as_mut().unwrap());
+            h.refresh_launcher();
+        });
+        let Some(w) = HOST.with_borrow(|h| h.as_ref().and_then(|h| h.launcher_hwnd())) else { return println!("closed already") };
+        // Something moves: the beat starts with the next message.
+        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::PostMessageW(Some(w), WM_APP_FRAME, WPARAM(0), LPARAM(0)) };
+    };
+    sync(&cfg, &dev, &tx);
+    pump(700);
+    let open = |what: What| {
+        let t = Instant::now();
+        enter(|slot| slot.as_mut().unwrap().toggle_launcher(0, what));
+        println!("{what:?} opened in {} ms", t.elapsed().as_millis());
+    };
+    open(What::Start);
+    pump(1300);
+    picture("live-start");
+    let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    println!("it has the keyboard: {}", HOST.with_borrow(|h| h.as_ref().and_then(|h| h.launcher_hwnd())) == Some(front));
+    ask(&|l| l.open_card(Card::Account));
+    pump(900);
+    picture("live-start-account");
+    ask(&|l| {
+        l.close_card();
+    });
+    pump(300);
+    ask(&|l| l.open_card(Card::Power));
+    pump(900);
+    picture("live-start-power");
+    ask(&|l| {
+        l.close_card();
+        l.go(View::Apps);
+    });
+    pump(600);
+    // Not a picture of what is installed here: only how fast it scrolls.
+    ask(&|l| {
+        l.scroll_by(1500.0);
+    });
+    pump(900);
+    enter(|slot| slot.as_mut().unwrap().leave_launcher(true));
+    pump(500);
+    open(What::Search);
+    pump(1000);
+    enter(|slot| slot.as_mut().unwrap().leave_launcher(true));
+    pump(400);
+    crate::taskbar::shutdown();
+}

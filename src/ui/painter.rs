@@ -9,6 +9,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::mem::ManuallyDrop;
 use std::sync::OnceLock;
 
 use windows::Foundation::Numerics::{Matrix3x2, Vector2};
@@ -16,7 +17,7 @@ use windows::UI::Composition::CompositionDrawingSurface;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
     D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT,
     D2D1_STROKE_STYLE_PROPERTIES, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1DeviceContext5, ID2D1SvgDocument, ID2D1LinearGradientBrush, ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush,
     D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
@@ -69,6 +70,8 @@ impl Default for TextStyle {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum Family {
     Text,
+    /// For large sizes.
+    Display,
     Icon,
     Mono,
 }
@@ -158,6 +161,7 @@ struct NewFont {
 unsafe impl Sync for NewFont {}
 
 static TEXT_FONT: NewFont = NewFont { name: w!("Segoe UI Variable Text"), here: OnceLock::new() };
+static DISPLAY_FONT: NewFont = NewFont { name: w!("Segoe UI Variable Display"), here: OnceLock::new() };
 static ICON_FONT: NewFont = NewFont { name: w!("Segoe Fluent Icons"), here: OnceLock::new() };
 
 fn has_font(dwrite: &IDWriteFactory, name: PCWSTR) -> bool {
@@ -251,7 +255,8 @@ impl Painter<'_> {
         }
         let family = match fam {
             Family::Text if self.has(&TEXT_FONT) => TEXT_FONT.name,
-            Family::Text => w!("Segoe UI"),
+            Family::Display if self.has(&DISPLAY_FONT) => DISPLAY_FONT.name,
+            Family::Text | Family::Display => w!("Segoe UI"),
             Family::Icon if self.has(&ICON_FONT) => ICON_FONT.name,
             Family::Icon => w!("Segoe MDL2 Assets"),
             Family::Mono => w!("Consolas"),
@@ -319,6 +324,41 @@ impl Painter<'_> {
         unsafe { self.ctx.DrawRoundedRectangle(&rr, &self.brush, width, None) }
     }
 
+    /// A rounded rectangle whose colour goes from `a` at its top left to `b`
+    /// at its bottom right.
+    pub fn blend_rect(&mut self, r: RectF, radius: f32, a: Rgba, b: Rgba) {
+        self.wash(r, radius, a, b, (r.x, r.y), (r.x + r.w, r.y + r.h));
+    }
+
+    /// The same from any point to any other.
+    pub fn wash(&mut self, r: RectF, radius: f32, a: Rgba, b: Rgba, from: (f32, f32), to: (f32, f32)) {
+        self.note(Shape { rect: r, radius, meant: false });
+        let stop = |position: f32, c: Rgba| D2D1_GRADIENT_STOP { position, color: d2d_color(c) };
+        let rt: &ID2D1RenderTarget = &self.ctx;
+        unsafe {
+            let Ok(stops) = rt.CreateGradientStopCollection(&[stop(0.0, a), stop(1.0, b)], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) else { return };
+            let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { x: from.0, y: from.1 }, endPoint: Vector2 { x: to.0, y: to.1 } };
+            let Ok(brush) = self.ctx.CreateLinearGradientBrush(&props, None, &stops) else { return };
+            let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r), radiusX: radius, radiusY: radius };
+            self.ctx.FillRoundedRectangle(&rr, &brush);
+        }
+    }
+
+    /// Large, thin letters: a clock.
+    pub fn display(&mut self, s: &str, r: RectF, size: f32, weight: u16, c: Rgba) {
+        self.draw_string(s, r, size, weight, Family::Display, Align::Left, true, c);
+    }
+
+    /// From here on, what is drawn at (`x`, `y`) comes out in the corner: for
+    /// a surface that is a part of something larger.
+    pub fn look_at(&mut self, x: f32, y: f32) {
+        unsafe {
+            let mut now = Matrix3x2::default();
+            self.ctx.GetTransform(&mut now);
+            self.ctx.SetTransform(&(Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: -x, m32: -y } * now));
+        }
+    }
+
     /// A rounded rectangle lit from above: `c` at `alpha` at the top fading
     /// to clear at the bottom, as light on glass.
     pub fn sheen(&mut self, r: RectF, radius: f32, c: Rgba, alpha: u8) {
@@ -334,6 +374,38 @@ impl Painter<'_> {
 
     pub fn pop_clip(&mut self) {
         unsafe { self.ctx.PopAxisAlignedClip() }
+    }
+
+    /// Draws what `f` draws as one picture: `alpha` of it, `by` out of its
+    /// place, and `scale` times as large around `centre`. For things that come
+    /// in or leave.
+    pub fn moved(&mut self, alpha: f32, by: (f32, f32), scale: f32, centre: (f32, f32), f: impl FnOnce(&mut Self)) {
+        if alpha <= 0.0 {
+            return;
+        }
+        if alpha >= 1.0 && by == (0.0, 0.0) && scale == 1.0 {
+            return f(self);
+        }
+        let all = D2D_RECT_F { left: f32::MIN, top: f32::MIN, right: f32::MAX, bottom: f32::MAX };
+        let layer = D2D1_LAYER_PARAMETERS1 {
+            contentBounds: all,
+            maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            maskTransform: Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: 0.0, m32: 0.0 },
+            opacity: alpha.min(1.0),
+            layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+            geometricMask: ManuallyDrop::new(None),
+            opacityBrush: ManuallyDrop::new(None),
+        };
+        unsafe {
+            let mut was = Matrix3x2::default();
+            self.ctx.GetTransform(&mut was);
+            let own = Matrix3x2 { m11: scale, m12: 0.0, m21: 0.0, m22: scale, m31: centre.0 * (1.0 - scale) + by.0, m32: centre.1 * (1.0 - scale) + by.1 };
+            self.ctx.SetTransform(&(own * was));
+            self.ctx.PushLayer(&layer, None);
+            f(self);
+            self.ctx.PopLayer();
+            self.ctx.SetTransform(&was);
+        }
     }
 
     pub fn circle(&mut self, cx: f32, cy: f32, radius: f32, c: Rgba) {
@@ -396,7 +468,7 @@ impl Painter<'_> {
 
     #[allow(clippy::too_many_arguments)]
     fn draw_string(&mut self, s: &str, r: RectF, size: f32, weight: u16, fam: Family, align: Align, single: bool, c: Rgba) {
-        let rtl = fam == Family::Text && right_to_left(s);
+        let rtl = matches!(fam, Family::Text | Family::Display) && right_to_left(s);
         // Mirrored, what was at the left side of its rect is at the right.
         let align = match align {
             Align::Left if self.mirror.is_some() => Align::Right,

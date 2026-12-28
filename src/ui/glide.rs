@@ -129,6 +129,11 @@ impl Glide {
         self.target = (self.target + by).clamp(0.0, max.max(0.0));
     }
 
+    /// Goes to `to` from now on, from where it is and with the speed it has.
+    pub fn aim(&mut self, to: f32) {
+        self.target = to;
+    }
+
     /// The scrolled thing got shorter (or longer): the target stays inside it.
     pub fn limit(&mut self, max: f32) {
         self.target = self.target.clamp(0.0, max.max(0.0));

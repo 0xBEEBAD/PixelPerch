@@ -10,8 +10,8 @@ use windows::Win32::System::Search::{
 };
 use windows::core::{GUID, HSTRING, IUnknown, Interface, Result, w};
 
-use super::{News, split_path, typed_path};
-use crate::events::{AppEvent, EventSender};
+use super::{News, Tell, split_path, typed_path};
+use crate::events::EventSender;
 use crate::log;
 use crate::ui::field::MAX_TEXT;
 
@@ -181,9 +181,9 @@ fn at_path(query: &str) -> Option<Vec<String>> {
 pub struct Files(Sender<(u64, String)>);
 
 impl Files {
-    pub fn start(tx: EventSender) -> Files {
+    pub fn start(tx: EventSender, tell: Tell) -> Files {
         let (ask, asked) = channel();
-        let spawned = std::thread::Builder::new().name("search-files".into()).spawn(move || run(&asked, &tx));
+        let spawned = std::thread::Builder::new().name("search-files".into()).spawn(move || run(&asked, &tx, tell));
         if let Err(e) = spawned {
             log::debug(&format!("file search thread failed: {e}"));
         }
@@ -196,7 +196,7 @@ impl Files {
     }
 }
 
-fn run(asked: &Receiver<(u64, String)>, tx: &EventSender) {
+fn run(asked: &Receiver<(u64, String)>, tx: &EventSender, tell: Tell) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
@@ -208,7 +208,7 @@ fn run(asked: &Receiver<(u64, String)>, tx: &EventSender) {
             (None, None) => Some(Vec::new()),
             (None, Some(sql)) => look(&mut index, &sql).inspect_err(|e| log::debug(&format!("file search failed: {e}"))).ok(),
         };
-        tx.send(AppEvent::Search(News::Files { asked: number, paths }));
+        tx.send(tell(News::Files { asked: number, paths }));
     }
 }
 

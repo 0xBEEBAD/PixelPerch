@@ -1874,6 +1874,8 @@ impl App {
             | AppEvent::BluetoothDisconnected { .. }
             | AppEvent::WifiChanged { .. } => {}
             AppEvent::TrayChanged => crate::settings::window::tray_changed(),
+            AppEvent::DockSearch(news) => taskbar::on_launcher_news(news),
+            AppEvent::CloseDockSearch => taskbar::close_launcher(),
         }
     }
 
@@ -2995,7 +2997,7 @@ impl Drop for App {
 
 /// The composing keyboard's string of this kind (what it is putting
 /// together, or what it gives).
-fn ime_string(hwnd: HWND, kind: IME_COMPOSITION_STRING) -> String {
+pub(crate) fn ime_string(hwnd: HWND, kind: IME_COMPOSITION_STRING) -> String {
     unsafe {
         let ctx = ImmGetContext(hwnd);
         if ctx.is_invalid() {
@@ -3013,13 +3015,13 @@ fn ime_string(hwnd: HWND, kind: IME_COMPOSITION_STRING) -> String {
 
 /// How to get from what is typed (`shown`) to `want`: how many characters
 /// to take back, then what to type. Only the part that differs is redone.
-fn ime_steps(shown: &str, want: &str) -> (usize, String) {
+pub(crate) fn ime_steps(shown: &str, want: &str) -> (usize, String) {
     let same = shown.chars().zip(want.chars()).take_while(|(a, b)| a == b).count();
     (shown.chars().count() - same, want.chars().skip(same).collect())
 }
 
 /// The character a `WM_CHAR` completes: some (emoji) come as two.
-fn joined(half: &mut Option<u16>, unit: u16) -> Option<char> {
+pub(crate) fn joined(half: &mut Option<u16>, unit: u16) -> Option<char> {
     let first = half.take();
     if (0xD800..0xDC00).contains(&unit) {
         *half = Some(unit);

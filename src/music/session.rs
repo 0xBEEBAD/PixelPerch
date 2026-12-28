@@ -51,6 +51,14 @@ pub fn set_player(player: &str) {
     }
 }
 
+/// A button pressed elsewhere than on the Music tab (the dock's Start).
+pub fn press(a: MusicAction) {
+    let live = LIVE.lock().ok().and_then(|l| l.as_ref()?.upgrade());
+    if let Some(shared) = live {
+        act_on(&shared, a);
+    }
+}
+
 /// The players seen with music since PixelPerch started, oldest first.
 pub fn players_seen() -> Vec<String> {
     SEEN.lock().map(|s| s.clone()).unwrap_or_default()
@@ -148,21 +156,25 @@ impl MusicService {
         if a == MusicAction::Switch {
             return self.switch();
         }
-        let Ok(shown) = self.shared.shown.lock() else { return };
-        let Some(s) = &shown.session else { return };
-        let r = match a {
-            MusicAction::PlayPause => s.TryTogglePlayPauseAsync().map(drop),
-            MusicAction::Next => s.TrySkipNextAsync().map(drop),
-            MusicAction::Prev => s.TrySkipPreviousAsync().map(drop),
-            MusicAction::Seek(f) => {
-                let ms = (f.clamp(0.0, 1.0) as f64 * shown.duration_ms as f64) as i64;
-                s.TryChangePlaybackPositionAsync(shown.start_ticks + ms * TICKS_PER_MS).map(drop)
-            }
-            MusicAction::Switch => return,
-        };
-        if let Err(e) = r {
-            log::debug(&format!("media action failed: {e}"));
+        act_on(&self.shared, a);
+    }
+}
+
+fn act_on(shared: &Shared, a: MusicAction) {
+    let Ok(shown) = shared.shown.lock() else { return };
+    let Some(s) = &shown.session else { return };
+    let r = match a {
+        MusicAction::PlayPause => s.TryTogglePlayPauseAsync().map(drop),
+        MusicAction::Next => s.TrySkipNextAsync().map(drop),
+        MusicAction::Prev => s.TrySkipPreviousAsync().map(drop),
+        MusicAction::Seek(f) => {
+            let ms = (f.clamp(0.0, 1.0) as f64 * shown.duration_ms as f64) as i64;
+            s.TryChangePlaybackPositionAsync(shown.start_ticks + ms * TICKS_PER_MS).map(drop)
         }
+        MusicAction::Switch => return,
+    };
+    if let Err(e) = r {
+        log::debug(&format!("media action failed: {e}"));
     }
 }
 

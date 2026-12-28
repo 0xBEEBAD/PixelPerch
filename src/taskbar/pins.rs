@@ -445,6 +445,34 @@ pub fn launch(entry: &str) -> bool {
     ok
 }
 
+/// The same as administrator: Windows asks the user first, so not on the UI
+/// thread.
+pub fn launch_as_admin(entry: &str) {
+    if entry.chars().any(char::is_control) {
+        return;
+    }
+    let entry = match pin_target(entry) {
+        PinTarget::App(id) if valid_app_id(&id) => format!("{APPS_FOLDER_SHELL}{id}"),
+        PinTarget::App(_) => return,
+        PinTarget::Path(p) => current_path(&p),
+    };
+    std::thread::spawn(move || {
+        let file = HSTRING::from(entry);
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpVerb: w!("runas"),
+            lpFile: windows::core::PCWSTR(file.as_ptr()),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        // Also fails when the user says no.
+        if unsafe { ShellExecuteExW(&mut info) }.is_err() {
+            crate::log::debug("taskbar: an app didn't open as administrator");
+        }
+    });
+}
+
 /// The pin entry for a running window's app: its app id when it has a
 /// sound one, else its program.
 pub fn entry_for_window(w: &TaskWindow) -> String {

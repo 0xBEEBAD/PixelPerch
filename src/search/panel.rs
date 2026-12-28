@@ -10,7 +10,7 @@ use super::index::Files;
 use super::recent::Recent;
 use super::shell::{Shell, show_in_folder};
 use super::running::{Open, Opening, app_keys, launch_in_background, opening, windows_of};
-use super::{AppItem, Found, News, Target, pages, rank, with_windows};
+use super::{AppItem, Found, News, Target, Tell, pages, rank, with_windows};
 use crate::clipboard::watch::{Payload, write};
 use crate::config::{Rgba, data_dir};
 use crate::controls::system;
@@ -37,8 +37,15 @@ const COLUMNS: usize = 2;
 const COLUMN_GAP: f32 = 12.0;
 const FORGET_W: f32 = 24.0;
 const ICON: f32 = 18.0;
-/// Icons are kept at this size (px) and drawn smaller.
+/// Icons are kept at this size (px) and drawn smaller; the dock's Start
+/// draws them larger too.
 const ICON_PX: i32 = 32;
+const DOCK_ICON_PX: i32 = 64;
+/// What the dock's Search finds stands in larger rows.
+pub const DOCK_ROW_H: f32 = 46.0;
+const DOCK_ROW_ICON: f32 = 28.0;
+/// A sum's answer is what was looked for: it is written large.
+const ANSWER_TEXT: f32 = 22.0;
 const MOST_ICONS: usize = 300;
 const DETAIL_W: f32 = 190.0;
 const SHOW_W: f32 = 26.0;
@@ -71,8 +78,99 @@ pub enum SearchAction {
     ForgetAll,
 }
 
+/// Only one kind of result, chosen beside the dock's Search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Only {
+    Apps,
+    Files,
+    Settings,
+}
+
+impl Only {
+    pub fn name(self) -> &'static str {
+        match self {
+            Only::Apps => k!("Apps"),
+            Only::Files => k!("Files"),
+            Only::Settings => k!("Settings"),
+        }
+    }
+
+    pub fn glyph(self) -> char {
+        match self {
+            Only::Apps => GLYPH_APP,
+            Only::Files => GLYPH_FILE,
+            Only::Settings => GLYPH_SETTINGS,
+        }
+    }
+
+    fn fits(self, t: &Target) -> bool {
+        match t {
+            Target::App(_) | Target::Window(_) => self == Only::Apps,
+            Target::File(_) => self == Only::Files,
+            Target::Page(_) => self == Only::Settings,
+            Target::Web(_) | Target::Answer(_) => false,
+        }
+    }
+}
+
+/// Words that read on `c`: dark on a light colour, white on a dark one.
+pub fn ink_on(c: Rgba) -> Rgba {
+    let light = 0.299 * f32::from(c.0) + 0.587 * f32::from(c.1) + 0.114 * f32::from(c.2);
+    if light > 140.0 { Rgba(0x12, 0x14, 0x18, 0xFF) } else { Rgba(0xFF, 0xFF, 0xFF, 0xFF) }
+}
+
+/// Where a Search is. The island's and the dock's are apart: each has its own
+/// history, and hears only the answers to its own questions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Place {
+    #[default]
+    Island,
+    Dock,
+}
+
+impl Place {
+    fn tell(self) -> Tell {
+        match self {
+            Place::Island => AppEvent::Search,
+            Place::Dock => AppEvent::DockSearch,
+        }
+    }
+
+    /// The file its history is in.
+    fn history(self) -> &'static str {
+        match self {
+            Place::Island => "search.json",
+            Place::Dock => "dock-search.json",
+        }
+    }
+
+    fn row_h(self) -> f32 {
+        match self {
+            Place::Island => ROW_H,
+            Place::Dock => DOCK_ROW_H,
+        }
+    }
+
+    fn icon_px(self) -> i32 {
+        match self {
+            Place::Island => ICON_PX,
+            Place::Dock => DOCK_ICON_PX,
+        }
+    }
+
+    /// Something was opened, or Esc was pressed.
+    fn done(self) -> AppEvent {
+        match self {
+            Place::Island => AppEvent::CloseIsland,
+            Place::Dock => AppEvent::CloseDockSearch,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct SearchPanel {
+    place: Place,
+    only: Option<Only>,
     field: Field,
     apps: Vec<AppItem>,
     /// The files for what is typed (or was, until new ones come).
@@ -116,13 +214,10 @@ fn recent_fit(room: f32) -> (usize, f32) {
     (rows, room.max(RECENT_ROW) / rows as f32)
 }
 
-/// A notch of the wheel: two rows.
-const WHEEL_STEP: f32 = ROW_H * 2.0;
-
 /// The scroll (DIP) that shows row `selected` whole among `room`, moving the
 /// list no further than it must.
-fn scroll_to_show(scroll: f32, selected: usize, room: f32) -> f32 {
-    let (top, bottom) = (selected as f32 * ROW_H, (selected + 1) as f32 * ROW_H);
+fn scroll_to_show(scroll: f32, selected: usize, room: f32, row: f32) -> f32 {
+    let (top, bottom) = (selected as f32 * row, (selected + 1) as f32 * row);
     if top < scroll {
         top
     } else if bottom > scroll + room {
@@ -133,9 +228,9 @@ fn scroll_to_show(scroll: f32, selected: usize, room: f32) -> f32 {
 }
 
 /// The rows that show whole at `scroll`, as first and last.
-fn whole_rows(scroll: f32, room: f32) -> (usize, usize) {
-    let first = (scroll / ROW_H - 0.001).ceil().max(0.0) as usize;
-    let end = ((scroll + room) / ROW_H + 0.001).floor() as usize;
+fn whole_rows(scroll: f32, room: f32, row: f32) -> (usize, usize) {
+    let first = (scroll / row - 0.001).ceil().max(0.0) as usize;
+    let end = ((scroll + room) / row + 0.001).floor() as usize;
     (first, end.saturating_sub(1).max(first))
 }
 
@@ -183,7 +278,7 @@ fn glyph_of(t: &Target) -> char {
 /// Brings an already-running window of `id` to the front, or launches it
 /// when it isn't running, is an app of many windows, or a `new` one is asked
 /// for; all on a worker thread so pressing Enter never blocks the UI thread.
-fn open_app(id: &str, name: &str, new: bool, many: &[String]) -> bool {
+pub fn open_app(id: &str, name: &str, new: bool, many: &[String]) -> bool {
     if !pins::valid_app_id(id) {
         return false;
     }
@@ -238,6 +333,256 @@ impl SearchPanel {
         Self { field: Field::with_room(MOST_TYPED), ..Self::default() }
     }
 
+    /// The dock's own Search, also behind its Start.
+    pub fn on_the_dock() -> Self {
+        Self { place: Place::Dock, ..Self::new() }
+    }
+
+    /// Something is typed: results show, not what was opened before.
+    pub fn is_typed(&self) -> bool {
+        !self.shows_recent()
+    }
+
+    /// Everything Windows' Applications folder has; empty until it is read.
+    pub fn apps(&self) -> &[AppItem] {
+        &self.apps
+    }
+
+    pub fn recent(&self) -> &[Found] {
+        self.recent.list()
+    }
+
+    /// The picture of an app or a file; asked for the first time, it comes
+    /// a moment later as news.
+    pub fn picture(&mut self, of: &str) -> Option<ID2D1Bitmap1> {
+        if let Some(b) = self.icons.get(of) {
+            return Some(b.clone());
+        }
+        if let Some(shell) = &self.shell
+            && self.icons_asked.insert(of.to_string())
+        {
+            shell.icon(of, self.place.icon_px());
+        }
+        None
+    }
+
+    /// For pictures of the dock's Start: what the background would say.
+    #[cfg(test)]
+    pub fn filled(&mut self, apps: Vec<AppItem>, icons: Vec<(String, ID2D1Bitmap1)>, opened: &[Found]) {
+        self.apps = apps;
+        self.icons.extend(icons);
+        opened.iter().rev().for_each(|f| self.recent.add(f));
+        self.refresh();
+    }
+
+    #[cfg(test)]
+    pub fn typed(&mut self, text: &str) {
+        self.field = Field::typed(text);
+        self.look();
+    }
+
+    /// The picture of something opened before.
+    pub fn picture_of(&mut self, f: &Found) -> Option<ID2D1Bitmap1> {
+        icon_of(&f.target).and_then(|of| self.picture(&of))
+    }
+
+    /// Asks what Start calls these pins (`News::Names`).
+    pub fn ask_names(&self, of: Vec<String>) {
+        if let Some(shell) = &self.shell {
+            shell.names(of);
+        }
+    }
+
+    /// Keeps `f` as opened, for the next time.
+    pub fn note_opened(&mut self, f: &Found) {
+        self.recent.add(f);
+        self.refresh();
+    }
+
+    /// Opens what was opened before, number `i` of `recent`.
+    pub fn open_recent(&mut self, i: usize, ctx: &Ctx) {
+        if self.shows_recent() {
+            self.run(i, false, ctx);
+        }
+    }
+
+    pub fn forget_recent(&mut self, i: usize) {
+        if let Some(f) = self.recent.list().get(i) {
+            let target = f.target.clone();
+            self.recent.forget(&target);
+            self.refresh();
+        }
+    }
+
+    /// What is typed goes into the field from now on.
+    pub fn take_keyboard(&mut self, hwnd: windows::Win32::Foundation::HWND) {
+        self.field.focus(hwnd);
+    }
+
+    pub fn only(&self) -> Option<Only> {
+        self.only
+    }
+
+    pub fn set_only(&mut self, only: Option<Only>) {
+        self.only = only;
+        self.look();
+    }
+
+    /// Everything on show, and which of it Enter opens.
+    pub fn found(&self) -> &[Found] {
+        &self.found
+    }
+
+    pub fn chosen(&self) -> Option<&Found> {
+        self.found.get(self.selected).filter(|_| self.is_typed() || self.only.is_some())
+    }
+
+    pub fn chosen_at(&self) -> usize {
+        self.selected
+    }
+
+    /// Whether the chosen app has a window already.
+    pub fn is_open(&self, t: &Target) -> bool {
+        self.is_running(t)
+    }
+
+    /// The rest of the chosen result's name, when what is typed starts it.
+    fn rest_of_name(&self) -> Option<String> {
+        let typed = &self.field.text;
+        let f = self.chosen().filter(|_| !self.waits_for_word())?;
+        let starts = !typed.is_empty() && !typed.ends_with(' ') && crate::i18n::fold(f.shown_name()).starts_with(&crate::i18n::fold(typed));
+        starts.then(|| f.shown_name().chars().skip(typed.chars().count()).collect()).filter(|r: &String| !r.is_empty())
+    }
+
+    /// The dock's large field: big letters, the kind it is kept to, and the
+    /// rest of the name that Enter would open.
+    pub fn draw_large_field(&self, p: &mut Painter, bar: RectF, size: f32, hits: &mut Vec<HitRegion>) {
+        let theme = p.theme.clone();
+        let glyph = RectF { x: bar.x + size * 0.55, w: size * 1.5, ..bar };
+        p.icon(GLYPH_SEARCH, glyph, size * 0.86, theme.subtext);
+        let mut x = glyph.x + glyph.w + size * 0.35;
+        if let Some(only) = self.only {
+            let st = TextStyle { size: size * 0.62, weight: 600, color: ink_on(theme.accent), align: Align::Center, ..TextStyle::default() };
+            let w = p.text_width(tr(only.name()), &st).ceil() + size * 1.1;
+            let h = size * 1.35;
+            let chip = RectF { x, y: bar.y + (bar.h - h) / 2.0, w, h };
+            p.round_rect(chip, h / 2.0, theme.accent);
+            p.text(tr(only.name()), chip, &st);
+            x += w + size * 0.45;
+        }
+        let r = RectF { x, w: bar.x + bar.w - x - size, ..bar };
+        self.field.draw(p, r, tr("Search"), size);
+        let hint = TextStyle { size, color: faint(theme.text, 0x5C), ..TextStyle::default() };
+        if self.field.text.is_empty() && self.field.active() {
+            p.text(tr("Search"), RectF { x: r.x + 4.0, w: r.w - 4.0, ..r }, &hint);
+        } else if let Some(rest) = self.rest_of_name() {
+            let at = r.x + p.text_width(&self.field.text, &TextStyle { size, ..TextStyle::default() });
+            if at + size < r.x + r.w && p.mirrored().is_none() {
+                p.text(&rest, RectF { x: at + 1.5, w: r.x + r.w - at - 1.5, ..r }, &hint);
+            }
+        }
+        hits.push(HitRegion { rect: bar, action: Action::Search(SearchAction::Focus), drag: false });
+    }
+
+    /// A row of the dock's: larger, and in the accent colour when chosen.
+    fn draw_dock_row(&self, p: &mut Painter, r: RectF, i: usize, hits: &mut Vec<HitRegion>) {
+        let theme = p.theme.clone();
+        let f = &self.found[i];
+        let here = i == self.selected && !self.waits_for_word();
+        let r = RectF { y: r.y + 1.0, h: r.h - 2.0, ..r };
+        let (ink, soft) = if here { (ink_on(theme.accent), faint(ink_on(theme.accent), 0xB0)) } else { (theme.text, theme.subtext) };
+        if here {
+            p.round_rect(r, 13.0, theme.accent);
+        }
+        hits.push(HitRegion { rect: r, action: Action::Search(SearchAction::Open(i)), drag: false });
+        let inner = if matches!(f.target, Target::Window(_)) { RectF { x: r.x + WINDOW_IN, w: r.w - WINDOW_IN, ..r } } else { r };
+        let icon = RectF { x: inner.x + 11.0, y: r.y + (r.h - DOCK_ROW_ICON) / 2.0, w: DOCK_ROW_ICON, h: DOCK_ROW_ICON };
+        match icon_of(&f.target).and_then(|of| self.icons.get(&of)) {
+            Some(bmp) => p.scaled_image(bmp, icon),
+            None => p.icon(glyph_of(&f.target), icon, 18.0, ink),
+        }
+        let x = icon.x + icon.w + 13.0;
+        let mut right = r.x + r.w - 14.0;
+        let button = match f.target {
+            Target::File(_) if here => Some(GLYPH_FOLDER),
+            _ => self.is_running(&f.target).then_some(GLYPH_NEW),
+        };
+        if let Some(glyph) = button {
+            let b = RectF { x: right - 28.0, y: r.y + (r.h - 28.0) / 2.0, w: 28.0, h: 28.0 };
+            p.round_rect(b, 14.0, faint(ink, 0x20));
+            p.icon(glyph, b, 12.0, ink);
+            hits.push(HitRegion { rect: b, action: Action::Search(SearchAction::Show(i)), drag: false });
+            right = b.x - 10.0;
+        }
+        let answer = matches!(f.target, Target::Answer(_));
+        let st = TextStyle { size: if answer { ANSWER_TEXT } else { 14.5 }, weight: if here { 600 } else { 400 }, color: ink, ..TextStyle::default() };
+        let detail = if here && self.failed { tr("Couldn't be opened") } else { f.shown_detail() };
+        let dst = TextStyle { size: 12.0, color: soft, align: Align::Right, ..TextStyle::default() };
+        let detail_w = (p.text_width(detail, &dst).ceil() + 4.0).min((right - x) * 0.45);
+        p.text(f.shown_name(), RectF { x, w: right - x - detail_w - 12.0, ..r }, &st);
+        p.text(detail, RectF { x: right - detail_w, w: detail_w, ..r }, &dst);
+    }
+
+    /// Empties the field: back to what was there before typing.
+    pub fn clear_typed(&mut self) {
+        self.field.text.clear();
+        self.look();
+    }
+
+    /// The island shows what was opened before in two columns; the dock has
+    /// tiles for it, or its usual rows.
+    fn in_columns(&self) -> bool {
+        self.place == Place::Island && self.shows_recent()
+    }
+
+    fn draw_field(&self, p: &mut Painter, bar: RectF, hits: &mut Vec<HitRegion>) {
+        let theme = p.theme.clone();
+        p.round_rect(bar, bar.h / 2.0, faint(theme.text, if self.field.active() { 0x20 } else { 0x14 }));
+        p.icon(GLYPH_SEARCH, RectF { x: bar.x + 8.0, w: 28.0, ..bar }, 14.0, theme.subtext);
+        self.field.draw(p, RectF { x: bar.x + 40.0, w: bar.w - 56.0, ..bar }, tr("Search"), 14.0);
+        hits.push(HitRegion { rect: bar, action: Action::Search(SearchAction::Focus), drag: false });
+    }
+
+    /// What was found, or opened before, in `list`.
+    pub fn draw_list(&mut self, p: &mut Painter, list: RectF, hits: &mut Vec<HitRegion>) {
+        if self.in_columns() && !self.found.is_empty() {
+            self.rows = recent_fit(list.h - RECENT_HEAD).0;
+            self.draw_recent(p, list, hits);
+            return;
+        }
+        let row = self.place.row_h();
+        self.rows = ((list.h / row).floor() as usize).max(1);
+        if self.found.is_empty() {
+            self.draw_hint(p, list);
+            return;
+        }
+        let content = self.found.len() as f32 * row;
+        self.room = list.h;
+        if self.seen != self.selected {
+            self.scroll = scroll_to_show(self.scroll, self.selected, list.h, row);
+            self.seen = self.selected;
+        }
+        self.scroll = self.scroll.clamp(0.0, (content - list.h).max(0.0));
+        crate::ui::scroll::report(list, self.scroll, content, false, 2.0 * row);
+        let first = (self.scroll / row) as usize;
+        let into = self.scroll - first as f32 * row;
+        // A row half scrolled out is drawn and clicked only where it shows.
+        p.push_clip(list);
+        for (k, i) in (first..self.found.len()).take(self.rows + 2).enumerate() {
+            let at = RectF { y: list.y + k as f32 * row - into, h: row, ..list };
+            let before = hits.len();
+            match self.place {
+                Place::Island => self.draw_row(p, at, i, hits),
+                Place::Dock => self.draw_dock_row(p, at, i, hits),
+            }
+            for h in &mut hits[before..] {
+                let (top, bottom) = (h.rect.y.max(list.y), (h.rect.y + h.rect.h).min(list.y + list.h));
+                h.rect = RectF { y: top, h: (bottom - top).max(0.0), ..h.rect };
+            }
+        }
+        p.pop_clip();
+    }
+
     fn look(&mut self) {
         self.asked += 1;
         if let Some(i) = &self.index {
@@ -255,12 +600,22 @@ impl SearchPanel {
         self.failed = false;
         // The same result stays selected when better ones come in above it.
         let was = self.found.get(self.selected).filter(|_| self.selected > 0).cloned();
-        self.found = if self.shows_recent() { self.recent.list().to_vec() } else { with_windows(rank(&self.apps, &self.files, &self.field.text), &self.windows) };
+        self.found = if self.shows_recent() { self.recent.list().to_vec() } else { self.results() };
+        if let Some(only) = self.only {
+            self.found.retain(|f| only.fits(&f.target));
+        }
         self.selected = was.and_then(|w| self.found.iter().position(|f| *f == w)).unwrap_or(0);
         // Draw brings the selected one into view.
         self.seen = usize::MAX;
         self.want_windows();
         self.want_icons();
+    }
+
+    fn results(&self) -> Vec<Found> {
+        // What isn't wanted must not take the others' room.
+        let apps = if matches!(self.only, None | Some(Only::Apps)) { self.apps.as_slice() } else { &[] };
+        let files = if matches!(self.only, None | Some(Only::Files)) { self.files.as_slice() } else { &[] };
+        with_windows(rank(apps, files, &self.field.text), &self.windows)
     }
 
     /// Asks which windows the apps found have open, once for each app while
@@ -302,7 +657,7 @@ impl SearchPanel {
         }
         for of in self.found.iter().filter_map(|f| icon_of(&f.target)) {
             if self.icons_asked.insert(of.clone()) {
-                shell.icon(&of, ICON_PX);
+                shell.icon(&of, self.place.icon_px());
             }
         }
     }
@@ -326,7 +681,7 @@ impl SearchPanel {
             }
             // The keyboard goes to what opens, not back to the window before.
             self.field.let_go();
-            ctx.tx.send(AppEvent::CloseIsland);
+            ctx.tx.send(self.place.done());
         }
     }
 
@@ -440,14 +795,14 @@ impl Panel for SearchPanel {
     }
 
     fn on_open(&mut self, ctx: &mut Ctx) {
-        let shell = self.shell.get_or_insert_with(|| Shell::start(ctx.tx.clone()));
+        let shell = self.shell.get_or_insert_with(|| Shell::start(ctx.tx.clone(), self.place.tell()));
         // Apps may have been installed since; the old list serves meanwhile.
         shell.apps();
         self.many = ctx.cfg.search.new_window.clone();
         self.forget_windows();
-        self.index.get_or_insert_with(|| Files::start(ctx.tx.clone()));
+        self.index.get_or_insert_with(|| Files::start(ctx.tx.clone(), self.place.tell()));
         if !self.recent.is_loaded() {
-            self.recent = Recent::load(data_dir().join("search.json"));
+            self.recent = Recent::load(data_dir().join(self.place.history()));
         }
         self.refresh();
     }
@@ -455,6 +810,7 @@ impl Panel for SearchPanel {
     fn on_close(&mut self, _ctx: &mut Ctx) {
         self.field.release();
         self.field.text.clear();
+        self.only = None;
         self.files.clear();
         self.found.clear();
         self.forget_windows();
@@ -466,45 +822,8 @@ impl Panel for SearchPanel {
     }
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
-        let theme = p.theme.clone();
-        let bar = RectF { h: FIELD_H, ..area };
-        p.round_rect(bar, FIELD_H / 2.0, faint(theme.text, if self.field.active() { 0x20 } else { 0x14 }));
-        p.icon(GLYPH_SEARCH, RectF { x: bar.x + 8.0, w: 28.0, ..bar }, 14.0, theme.subtext);
-        self.field.draw(p, RectF { x: bar.x + 40.0, w: bar.w - 56.0, ..bar }, tr("Search"), 14.0);
-        hits.push(HitRegion { rect: bar, action: Action::Search(SearchAction::Focus), drag: false });
-        let list = RectF { y: area.y + FIELD_H + FIELD_GAP, h: area.h - FIELD_H - FIELD_GAP, ..area };
-        if self.shows_recent() && !self.found.is_empty() {
-            self.rows = recent_fit(list.h - RECENT_HEAD).0;
-            self.draw_recent(p, list, hits);
-            return;
-        }
-        self.rows = ((list.h / ROW_H).floor() as usize).max(1);
-        if self.found.is_empty() {
-            self.draw_hint(p, list);
-            return;
-        }
-        let content = self.found.len() as f32 * ROW_H;
-        self.room = list.h;
-        if self.seen != self.selected {
-            self.scroll = scroll_to_show(self.scroll, self.selected, list.h);
-            self.seen = self.selected;
-        }
-        self.scroll = self.scroll.clamp(0.0, (content - list.h).max(0.0));
-        crate::ui::scroll::report(list, self.scroll, content, false, WHEEL_STEP);
-        let first = (self.scroll / ROW_H) as usize;
-        let into = self.scroll - first as f32 * ROW_H;
-        // A row half scrolled out is drawn and clicked only where it shows.
-        p.push_clip(list);
-        for (k, i) in (first..self.found.len()).take(self.rows + 2).enumerate() {
-            let at = RectF { y: list.y + k as f32 * ROW_H - into, h: ROW_H, ..list };
-            let before = hits.len();
-            self.draw_row(p, at, i, hits);
-            for h in &mut hits[before..] {
-                let (top, bottom) = (h.rect.y.max(list.y), (h.rect.y + h.rect.h).min(list.y + list.h));
-                h.rect = RectF { y: top, h: (bottom - top).max(0.0), ..h.rect };
-            }
-        }
-        p.pop_clip();
+        self.draw_field(p, RectF { h: FIELD_H, ..area }, hits);
+        self.draw_list(p, RectF { y: area.y + FIELD_H + FIELD_GAP, h: area.h - FIELD_H - FIELD_GAP, ..area }, hits);
     }
 
     fn on_action(&mut self, a: &Action, ctx: &mut Ctx) -> bool {
@@ -536,7 +855,7 @@ impl Panel for SearchPanel {
             '\r' => self.enter(false, ctx),
             // Ctrl+Enter.
             '\n' => self.enter(true, ctx),
-            '\u{1b}' if self.field.text.is_empty() => ctx.tx.send(AppEvent::CloseIsland),
+            '\u{1b}' if self.field.text.is_empty() => ctx.tx.send(self.place.done()),
             _ => {
                 let (before, chosen) = (self.field.text.clone(), self.field.all_selected());
                 self.field.on_char(c, ctx.hwnd);
@@ -557,7 +876,7 @@ impl Panel for SearchPanel {
             VK_RIGHT if crate::i18n::rtl() => VK_LEFT,
             other => other,
         };
-        let to = if self.shows_recent() { moved_across(self.selected, key, self.rows, self.found.len()) } else { moved(self.selected, key, self.rows, self.found.len()) };
+        let to = if self.in_columns() { moved_across(self.selected, key, self.rows, self.found.len()) } else { moved(self.selected, key, self.rows, self.found.len()) };
         let Some(to) = to else { return false };
         self.selected = to;
         (self.web_meant, self.failed) = (true, false);
@@ -574,7 +893,7 @@ impl Panel for SearchPanel {
         if self.found.is_empty() {
             return;
         }
-        let (first, last) = whole_rows(offset, self.room);
+        let (first, last) = whole_rows(offset, self.room, self.place.row_h());
         let to = self.selected.clamp(first, last.min(self.found.len() - 1));
         if to != self.selected {
             self.selected = to;
@@ -600,7 +919,10 @@ impl Panel for SearchPanel {
     }
 
     fn on_event(&mut self, e: &AppEvent, ctx: &mut Ctx) -> bool {
-        let AppEvent::Search(news) = e else { return false };
+        let news = match (self.place, e) {
+            (Place::Island, AppEvent::Search(n)) | (Place::Dock, AppEvent::DockSearch(n)) => n,
+            _ => return false,
+        };
         match news {
             News::Apps(list) => {
                 self.apps = list.clone();
@@ -619,6 +941,8 @@ impl Panel for SearchPanel {
                 self.windows.extend(list.iter().filter(|(id, _)| self.windows_asked.contains(id)).cloned());
                 self.refresh();
             }
+            // For Start, which asked.
+            News::Names(_) | News::Account { .. } | News::Scenery { .. } => return false,
             News::Icon { of, size, pixels } => match upload_pbgra(ctx.dev, size.0, size.1, pixels) {
                 Ok(bmp) => {
                     self.icons.insert(of.clone(), bmp);
@@ -633,6 +957,41 @@ impl Panel for SearchPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_docks_search_has_a_history_of_its_own() {
+        assert_ne!(Place::Island.history(), Place::Dock.history());
+        assert!(matches!(Place::Island.tell()(News::Apps(Vec::new())), AppEvent::Search(_)));
+        assert!(matches!(Place::Dock.tell()(News::Apps(Vec::new())), AppEvent::DockSearch(_)));
+        assert!(matches!(Place::Dock.done(), AppEvent::CloseDockSearch));
+        assert!(matches!(Place::Island.done(), AppEvent::CloseIsland));
+    }
+
+    #[test]
+    fn a_chosen_kind_leaves_the_others_out() {
+        let mut s = SearchPanel::on_the_dock();
+        s.apps = vec![AppItem { name: "Camera".into(), id: "cam".into() }];
+        s.files = vec!["D:\\camera notes.txt".into()];
+        s.field.text = "camera".into();
+        s.refresh();
+        assert!(s.found.len() > 3, "an app, a file, a settings page and the web");
+        for (only, is) in [(Only::Apps, 1), (Only::Files, 1), (Only::Settings, 1)] {
+            s.only = Some(only);
+            s.refresh();
+            assert!(s.found.len() == is && only.fits(&s.found[0].target), "{only:?}: {:?}", s.found);
+        }
+    }
+
+    #[test]
+    fn the_rest_of_the_name_stands_ready_after_what_is_typed() {
+        let mut s = SearchPanel::on_the_dock();
+        s.apps = vec![AppItem { name: "Calculator".into(), id: "calc".into() }];
+        for (typed, rest) in [("calc", Some("ulator")), ("CALC", Some("ulator")), ("calculator", None), ("lator", None), ("zz", None)] {
+            s.field.text = typed.into();
+            s.look();
+            assert_eq!(s.rest_of_name().as_deref(), rest, "{typed}");
+        }
+    }
 
     #[test]
     fn a_long_path_fits_in_the_field_whole() {
@@ -656,13 +1015,15 @@ mod tests {
     #[test]
     fn the_selected_row_is_always_on_view() {
         // Rows are 30 high and the list shows 90 (three rows).
-        assert_eq!(scroll_to_show(0.0, 0, 90.0), 0.0);
-        assert_eq!(scroll_to_show(0.0, 2, 90.0), 0.0);
-        assert_eq!(scroll_to_show(0.0, 5, 90.0), 90.0);
-        assert_eq!(scroll_to_show(120.0, 1, 90.0), 30.0);
-        assert_eq!(scroll_to_show(30.0, 2, 90.0), 30.0);
-        assert_eq!(whole_rows(0.0, 90.0), (0, 2));
-        assert_eq!(whole_rows(45.0, 90.0), (2, 3));
+        assert_eq!(scroll_to_show(0.0, 0, 90.0, 30.0), 0.0);
+        assert_eq!(scroll_to_show(0.0, 2, 90.0, 30.0), 0.0);
+        assert_eq!(scroll_to_show(0.0, 5, 90.0, 30.0), 90.0);
+        assert_eq!(scroll_to_show(120.0, 1, 90.0, 30.0), 30.0);
+        assert_eq!(scroll_to_show(30.0, 2, 90.0, 30.0), 30.0);
+        assert_eq!(whole_rows(0.0, 90.0, 30.0), (0, 2));
+        assert_eq!(whole_rows(45.0, 90.0, 30.0), (2, 3));
+        // The dock's rows are taller.
+        assert_eq!(whole_rows(46.0, 92.0, 46.0), (1, 2));
     }
 
     #[test]

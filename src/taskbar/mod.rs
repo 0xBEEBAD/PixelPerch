@@ -28,6 +28,7 @@ pub mod geometry;
 pub mod hide;
 pub mod icons;
 pub mod jumplist;
+pub mod launcher;
 pub mod layout;
 pub mod lang;
 pub mod lens;
@@ -74,7 +75,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::config::{BatteryOpens, Config, TaskbarCfg, Theme};
-use crate::events::{AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_APPBAR, WM_APP_BIN, WM_APP_BIN_FULL, WM_APP_NET, WM_APP_NUMBER, WM_APP_PINS, WM_APP_TASKS};
+use crate::events::{AppEvent, EventSender, WM_APP_FRAME, WM_APP_LAUNCHER, WM_APP_ANIM_DONE, WM_APP_APPBAR, WM_APP_BIN, WM_APP_BIN_FULL, WM_APP_NET, WM_APP_NUMBER, WM_APP_PINS, WM_APP_TASKS};
 use windows::Win32::UI::Shell::ABN_POSCHANGED;
 use crate::layout::RectI;
 use crate::log;
@@ -213,6 +214,16 @@ enum Deferred {
     Notifications(Vec<NotifItem>),
     /// Win and a digit (the app, and whether for a new window).
     Number(usize, bool),
+    /// The Windows key or Win+S, for our own Start or Search.
+    LauncherKey(launcher::What),
+    /// For them, from the background.
+    LauncherNews(crate::search::News),
+    /// Something was opened from Search: it closes.
+    LauncherDone,
+    /// Another song plays, or none.
+    Media,
+    /// A frame for the window (raw HWND) something moves in.
+    Frame(isize),
 }
 
 thread_local! {
@@ -227,6 +238,8 @@ thread_local! {
     static PAUSED: Cell<bool> = const { Cell::new(false) };
     /// The shell hook's message id (0 until registered; readable while busy).
     static SHELL_MSG: Cell<u32> = const { Cell::new(0) };
+    /// The song that plays, as last heard, for our own Start.
+    static MEDIA: RefCell<Option<crate::music::MediaSnapshot>> = const { RefCell::new(None) };
     /// The notifications as last reported, for a dock started later.
     static NOTES: RefCell<Vec<NotifItem>> = const { RefCell::new(Vec::new()) };
     /// What Explorer broadcasts when it has made its taskbar.
@@ -376,6 +389,12 @@ struct Host {
     number_keys: Option<numkeys::NumberKeys>,
     /// Non-topmost focus helper for opening Windows' own panels (#423).
     handoff: shortcuts::FocusHandoff,
+    /// All of the settings: Search needs more than the dock's.
+    whole: Config,
+    /// Our own Start and Search, from their first opening on.
+    launcher: Option<Box<launcher::Launcher>>,
+    /// The window that had the keyboard before they opened.
+    before_launcher: Option<isize>,
 }
 
 /// Runs `f` on the host unless it is already running; `None` when busy.
@@ -423,6 +442,21 @@ fn run(job: Deferred) {
         Deferred::Notifications(all) => slot.iter_mut().for_each(|h| h.on_notifications(&all)),
         Deferred::Number(n, new) => slot.iter_mut().for_each(|h| h.on_number(n, new)),
         Deferred::Pins => slot.iter_mut().for_each(Host::on_windows_pins),
+        Deferred::LauncherKey(what) => slot.iter_mut().for_each(|h| h.on_launcher_key(what)),
+        Deferred::LauncherNews(news) => {
+            if let Some(h) = slot.as_mut() {
+                h.on_launcher_news(news);
+            }
+        }
+        Deferred::LauncherDone => slot.iter_mut().for_each(|h| h.leave_launcher(false)),
+        Deferred::Media => slot.iter_mut().for_each(Host::on_media),
+        Deferred::Frame(w) => {
+            if let Some(h) = slot.as_mut()
+                && h.launcher_hwnd().is_some_and(|l| l.0 as isize == w)
+            {
+                h.on_launcher(WM_APP_FRAME, WPARAM(0), LPARAM(0));
+            }
+        }
         Deferred::Net => slot.iter_mut().for_each(Host::on_net_changed),
         Deferred::DragLeft(w) => slot.iter_mut().for_each(|h| h.drag_left(HWND(w as *mut _))),
         Deferred::BinNews => slot.iter().for_each(Host::on_bin_news),
@@ -456,6 +490,11 @@ fn sync_slot(slot: &mut Option<Host>, cfg: &Config, dev: &RenderDevice, tx: &Eve
 /// Applies a changed config to a running host whose bars are in place.
 fn sync_in_place(h: &mut Host, cfg: &Config, pins_changed: bool) {
     h.cfg = cfg.taskbar.clone();
+    h.whole = cfg.clone();
+    if let Some(l) = &mut h.launcher {
+        l.set_config(cfg);
+    }
+    h.watch_launcher_keys();
     PACE.with(|p| p.set(h.cfg.speed.pace()));
     for b in &mut h.bars {
         b.visual.set_pace(h.cfg.speed.pace());
@@ -482,6 +521,10 @@ fn sync_in_place(h: &mut Host, cfg: &Config, pins_changed: bool) {
 pub fn on_event(e: &AppEvent) {
     match e {
         AppEvent::TrayChanged => run(Deferred::Tray),
+        AppEvent::Media(m) => {
+            MEDIA.with_borrow_mut(|now| now.clone_from(m));
+            run(Deferred::Media);
+        }
         AppEvent::MicMuted(_) => run(Deferred::Mic),
         AppEvent::AudioDeviceChanged => {
             run(Deferred::Mic);
@@ -497,6 +540,16 @@ pub fn on_event(e: &AppEvent) {
         }
         _ => {}
     }
+}
+
+/// Answers for our own Start and Search.
+pub fn on_launcher_news(news: crate::search::News) {
+    run(Deferred::LauncherNews(news));
+}
+
+/// Something was opened from them.
+pub fn close_launcher() {
+    run(Deferred::LauncherDone);
 }
 
 /// The foreground window changed.
@@ -587,6 +640,15 @@ pub fn route(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
             QUEUE.with_borrow_mut(|q| q.push_back(Deferred::Pins));
             return Some(LRESULT(0));
         }
+        if msg == WM_APP_LAUNCHER {
+            QUEUE.with_borrow_mut(|q| q.push_back(Deferred::LauncherKey(launcher_of(wp))));
+            return Some(LRESULT(0));
+        }
+        if msg == WM_APP_FRAME {
+            // Lost, it would be the last: the next comes only after it.
+            QUEUE.with_borrow_mut(|q| q.push_back(Deferred::Frame(hwnd.0 as isize)));
+            return Some(LRESULT(0));
+        }
         if msg == WM_APP_NUMBER {
             QUEUE.with_borrow_mut(|q| q.push_back(Deferred::Number(wp.0, lp.0 != 0)));
             return Some(LRESULT(0));
@@ -602,6 +664,11 @@ pub fn route(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
         return None;
     }
     enter(|slot| slot.as_mut().and_then(|h| h.on_message(hwnd, msg, wp, lp))).flatten()
+}
+
+/// Which of our own a `WM_APP_LAUNCHER` asks for.
+fn launcher_of(wp: WPARAM) -> launcher::What {
+    if wp.0 == numkeys::ASKS_SEARCH { launcher::What::Search } else { launcher::What::Start }
 }
 
 /// Client point from a mouse message's lParam (signed 16-bit halves).
@@ -676,6 +743,9 @@ impl Host {
             dragged_on: None,
             number_keys: None,
             handoff: shortcuts::FocusHandoff::default(),
+            whole: cfg.clone(),
+            launcher: None,
+            before_launcher: None,
         };
         if mode == Mode::Real {
             // The watchdog first: from the moment Windows' bar is hidden,
@@ -1057,6 +1127,10 @@ impl Host {
         // Signal bars change without a word from Windows.
         self.net = net::link();
         self.redraw_all();
+        if let Some(l) = &mut self.launcher {
+            l.tick();
+            self.refresh_launcher();
+        }
         self.arm_clock();
     }
 
@@ -1230,6 +1304,13 @@ impl Host {
             Some(k) => k.report_to(b.hwnd),
             None => self.number_keys = numkeys::NumberKeys::start(b.hwnd).map_err(|e| log::debug(&format!("taskbar: {e}"))).ok(),
         }
+        self.watch_launcher_keys();
+    }
+
+    /// The Windows key and Win+S are ours only while they open something of ours.
+    fn watch_launcher_keys(&self) {
+        let on = |o: crate::config::Opens| self.mode == Mode::Real && self.cfg.win_keys && o == crate::config::Opens::PixelPerch;
+        numkeys::want(on(self.cfg.start_opens), on(self.cfg.search_opens));
     }
 
     fn on_notifications(&mut self, all: &[NotifItem]) {
@@ -1436,6 +1517,7 @@ impl Host {
             WM_TIMER if wp.0 == peekbar::TIMER_AIM => self.on_aim_timer(i),
             WM_TIMER if wp.0 == TIMER_LENS => self.on_lens_timer(i),
             WM_APP_NUMBER => self.on_number(wp.0, lp.0 != 0),
+            WM_APP_LAUNCHER => self.on_launcher_key(launcher_of(wp)),
             WM_APP_PINS => self.on_windows_pins(),
             WM_APP_NET => self.on_net_changed(),
             WM_APP_BIN => self.on_bin_news(),
@@ -1595,6 +1677,9 @@ impl Host {
     /// foreground handoff when an external window (such as a windowed game)
     /// holds the foreground (#423).
     fn open_windows_ui(&mut self, bar: usize, ui: shortcuts::ShellUi) {
+        if let Some(what) = launcher::ours(&self.cfg, ui) {
+            return self.toggle_launcher(bar, what);
+        }
         let front = winwatch::foreground();
         let front_kind = match front {
             None => shortcuts::FrontKind::None,
@@ -1724,6 +1809,7 @@ impl Drop for Host {
     /// Takes the bars down; in Real mode gives Windows' bar back, then
     /// ends the watchdog.
     fn drop(&mut self) {
+        numkeys::want(false, false);
         self.number_keys = None;
         // Apps' icons go back to Windows' bar alone before it returns.
         self.tray = None;

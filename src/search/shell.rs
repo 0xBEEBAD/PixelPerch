@@ -11,26 +11,27 @@ use windows::Win32::UI::Shell::{
 use windows::core::{HSTRING, Result, w};
 
 use super::running::{app_keys, open_windows, windows_of};
-use super::{AppItem, News};
-use crate::events::{AppEvent, EventSender};
+use super::{AppItem, News, Tell};
+use crate::events::EventSender;
 use crate::log;
-use crate::taskbar::icons::icon_pixels;
+use crate::taskbar::icons::{icon_pixels, shell_name};
 use crate::taskbar::pins::valid_app_id;
 use crate::taskbar::winwatch::enum_tasks;
 
 enum Ask {
     Apps,
     Windows { of: Vec<AppItem>, many: Vec<String> },
+    Names(Vec<String>),
     Icon { of: String, px: i32 },
 }
 
-/// Answers with `News::Apps`, `News::Windows` and `News::Icon`.
+/// Answers with `News::Apps`, `News::Windows`, `News::Names` and `News::Icon`.
 pub struct Shell(Sender<Ask>);
 
 impl Shell {
-    pub fn start(tx: EventSender) -> Shell {
+    pub fn start(tx: EventSender, tell: Tell) -> Shell {
         let (ask, asked) = channel();
-        let spawned = std::thread::Builder::new().name("search-shell".into()).spawn(move || run(&asked, &tx));
+        let spawned = std::thread::Builder::new().name("search-shell".into()).spawn(move || run(&asked, &tx, tell));
         if let Err(e) = spawned {
             log::debug(&format!("app search thread failed: {e}"));
         }
@@ -46,19 +47,24 @@ impl Shell {
         let _ = self.0.send(Ask::Windows { of, many: many.to_vec() });
     }
 
+    /// What Start calls these pins.
+    pub fn names(&self, of: Vec<String>) {
+        let _ = self.0.send(Ask::Names(of));
+    }
+
     pub fn icon(&self, of: &str, px: i32) {
         let _ = self.0.send(Ask::Icon { of: of.into(), px });
     }
 }
 
-fn run(asked: &Receiver<Ask>, tx: &EventSender) {
+fn run(asked: &Receiver<Ask>, tx: &EventSender, tell: Tell) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
     while let Ok(ask) = asked.recv() {
         match ask {
             Ask::Apps => match apps() {
-                Ok(list) => tx.send(AppEvent::Search(News::Apps(list))),
+                Ok(list) => tx.send(tell(News::Apps(list))),
                 Err(e) => log::debug(&format!("listing apps failed: {e}")),
             },
             Ask::Windows { of, many } => {
@@ -69,13 +75,17 @@ fn run(asked: &Receiver<Ask>, tx: &EventSender) {
                 };
                 let list: Vec<_> = of.into_iter().filter_map(open).collect();
                 if !list.is_empty() {
-                    tx.send(AppEvent::Search(News::Windows(list)));
+                    tx.send(tell(News::Windows(list)));
                 }
+            }
+            Ask::Names(of) => {
+                let named = |e: String| shell_name(&e).map(|n| (e, n));
+                tx.send(tell(News::Names(of.into_iter().filter_map(named).collect())));
             }
             // Without an icon the row keeps its plain glyph.
             Ask::Icon { of, px } => {
                 if let Ok((w, h, pixels)) = icon_pixels(&of, px) {
-                    tx.send(AppEvent::Search(News::Icon { of, size: (w, h), pixels }));
+                    tx.send(tell(News::Icon { of, size: (w, h), pixels }));
                 }
             }
         }

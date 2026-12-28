@@ -15,6 +15,8 @@ pub const MAX_TEXT: usize = 64;
 /// What Windows types for Ctrl+Backspace.
 const CTRL_BACKSPACE: char = '\u{7f}';
 const CARET_H: f32 = 14.0;
+/// Text larger than this has a cursor of its own height.
+const LARGE_TEXT: f32 = 16.0;
 
 /// The keyboard while something in the island is typed into.
 #[derive(Default)]
@@ -190,10 +192,11 @@ impl Field {
         let tw = p.text_width(text, &st).ceil();
         // Too long while typing: its end shows, where the typing is.
         let over = if self.active() { (tw + 3.0 - r.w).max(0.0) } else { 0.0 };
+        let caret_h = if size > LARGE_TEXT { size * 1.2 } else { CARET_H };
         if self.active() && self.all_selected() {
             // Chosen with Ctrl+A: marked behind, as Windows' fields do.
             let a = p.theme.accent;
-            let mark = RectF { x: r.x - 2.0, y: r.y + (r.h - CARET_H - 4.0) / 2.0, w: (tw + 4.0).min(r.w + 2.0), h: CARET_H + 4.0 };
+            let mark = RectF { x: r.x - 2.0, y: r.y + (r.h - caret_h - 4.0) / 2.0, w: (tw + 4.0).min(r.w + 2.0), h: caret_h + 4.0 };
             p.round_rect(mark, 3.0, crate::config::Rgba(a.0, a.1, a.2, 0x70));
         }
         // Mirrored, words that read left to right stand against the box's right
@@ -210,7 +213,7 @@ impl Field {
         if self.active() {
             // A drawn caret, centred in the box (a typed "|" sits low).
             let x = if ltr_in_rtl { r.x - 1.0 } else { caret_x(r.x, r.w, tw) };
-            let caret = RectF { x, y: r.y + (r.h - CARET_H) / 2.0, w: 1.5, h: CARET_H };
+            let caret = RectF { x, y: r.y + (r.h - caret_h) / 2.0, w: if size > LARGE_TEXT { 2.0 } else { 1.5 }, h: caret_h };
             let c = p.theme.text;
             p.text_cursor(caret, c);
         }

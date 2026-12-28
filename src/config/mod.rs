@@ -540,6 +540,16 @@ pub enum BatteryOpens {
     Windows,
 }
 
+/// Whose Start or Search a click on the dock's button opens (#336, #375).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Opens {
+    #[default]
+    Windows,
+    /// The dock's own.
+    PixelPerch,
+}
+
 /// How long the dock is (#21).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -727,6 +737,13 @@ pub struct TaskbarCfg {
     pub start_logo: StartLogo,
     /// The Start button on the dock; off, the Windows key still opens Start (#40).
     pub start: bool,
+    /// Whose Start opens, and whose Search.
+    pub start_opens: Opens,
+    pub search_opens: Opens,
+    /// The dock's own Start and Search open with the Windows key and Win+S too.
+    pub win_keys: bool,
+    /// The dock's own Start has these pins (as `pinned`); absent: the dock's.
+    pub start_pinned: Option<Vec<String>>,
     /// Fitted to its contents, or the screen's whole width (#21).
     pub width: BarWidth,
     /// The time and date on the dock too (the notch shows them when idle).
@@ -791,6 +808,10 @@ impl Default for TaskbarCfg {
             ime: false,
             start_logo: StartLogo::Accent,
             start: true,
+            start_opens: Opens::Windows,
+            search_opens: Opens::Windows,
+            win_keys: true,
+            start_pinned: None,
             width: BarWidth::Fit,
             clock: false,
             wheel_volume: false,

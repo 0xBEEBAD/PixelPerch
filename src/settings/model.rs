@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, ClockDate, Config, Dodge, FollowMode, Idle, OpenOn, PANELS, Shape, SortBy, VerticalAlign, with_panel};
+use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, ClockDate, Config, Dodge, FollowMode, Idle, OpenOn, Opens, PANELS, Shape, SortBy, VerticalAlign, with_panel};
 use crate::i18n::Lang;
 use crate::layout::{OPEN_WIDTH_MIN, SLIM_H_MAX, SLIM_H_MIN};
 use crate::panels::PanelId;
@@ -107,6 +107,16 @@ pub struct Page {
     /// Behind the page's icon in the sidebar.
     pub colour: Rgba,
     pub rows: Vec<Row>,
+}
+
+/// Whose Start or Search the dock opens.
+const OPENS: &[(&str, &str)] = &[("windows", k!("Windows")), ("pixelperch", "PixelPerch")];
+
+fn opens(o: Opens) -> &'static str {
+    match o {
+        Opens::Windows => "windows",
+        Opens::PixelPerch => "pixelperch",
+    }
 }
 
 fn row(label: &'static str, desc: &'static str, control: Control) -> Row {
@@ -460,7 +470,18 @@ pub fn pages() -> Vec<Page> {
                     },
                 ),
                 row(k!("Start on the dock"), k!("Off: the Windows key still opens Start"), toggle("taskbar", "start", |c| c.taskbar.start)),
-                row(k!("Search on the dock"), k!("Opens Windows' search"), toggle("taskbar", "search", |c| c.taskbar.search)),
+                row(k!("Search on the dock"), k!("The button beside Start"), toggle("taskbar", "search", |c| c.taskbar.search)),
+                row(
+                    k!("Start opens"),
+                    k!("PixelPerch's own has your pins, all apps, your account and power"),
+                    Control::Choice { table: "taskbar", key: "start_opens", options: OPENS, get: |c| opens(c.taskbar.start_opens) },
+                ),
+                row(
+                    k!("Search opens"),
+                    k!("PixelPerch's own keeps its history apart from the island's"),
+                    Control::Choice { table: "taskbar", key: "search_opens", options: OPENS, get: |c| opens(c.taskbar.search_opens) },
+                ),
+                row(k!("With the Windows key too"), k!("It opens PixelPerch's Start, and Win+S its Search, where chosen above"), toggle("taskbar", "win_keys", |c| c.taskbar.win_keys)),
                 row(k!("Microphone on the dock"), k!("Shows when it's muted or in use; a click opens its settings"), toggle("taskbar", "mic", |c| c.taskbar.mic)),
                 row(k!("Network on the dock"), k!("Wi-Fi or cable; a click shows how fast it is"), toggle("taskbar", "network", |c| c.taskbar.network)),
                 row(k!("Network speed always shown"), k!("Down and up beside the icon, every second"), toggle("taskbar", "net_speed", |c| c.taskbar.net_speed)),
