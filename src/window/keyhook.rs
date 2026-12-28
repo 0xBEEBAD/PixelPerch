@@ -1,12 +1,13 @@
 //! A low-level keyboard hook on a thread of its own, so a busy UI can't
 //! delay typing or get the hook dropped by Windows.
 
+use std::os::windows::io::AsRawHandle;
 use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
-use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HANDLE, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{GetCurrentThreadId, INFINITE, WaitForSingleObject};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_QUIT,
 };
@@ -37,7 +38,7 @@ impl Drop for KeyHook {
             let _ = PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
         }
         if let Some(h) = self.handle.take() {
-            let _ = h.join();
+            finish(h);
         }
     }
 }
@@ -61,5 +62,30 @@ fn run(proc: HookProc, ready: &Sender<windows::core::Result<u32>>) {
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {}
     unsafe {
         let _ = UnhookWindowsHookEx(hook);
+    }
+}
+
+/// Waits until a thread that was told to stop has done so. Windows may have
+/// ended it already, in the middle of things, as it does with every other
+/// thread when the app ends: `join` alone would panic then.
+pub fn finish(thread: JoinHandle<()>) {
+    unsafe {
+        WaitForSingleObject(HANDLE(thread.as_raw_handle()), INFINITE);
+    }
+    if thread.is_finished() {
+        let _ = thread.join();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thread_that_windows_ended_is_not_waited_for_in_vain() {
+        // As the app ends, Windows stops all other threads where they are.
+        let gone = std::thread::spawn(|| unsafe { windows::Win32::System::Threading::ExitThread(0) });
+        finish(gone);
+        finish(std::thread::spawn(|| {}));
     }
 }

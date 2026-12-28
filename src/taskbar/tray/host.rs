@@ -248,7 +248,7 @@ impl Drop for TrayHost {
             let _ = PostMessageW(Some(self.hwnd()), WM_CLOSE, WPARAM(0), LPARAM(0));
         }
         if let Some(t) = self.thread.take() {
-            let _ = t.join();
+            crate::window::keyhook::finish(t);
         }
     }
 }

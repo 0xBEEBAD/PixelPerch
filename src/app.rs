@@ -3082,6 +3082,7 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
+        crate::switcher::stop();
         taskbar::shutdown();
         tools::convert::end();
         foreground::stop();

@@ -182,7 +182,7 @@ impl Drop for Keys {
             let _ = PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
         }
         if let Some(h) = self.handle.take() {
-            let _ = h.join();
+            crate::window::keyhook::finish(h);
         }
     }
 }

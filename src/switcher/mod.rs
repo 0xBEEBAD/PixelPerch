@@ -185,6 +185,16 @@ pub fn sync(cfg: &Config, dev: &RenderDevice) {
     }
 }
 
+/// Ends it, before the app does: what it holds can't be given back once
+/// Windows takes the app down.
+pub fn stop() {
+    SWITCHER.with(|s| {
+        if let Ok(mut s) = s.try_borrow_mut() {
+            *s = None;
+        }
+    });
+}
+
 fn register_class() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| unsafe {
@@ -777,6 +787,60 @@ mod tests {
                 p.image(&views[i], fitted((1600.0, 1000.0), picture(c)), 4.0);
             }
         });
+    }
+
+    /// Alt+Tab for scripts/film.py: the windows glide past, 50 pictures a
+    /// second, as the row really moves; the last flies home.
+    #[test]
+    #[ignore = "pictures for the README's film"]
+    fn film_alt_tab() {
+        use crate::ui::painter::shot;
+        const FPS: f32 = 50.0;
+        let looks = [
+            ("Holiday photos", '\u{EB9F}', Rgba(0xE0, 0x5A, 0x8A, 0xFF)),
+            ("Weekend trip - Maps", '\u{E707}', Rgba(0x3A, 0xA6, 0x55, 0xFF)),
+            ("Evening Lights - Music", '\u{E8D6}', Rgba(0xF9, 0x73, 0x55, 0xFF)),
+            ("Chat", '\u{E8BD}', Rgba(0x5B, 0x6E, 0xE8, 0xFF)),
+            ("Paint", '\u{E790}', Rgba(0xD8, 0x55, 0xB5, 0xFF)),
+            ("Calendar", '\u{E787}', Rgba(0xE8, 0x74, 0x3B, 0xFF)),
+        ];
+        let size = (900.0, 506.0);
+        let card = card_size((1180.0, 663.0));
+        let card = (card.0 * 0.82, card.1 * 0.82);
+        let mut row = Row::default();
+        row.go(1, looks.len());
+        // When Tab is pressed again (s), and Alt let go.
+        let (tabs, done) = ([0.62f32, 1.18, 1.74], 2.36f32);
+        let (mut next, frames) = (0, ((done + HOME_S + 0.06) * FPS) as usize);
+        for f in 0..frames {
+            let t = f as f32 / FPS;
+            if tabs.get(next).is_some_and(|at| t >= *at) {
+                row.go(1, looks.len());
+                next += 1;
+            }
+            let open = ease(t / OPEN_S);
+            let home = (t >= done).then(|| ease((t - done) / HOME_S));
+            shot::clear(&format!("film-switch-{f:03}"), size.0 as u32, size.1 as u32, |p| {
+                let mut all: Vec<(usize, f32, Spot)> = (0..looks.len()).map(|i| (i, distance(i, row.pos, looks.len()))).map(|(i, d)| (i, d, spot(d, card, (size.0 / 2.0, size.1 / 2.0), open))).filter(|(.., c)| c.shows > 0.01).collect();
+                all.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+                let chosen = row.chosen(looks.len());
+                // Before anything is drawn: they are drawings themselves.
+                let icons: Vec<_> = looks.iter().map(|(_, glyph, own)| shot::app_icon(p, 96, *glyph, *own)).collect();
+                let views: Vec<_> = (0..looks.len()).map(|i| if i == chosen && t > done - 0.4 { 3 } else { 1 }).enumerate().map(|(i, fine)| shot::landscape(p, 400 * fine, 250 * fine, i)).collect();
+                for (i, d, c) in all {
+                    let (title, _, own) = looks[i];
+                    let (icon, view) = (icons[i].clone(), views[i].clone());
+                    let from = fitted((1600.0, 1000.0), picture(c));
+                    let gone = home.unwrap_or(0.0);
+                    p.moved(1.0 - gone, (0.0, 0.0), |p| face::paint_card(p, card, title, d, c, &(Some(icon), Some(own))));
+                    if home.is_none() || i == chosen {
+                        let whole = RectF { x: 0.0, y: -28.0, w: size.0, h: size.0 * 0.625 };
+                        p.moved(c.shows, (0.0, 0.0), |p| p.image(&view, between(from, whole, gone), 4.0 * (1.0 - gone)));
+                    }
+                }
+            });
+            row.step(1.0 / FPS);
+        }
     }
 
     /// Goes through the real windows and back to the one in front (Esc), so
