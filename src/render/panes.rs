@@ -8,7 +8,8 @@
 //!     └── glass (ContainerVisual, clipped to the pane's rounded rectangle)
 //!         ├── backdrop (host-backdrop blur, or nothing)
 //!         ├── tint
-//!         └── content (its D2D surface, where the pane is going)
+//!         ├── content (its D2D surface, where the pane is going)
+//!         └── veil (black, while something else counts)
 //! ```
 
 use windows::Foundation::Numerics::{Vector2, Vector3};
@@ -40,7 +41,7 @@ const CONTENT_MS: f32 = 190.0;
 const CONTENT_FROM: f32 = 0.25;
 /// Without a blur behind it the glass is at least this solid: Start has a lot
 /// to read, over whatever is on the screen.
-const SOLID_ALPHA: u8 = 0xEC;
+const SOLID_ALPHA: u8 = 0xF4;
 const TICKS_PER_MS: f32 = 10_000.0;
 
 struct Pane {
@@ -49,6 +50,7 @@ struct Pane {
     backdrop: SpriteVisual,
     tint: SpriteVisual,
     content: SpriteVisual,
+    veil: SpriteVisual,
     surface: CompositionDrawingSurface,
     /// Where it is, or is going (px in the window), and how large its surface is.
     at: RectF,
@@ -177,13 +179,10 @@ impl Panes {
         p.whole.StartAnimation(&HSTRING::from("Opacity"), &fade(c, None, 0.0, FADE_OUT_MS * pace, wait * pace)?)
     }
 
-    /// How much of pane `i` shows, while something else counts.
-    pub fn dim(&self, i: usize, to: f32) -> Result<()> {
-        let p = &self.list[i];
-        if !p.here {
-            return Ok(());
-        }
-        p.whole.StartAnimation(&HSTRING::from("Opacity"), &fade(&self.compositor, None, to, FADE_IN_MS * self.pace, 0.0)?)
+    /// Darkens pane `i` this much (0 to 1), while something else counts. It
+    /// stays as solid as it was: what is behind would only distract.
+    pub fn darken(&self, i: usize, to: f32) -> Result<()> {
+        self.list[i].veil.StartAnimation(&HSTRING::from("Opacity"), &fade(&self.compositor, None, to, FADE_IN_MS * self.pace, 0.0)?)
     }
 
     /// All leave towards the point `to` (px in the window).
@@ -226,12 +225,15 @@ impl Pane {
         };
         let (backdrop, tint) = (sprite()?, sprite()?);
         let content = c.CreateSpriteVisual()?;
-        for s in [&backdrop, &tint, &content] {
+        let veil = sprite()?;
+        veil.SetBrush(&c.CreateColorBrushWithColor(color(Rgba(0, 0, 0, 0xFF)))?)?;
+        veil.SetOpacity(0.0)?;
+        for s in [&backdrop, &tint, &content, &veil] {
             glass.Children()?.InsertAtTop(s)?;
         }
         whole.Children()?.InsertAtTop(&glass)?;
         let surface = dev.create_surface(1.0, 1.0)?;
-        Ok(Pane { whole, geometry, backdrop, tint, content, surface, at: RectF { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, surface_size: (0.0, 0.0), here: false })
+        Ok(Pane { whole, geometry, backdrop, tint, content, veil, surface, at: RectF { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, surface_size: (0.0, 0.0), here: false })
     }
 
     fn set_surface(&mut self, c: &Compositor, dev: &RenderDevice, size: (f32, f32)) -> Result<()> {

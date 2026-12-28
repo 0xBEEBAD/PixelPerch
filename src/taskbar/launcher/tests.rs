@@ -95,12 +95,12 @@ fn shot_with(name: &str, l: &mut Launcher, ready: impl Fn(&mut Launcher)) {
             ready(l);
             p.image(&desktop, RectF { x: 0.0, y: 0.0, w: size.0, h: size.1 }, 0.0);
             for (part, (r, radius)) in l.arrange() {
-                let back = l.in_front().is_some_and(|f| f != part);
-                p.moved(if back { 0.5 } else { 1.0 }, (0.0, 0.0), 1.0, (0.0, 0.0), |p| {
-                    let t = p.theme.tint;
-                    p.round_rect(r, radius, Rgba(t.0, t.1, t.2, 0xEC));
-                    l.draw_part(p, part, (r, radius));
-                });
+                let t = p.theme.tint;
+                p.round_rect(r, radius, Rgba(t.0, t.1, t.2, 0xF4));
+                l.draw_part(p, part, (r, radius));
+                if l.in_front().is_some_and(|f| f != part) {
+                    p.round_rect(r, radius, Rgba(0, 0, 0, 0x99));
+                }
             }
         }
     });

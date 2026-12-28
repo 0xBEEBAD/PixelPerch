@@ -13,11 +13,13 @@ mod keys;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Once;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -62,6 +64,13 @@ const LEAST_PICTURE: f32 = 170.0;
 const LEAST_TITLE: f32 = 11.5;
 /// Room over and under the cards for their light (DIP).
 const LIGHT: f32 = 60.0;
+
+/// An app's icon, and its own colour.
+type Look = (Option<ID2D1Bitmap1>, Option<Rgba>);
+/// The same as read: whose, how large, and its pixels.
+type Read = (String, Option<(u32, u32, Vec<u8>)>);
+/// `WM_APP_SWITCH`'s wParam for icons that were read.
+const ICONS_READ: usize = 100;
 
 /// One window.
 struct Item {
@@ -111,7 +120,9 @@ struct Switcher {
     dev: RenderDevice,
     theme: Theme,
     text: TextCache,
-    icons: HashMap<String, (Option<ID2D1Bitmap1>, Option<Rgba>)>,
+    /// By their source; `None` while one is being read in the background.
+    icons: HashMap<String, Option<Look>>,
+    news: (Sender<Read>, Receiver<Read>),
     /// The windows Alt+Tab goes through now, the front one first.
     list: Vec<(isize, String, String)>,
     row: Row,
@@ -225,7 +236,7 @@ impl Switcher {
             GetModuleHandleW(None).and_then(|m| CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, w!("PixelPerch Alt+Tab"), WS_POPUP, 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(m.into()), None))
         }
         .map_err(|e| e.to_string())?;
-        let mut s = Switcher { keys: None, inbox, dev: dev.clone(), theme: cfg.active_theme().clone(), text: TextCache::default(), icons: HashMap::new(), list: Vec::new(), row: Row::default(), show: None };
+        let mut s = Switcher { keys: None, inbox, dev: dev.clone(), theme: cfg.active_theme().clone(), text: TextCache::default(), icons: HashMap::new(), news: channel(), list: Vec::new(), row: Row::default(), show: None };
         s.keys = Some(Keys::start(inbox)?);
         on_foreground();
         Ok(s)
@@ -233,6 +244,7 @@ impl Switcher {
 
     fn on_message(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) {
         match msg {
+            WM_APP_SWITCH if wp.0 == ICONS_READ => self.take_icons(),
             WM_APP_SWITCH => {
                 if let Some(says) = Says::from_id(wp.0) {
                     self.on_key(says);
@@ -302,6 +314,7 @@ impl Switcher {
         if self.list.is_empty() {
             return;
         }
+        self.read_icons();
         self.row = Row::default();
         self.row.go(by, self.list.len());
         unsafe {
@@ -356,13 +369,45 @@ impl Switcher {
         }
     }
 
-    fn icon(&mut self, source: &str) -> (Option<ID2D1Bitmap1>, Option<Rgba>) {
-        if let Some(i) = self.icons.get(source) {
-            return i.clone();
+    /// Reads the icons not seen yet, on a thread of its own: some take long,
+    /// and the row would stand still meanwhile.
+    fn read_icons(&mut self) {
+        let mut missing: Vec<String> = Vec::new();
+        for (.., source) in &self.list {
+            if !self.icons.contains_key(source) {
+                self.icons.insert(source.clone(), None);
+                missing.push(source.clone());
+            }
         }
-        let made = icons::icon_pixels(source, ICON_PX).ok().map(|(w, h, px)| (upload_pbgra(&self.dev, w, h, &px).ok(), shade_of(&px))).unwrap_or_default();
-        self.icons.insert(source.to_string(), made.clone());
-        made
+        if missing.is_empty() {
+            return;
+        }
+        let (tx, inbox) = (self.news.0.clone(), self.inbox.0 as isize);
+        std::thread::spawn(move || {
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            }
+            for source in missing {
+                let read = icons::icon_pixels(&source, ICON_PX).ok();
+                if tx.send((source, read)).is_err() {
+                    return;
+                }
+                unsafe {
+                    let _ = PostMessageW(Some(HWND(inbox as *mut _)), WM_APP_SWITCH, WPARAM(ICONS_READ), LPARAM(0));
+                }
+            }
+        });
+    }
+
+    fn take_icons(&mut self) {
+        let read: Vec<Read> = self.news.1.try_iter().collect();
+        for (source, icon) in read {
+            let look = icon.map(|(w, h, px)| (upload_pbgra(&self.dev, w, h, &px).ok(), shade_of(&px))).unwrap_or_default();
+            self.icons.insert(source, Some(look));
+        }
+        if self.show.is_some() {
+            self.draw();
+        }
     }
 
     /// Where the cards are now, those furthest away first.
@@ -385,7 +430,7 @@ impl Switcher {
     fn draw(&mut self) {
         let spots = self.spots();
         let sources: Vec<String> = self.show.as_ref().map(|s| spots.iter().map(|(i, ..)| s.items[*i].icon.clone()).collect()).unwrap_or_default();
-        let looks: Vec<_> = sources.iter().map(|s| self.icon(s)).collect();
+        let looks: Vec<Look> = sources.iter().map(|s| self.icons.get(s).cloned().flatten().unwrap_or_default()).collect();
         let Some(s) = self.show.as_mut() else { return };
         let home = s.home.as_ref().map(|h| ease(h.since.elapsed().as_secs_f32() / HOME_S));
         let chosen = self.row.chosen(s.items.len());
@@ -557,7 +602,7 @@ impl Show {
 
 /// A window's card, `d` from the middle: lit in its app's colour as it is
 /// chosen, with its icon and title over the picture.
-fn draw_card(p: &mut Painter, item: &Item, d: f32, c: Spot, (icon, shade): &(Option<ID2D1Bitmap1>, Option<Rgba>)) {
+fn draw_card(p: &mut Painter, item: &Item, d: f32, c: Spot, (icon, shade): &Look) {
     let theme = p.theme.clone();
     let (r, s) = (c.rect, c.scale);
     let near = (1.0 - d.abs()).clamp(0.0, 1.0);
@@ -625,6 +670,70 @@ mod tests {
                 }
             });
         }
+    }
+
+    /// Goes through the real windows and back to the one in front (Esc), so
+    /// nothing changes. Keeps one very small picture of the screen (NP_SHOTS),
+    /// too small to read. Run: cargo test live_the_windows -- --ignored --nocapture
+    #[test]
+    #[ignore = "shows Alt+Tab on screen for a while"]
+    fn live_the_windows_glide_past() {
+        use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage};
+        let _queue = crate::ui_thread().unwrap();
+        let dev = RenderDevice::new().unwrap();
+        let cfg = Config::default();
+        SWITCHER.with(|s| *s.borrow_mut() = Some(Switcher::start(&cfg, &dev).unwrap()));
+        let pump = |ms: u64| {
+            let until = Instant::now() + std::time::Duration::from_millis(ms);
+            let mut m = MSG::default();
+            let (mut frames, mut longest, mut sum) = (0, 0.0f32, 0.0f32);
+            while Instant::now() < until {
+                while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                    // Alt isn't really held: the watch would end it.
+                    if m.message == WM_TIMER && m.wParam.0 == TIMER_WATCH {
+                        continue;
+                    }
+                    let t = Instant::now();
+                    unsafe {
+                        let _ = TranslateMessage(&m);
+                        DispatchMessageW(&m);
+                    }
+                    if m.message == WM_APP_FRAME {
+                        frames += 1;
+                        let ms = t.elapsed().as_secs_f32() * 1000.0;
+                        (longest, sum) = (longest.max(ms), sum + ms);
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            println!("{ms} ms: {frames} frames, {:.1} ms each, the longest {longest:.1} ms", sum / frames.max(1) as f32);
+        };
+        let front = winwatch::foreground();
+        let say = |s: Says| SWITCHER.with(|w| w.borrow_mut().as_mut().unwrap().on_key(s));
+        let t = Instant::now();
+        say(Says::Next);
+        println!("the windows were read in {} ms", t.elapsed().as_millis());
+        pump(700);
+        let n = SWITCHER.with(|w| w.borrow().as_ref().unwrap().list.len());
+        let pictures = SWITCHER.with(|w| w.borrow().as_ref().unwrap().show.as_ref().map(|s| s.items.iter().filter(|i| i.thumb.is_some()).count()));
+        println!("{n} windows, {pictures:?} with a live picture");
+        if let (Some(dir), Some(m)) = (std::env::var_os("NP_SHOTS"), monitors::cursor_monitor()) {
+            const EACH: usize = 6;
+            let shot = crate::tools::capture::grab(m.rect).unwrap();
+            let (w, h) = (m.rect.width() as usize, m.rect.height() as usize);
+            let small: Vec<u8> = (0..h / EACH).flat_map(|y| (0..w / EACH).flat_map(move |x| [(y * EACH * w + x * EACH) * 4; 4].into_iter().enumerate().map(|(k, i)| i + k))).map(|i| shot.px[i]).collect();
+            std::fs::write(std::path::Path::new(&dir).join(format!("live-switch-{}x{}.raw", w / EACH, h / EACH)), small).unwrap();
+        }
+        for _ in 0..3 {
+            say(Says::Next);
+            pump(160);
+        }
+        pump(500);
+        say(Says::Cancel);
+        pump(200);
+        assert!(SWITCHER.with(|w| w.borrow().as_ref().unwrap().show.is_none()));
+        assert_eq!(winwatch::foreground(), front, "Esc leaves everything as it was");
+        SWITCHER.with(|s| *s.borrow_mut() = None);
     }
 
     #[test]

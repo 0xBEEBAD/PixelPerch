@@ -29,8 +29,8 @@ const FROM_DOCK: f32 = 10.0;
 const FROM_BUTTON: f32 = 0.3;
 /// ...and later the further it is from it (ms for each DIP).
 const LATER: f32 = 0.16;
-/// What is behind an open card shows this much.
-const BEHIND: f32 = 0.5;
+/// What is behind an open card is this much darker.
+const DARKER: f32 = 0.6;
 
 /// Which of ours a button or key opens, if the settings say so.
 pub fn ours(cfg: &TaskbarCfg, ui: ShellUi) -> Option<What> {
@@ -197,7 +197,7 @@ impl Host {
         if front != l.stepped_back {
             l.stepped_back = front;
             for part in Part::ALL {
-                let _ = panes.dim(part.index(), if front.is_none() || front == Some(part) { 1.0 } else { BEHIND });
+                let _ = panes.darken(part.index(), if front.is_none() || front == Some(part) { 0.0 } else { DARKER });
             }
         }
         if let Some(e) = failed {
