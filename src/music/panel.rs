@@ -57,6 +57,8 @@ const PLAY_LIGHT_R: f32 = PLAY_R + 5.0;
 const TEXT_GAP: f32 = 16.0;
 const CHIP_H: f32 = 18.0;
 const CHIP_PAD: f32 = 7.0;
+/// The pin glyph and the gap before its label.
+const PIN_SPACE: f32 = 15.0;
 /// The badge's bars while paused.
 const EQ_REST: f32 = 0.55;
 /// The art's glow while playing.
@@ -202,19 +204,16 @@ fn ink_on(c: Rgba) -> Rgba {
     if lum >= 140.0 { ON_ACCENT } else { Rgba(0xFF, 0xFF, 0xFF, 0xFF) }
 }
 
-/// A small rounded label; returns how wide it is.
-fn chip(p: &mut Painter, x: f32, y: f32, label: &str, fg: Rgba, bg: Rgba) -> f32 {
-    let st = TextStyle { size: 10.5, weight: 600, color: fg, align: Align::Center, ..TextStyle::default() };
-    let w = p.text_width(label, &st).ceil() + 2.0 * CHIP_PAD;
-    let r = RectF { x, y, w, h: CHIP_H };
-    p.round_rect(r, CHIP_H / 2.0, bg);
-    p.text(label, r, &st);
-    w
+fn draw_pin(p: &mut Painter, rect: RectF, label: &str, st: TextStyle, bg: Rgba, hits: &mut Vec<HitRegion>) {
+    p.round_rect(rect, CHIP_H / 2.0, bg);
+    p.icon('\u{E718}', RectF { x: rect.x + CHIP_PAD, w: 11.0, ..rect }, 10.0, st.color);
+    p.text(label, RectF { x: rect.x + PIN_SPACE, w: rect.w - PIN_SPACE, ..rect }, &st);
+    p.light_as(rect, CHIP_H / 2.0);
+    hits.push(HitRegion { rect, action: Action::TogglePinLyrics, drag: false });
 }
 
-/// Title, artist (in the accent colour), then the app it plays in and,
-/// while paused, a "Paused" label.
-fn draw_titles(p: &mut Painter, r: RectF, s: &MediaSnapshot, accent: Rgba, playing: bool, hits: &mut Vec<HitRegion>) {
+/// The title, artist and chips below them.
+fn draw_titles(p: &mut Painter, r: RectF, s: &MediaSnapshot, accent: Rgba, pin: Option<bool>, hits: &mut Vec<HitRegion>) {
     let theme = p.theme.clone();
     let mid = r.y + r.h / 2.0;
     let title = TextStyle { size: 18.0, weight: 700, color: theme.text, ..TextStyle::default() };
@@ -224,29 +223,55 @@ fn draw_titles(p: &mut Painter, r: RectF, s: &MediaSnapshot, accent: Rgba, playi
     let app = app_name(&s.app_id);
     // Browsers often send no artist: where it plays goes in its place, once.
     let (second, app_chip) = if s.artist.is_empty() { (app.as_str(), None) } else { (s.artist.as_str(), Some(app.as_str())) };
-    let line = RectF { y: mid - 5.0, h: 20.0, ..r };
-    p.text(second, line, &artist);
     let opens = crate::taskbar::pins::valid_app_id(&s.app_id);
-    if opens && app_chip.is_none() && !second.is_empty() {
-        let w = p.text_width(second, &artist).ceil().min(line.w);
-        open_on_click(p, RectF { x: line.x - 5.0, w: w + 10.0, ..line }, hits);
-    }
     let Rgba(red, green, blue, _) = theme.text;
     let faint = Rgba(red, green, blue, 0x16);
+    let st = TextStyle { size: 10.5, weight: 600, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
+    let width = |p: &Painter, label| p.text_width(label, &st).ceil() + 2.0 * CHIP_PAD;
+    let paused = if s.playing { 0.0 } else { width(p, tr("Paused")) + 6.0 };
+    let dots = if s.players > 1 { player_width(s.players) + 6.0 } else { 0.0 };
+    let y = mid + 19.0;
     let mut x = r.x;
     if let Some(app) = app_chip.filter(|a| !a.is_empty()) {
-        let w = chip(p, x, mid + 19.0, app, theme.subtext, faint);
+        let w = width(p, app).min(r.w - paused - dots);
+        let rect = RectF { x, y, w, h: CHIP_H };
+        p.round_rect(rect, CHIP_H / 2.0, faint);
+        p.text(app, RectF { x: x + CHIP_PAD, w: w - 2.0 * CHIP_PAD, ..rect }, &st);
         if opens {
-            open_on_click(p, RectF { x, y: mid + 19.0, w, h: CHIP_H }, hits);
+            open_on_click(p, rect, hits);
         }
         x += w + 6.0;
     }
-    if !playing {
+    if !s.playing {
         let Rgba(ar, ag, ab, _) = accent;
-        x += chip(p, x, mid + 19.0, tr("Paused"), accent, Rgba(ar, ag, ab, 0x26)) + 6.0;
+        let rect = RectF { x, y, w: paused - 6.0, h: CHIP_H };
+        p.round_rect(rect, CHIP_H / 2.0, Rgba(ar, ag, ab, 0x26));
+        p.text(tr("Paused"), rect, &TextStyle { color: accent, ..st });
+        x += paused;
     }
     if s.players > 1 {
-        draw_players(p, x, mid + 19.0, s, accent, faint, hits);
+        draw_players(p, x, y, s, accent, faint, hits);
+        x += dots;
+    }
+
+    let mut line = RectF { y: mid - 5.0, h: 20.0, ..r };
+    if let Some(pinned) = pin {
+        let label = if pinned { tr("Pinned") } else { tr("Pin lyrics") };
+        let w = (width(p, label) + PIN_SPACE).min(r.w - 10.0);
+        // A crowded row leaves the pin beside the artist, clear of the controls.
+        let rect = if x + w <= r.x + r.w {
+            RectF { x, y, w, h: CHIP_H }
+        } else {
+            line.w -= w + 10.0;
+            RectF { x: r.x + r.w - w, y: line.y + 1.0, w, h: CHIP_H }
+        };
+        let (color, bg) = if pinned { (ink_on(accent), accent) } else { (theme.subtext, faint) };
+        draw_pin(p, rect, label, TextStyle { color, ..st }, bg, hits);
+    }
+    p.text(second, line, &artist);
+    if opens && app_chip.is_none() && !second.is_empty() {
+        let w = p.text_width(second, &artist).ceil().min(line.w);
+        open_on_click(p, RectF { x: line.x - 5.0, w: w + 10.0, ..line }, hits);
     }
 }
 
@@ -260,19 +285,23 @@ fn open_on_click(p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
 
 /// More dots than this would crowd the titles out.
 const PLAYER_DOTS: usize = 6;
+const DOT_STEP: f32 = 10.0;
+
+fn player_width(players: usize) -> f32 {
+    players.min(PLAYER_DOTS) as f32 * DOT_STEP + 2.0 * CHIP_PAD - 4.0
+}
 
 /// A dot for each open player, the one shown in the accent; a click shows
 /// the next (#261).
 fn draw_players(p: &mut Painter, x: f32, y: f32, s: &MediaSnapshot, accent: Rgba, bg: Rgba, hits: &mut Vec<HitRegion>) {
     let n = s.players.min(PLAYER_DOTS);
     let at = s.player.min(n - 1);
-    let step = 10.0;
-    let pill = RectF { x, y, w: n as f32 * step + 2.0 * CHIP_PAD - 4.0, h: CHIP_H };
+    let pill = RectF { x, y, w: player_width(s.players), h: CHIP_H };
     p.round_rect(pill, CHIP_H / 2.0, bg);
     let off = p.theme.subtext;
     for i in 0..n {
         let (radius, color) = if i == at { (3.2, accent) } else { (2.4, off) };
-        p.circle(x + CHIP_PAD + 3.0 + i as f32 * step, y + CHIP_H / 2.0, radius, color);
+        p.circle(x + CHIP_PAD + 3.0 + i as f32 * DOT_STEP, y + CHIP_H / 2.0, radius, color);
     }
     // Easier to hit than it looks.
     let rect = RectF { x: pill.x - 3.0, y: pill.y - 4.0, w: pill.w + 6.0, h: pill.h + 8.0 };
@@ -445,6 +474,7 @@ pub struct MusicPanel {
     drag: Option<f32>,
     lyrics_on: bool,
     closed_lyrics_on: bool,
+    pin_closed_lyrics: bool,
     /// Recent tracks' lyrics (empty = looked up, none found).
     lyrics: VecDeque<(TrackKey, Vec<LyricLine>)>,
     lyrics_pending: Option<TrackKey>,
@@ -477,6 +507,7 @@ impl MusicPanel {
             drag: None,
             lyrics_on: false,
             closed_lyrics_on: false,
+            pin_closed_lyrics: false,
             lyrics: VecDeque::new(),
             lyrics_pending: None,
             pressed: None,
@@ -562,6 +593,7 @@ impl MusicPanel {
     fn maybe_fetch_lyrics(&mut self, ctx: &Ctx) {
         self.lyrics_on = ctx.cfg.music.lyrics;
         self.closed_lyrics_on = ctx.cfg.music.closed_lyrics;
+        self.pin_closed_lyrics = ctx.cfg.music.pin_closed_lyrics;
         let Some(s) = &self.snap else { return };
         if !self.lyrics_on || s.title.is_empty() {
             return;
@@ -666,6 +698,7 @@ impl Panel for MusicPanel {
     }
 
     fn on_open(&mut self, ctx: &mut Ctx) {
+        self.maybe_fetch_lyrics(ctx);
         if self.snap.is_none() {
             self.places = empty::places(ctx.dev, &ctx.cfg.music.player, ctx.cfg.taskbar.pinned.as_deref().unwrap_or_default(), ctx.cfg.music.icons_only);
         }
@@ -697,7 +730,8 @@ impl Panel for MusicPanel {
         let (art, text, ctl) = row_boxes(area, top);
         let phase = s.playing.then(|| wave_phase(now));
         self.draw_art(p, art, accent, phase);
-        draw_titles(p, text, &s, accent, s.playing, hits);
+        let pin = (self.lyrics_on && self.closed_lyrics_on).then_some(self.pin_closed_lyrics);
+        draw_titles(p, text, &s, accent, pin, hits);
         let glow = self.pressed.and_then(|(a, at)| press_glow(now.saturating_sub(at)).map(|k| (a, k)));
         draw_controls(p, ctl, s.playing, accent, glow, hits);
         self.draw_volume(p, ctl, accent, hits);
@@ -752,6 +786,18 @@ impl Panel for MusicPanel {
                     ctx.tx.send(AppEvent::CloseIsland);
                 }
                 false
+            }
+            Action::TogglePinLyrics => {
+                let pinned = !self.pin_closed_lyrics;
+                let value = if pinned { "true" } else { "false" };
+                if let Err(e) = crate::settings::edit::save_key("music", "pin_closed_lyrics", value) {
+                    log::debug(&format!("pin lyrics: {e}"));
+                    return false;
+                }
+                self.pin_closed_lyrics = pinned;
+                crate::settings::window::reread();
+                ctx.tx.send(AppEvent::ConfigChanged);
+                true
             }
             Action::OpenPlayer => {
                 if let Some(s) = &self.snap {
@@ -859,14 +905,12 @@ impl Panel for MusicPanel {
         if !s.playing {
             return None;
         }
-        let (lyric, next_lyric_ms) = if self.lyrics_on && self.closed_lyrics_on {
-            let pos = estimate_position(s, now_ms());
+        let lines = if self.lyrics_on && self.closed_lyrics_on {
             self.lines_for(&(s.title.clone(), s.artist.clone()))
-                .map(|lines| live_lyric(lines, pos))
-                .unwrap_or((None, None))
         } else {
-            (None, None)
+            None
         };
+        let (lyric, next_lyric_ms) = lines.map(|l| live_lyric(l, estimate_position(s, now_ms()))).unwrap_or((None, None));
         Some(Live {
             art: self.art.clone(),
             color: self.art_accent.unwrap_or(Rgba(0xFF, 0xFF, 0xFF, 0xFF)),
@@ -874,6 +918,7 @@ impl Panel for MusicPanel {
             title: s.title.clone(),
             artist: s.artist.clone(),
             lyric,
+            has_lyrics: lines.is_some_and(|l| !l.is_empty()),
             next_lyric_ms,
         })
     }
@@ -948,6 +993,61 @@ mod tests {
         m.lyrics_on = true;
         m.snap.as_mut().unwrap().playing = false;
         assert!(m.live().is_none());
+    }
+
+    #[test]
+    fn only_the_current_tracks_synced_lines_count_for_pinning() {
+        let mut m = playing();
+        m.closed_lyrics_on = true;
+        m.snap.as_mut().unwrap().position_ms = 0;
+        // The song has lyrics even before the first line.
+        let live = m.live().unwrap();
+        assert!(live.has_lyrics);
+        assert!(live.lyric.is_none());
+        m.snap.as_mut().unwrap().title = "Another song".into();
+        assert!(!m.live().unwrap().has_lyrics);
+        m.lyrics.push_back((("Another song".into(), "The Paper Lanterns".into()), Vec::new()));
+        assert!(!m.live().unwrap().has_lyrics);
+    }
+
+    #[test]
+    fn the_pin_is_only_offered_for_closed_lyrics() {
+        let mut m = playing();
+        for (lyrics, closed) in [(false, false), (false, true), (true, false), (true, true)] {
+            m.lyrics_on = lyrics;
+            m.closed_lyrics_on = closed;
+            assert_eq!(m.live().unwrap().has_lyrics, lyrics && closed);
+            shot::tab(PanelId::Music, |p, area, hits| {
+                m.draw(p, area, hits);
+                let pins = hits.iter().filter(|h| h.action == Action::TogglePinLyrics).count();
+                assert_eq!(pins, usize::from(lyrics && closed));
+            });
+        }
+    }
+
+    #[test]
+    fn the_pin_stays_clear_of_the_player_and_buttons_on_a_narrow_island() {
+        let mut m = playing();
+        m.closed_lyrics_on = true;
+        let s = m.snap.as_mut().unwrap();
+        s.app_id = "A player with a very long name.exe".into();
+        s.playing = false;
+        s.players = 8;
+        for pinned in [false, true] {
+            m.pin_closed_lyrics = pinned;
+            shot::tab(PanelId::Music, |p, area, hits| {
+                // At 520 the shoulders and side margins take 28 each.
+                let area = RectF { w: crate::layout::OPEN_WIDTH_MIN - 56.0, ..area };
+                m.draw(p, area, hits);
+                let pin = hits.iter().find(|h| h.action == Action::TogglePinLyrics).unwrap();
+                let (_, text, _) = row_boxes(area, area.y);
+                assert!(!pin.drag && pin.rect.w > PIN_SPACE);
+                assert!(pin.rect.x >= text.x && pin.rect.x + pin.rect.w <= text.x + text.w);
+                for h in hits.iter().filter(|h| matches!(h.action, Action::OpenPlayer | Action::Music(MusicAction::Switch))) {
+                    assert!(pin.rect.y + pin.rect.h <= h.rect.y || h.rect.x + h.rect.w <= pin.rect.x);
+                }
+            });
+        }
     }
 
     #[test]

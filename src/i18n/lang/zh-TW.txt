@@ -704,6 +704,8 @@ Network speed always shown	始終顯示網速
 Down and up beside the icon, every second	在圖示旁顯示下載和上傳速度，每秒更新
 Sound on the dock	工作列上的聲音
 Its level; a click opens the volume, the wheel over it turns it	顯示音量；按一下開啟音量控制，在圖示上捲動可調整音量
+Battery on the dock	工作列上的電池
+Its icon and percentage	圖示和百分比
 Quick settings	快速設定
 Wired	有線
 Not connected	未連線
@@ -805,3 +807,6 @@ Older days go at the next start or the next day	更早的記錄會在下次啟�
 2 years	2 年
 Compact status icons	緊湊狀態圖示
 Less space between the status icons, without smaller icons	縮小狀態圖示之間的間距，保持圖示大小不變
+Pin lyrics	固定歌詞
+Pin lyrics over maximised windows	在最大化的視窗上方固定歌詞
+Keep closed-island lyrics visible instead of shrinking to a thin line	靈動島收起後仍會顯示歌詞，不會縮成一條細線

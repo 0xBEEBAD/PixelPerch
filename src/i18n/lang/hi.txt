@@ -704,6 +704,8 @@ Network speed always shown	नेटवर्क स्पीड हमेशा
 Down and up beside the icon, every second	आइकन के पास डाउनलोड और अपलोड, हर सेकंड
 Sound on the dock	डॉक पर ध्वनि
 Its level; a click opens the volume, the wheel over it turns it	आवाज़ का स्तर दिखाता है; क्लिक से वॉल्यूम खुलता है, ऊपर व्हील घुमाने से बदलता है
+Battery on the dock	डॉक पर बैटरी
+Its icon and percentage	इसका आइकन और प्रतिशत
 Quick settings	त्वरित सेटिंग्स
 Wired	केबल
 Not connected	कनेक्ट नहीं है
@@ -805,3 +807,6 @@ Older days go at the next start or the next day	इससे पुराने 
 2 years	2 साल
 Compact status icons	सघन स्थिति आइकन
 Less space between the status icons, without smaller icons	स्थिति आइकन का आकार बदले बिना उनके बीच कम जगह
+Pin lyrics	बोल पिन करें
+Pin lyrics over maximised windows	अधिकतम आकार की विंडो के ऊपर बोल पिन करें
+Keep closed-island lyrics visible instead of shrinking to a thin line	बंद आइलैंड को पतली लाइन में समेटने के बजाय उस पर गाने के बोल दिखाते रहें

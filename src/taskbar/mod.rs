@@ -37,6 +37,7 @@ mod peekbar;
 mod quick;
 pub mod pins;
 mod relaunch;
+mod shortcuts;
 pub mod tasks;
 mod tip;
 pub mod tray;
@@ -63,7 +64,7 @@ use std::collections::{HashMap, VecDeque};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Power::{HPOWERNOTIFY, RegisterPowerSettingNotification, UnregisterPowerSettingNotification};
 use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING, MK_LBUTTON};
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS, TrackMouseEvent, VK_LWIN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS, TrackMouseEvent};
 
 use windows::Win32::UI::WindowsAndMessaging::{
     DEVICE_NOTIFY_WINDOW_HANDLE, HSHELL_GETMINRECT, HWND_BROADCAST, KillTimer, PBT_POWERSETTINGCHANGE, PostMessageW, RegisterWindowMessageW, SPI_SETWORKAREA, SetTimer, WM_CLOSE, WM_SETTINGCHANGE, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
@@ -73,7 +74,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::config::{BatteryOpens, Config, TaskbarCfg, Theme};
-use crate::controls::system::send_keys;
 use crate::events::{AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_APPBAR, WM_APP_BIN, WM_APP_BIN_FULL, WM_APP_NET, WM_APP_NUMBER, WM_APP_PINS, WM_APP_TASKS};
 use windows::Win32::UI::Shell::ABN_POSCHANGED;
 use crate::layout::RectI;
@@ -234,7 +234,8 @@ thread_local! {
 }
 
 /// Win+X: Windows' quick link menu, what its own Start gives on a right-click.
-const WIN_X: [u16; 2] = [VK_LWIN.0, b'X' as u16];
+#[cfg(test)]
+const WIN_X: [u16; 2] = shortcuts::KEYS_QUICK_LINKS;
 
 /// What a right-click on the dock opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -373,6 +374,8 @@ struct Host {
     dragged_on: Option<isize>,
     /// Win+1 to 9, while ours replaces Windows' taskbar.
     number_keys: Option<numkeys::NumberKeys>,
+    /// Non-topmost focus helper for opening Windows' own panels (#423).
+    handoff: shortcuts::FocusHandoff,
 }
 
 /// Runs `f` on the host unless it is already running; `None` when busy.
@@ -672,6 +675,7 @@ impl Host {
             over: drop::DragOver::default(),
             dragged_on: None,
             number_keys: None,
+            handoff: shortcuts::FocusHandoff::default(),
         };
         if mode == Mode::Real {
             // The watchdog first: from the moment Windows' bar is hidden,
@@ -924,7 +928,7 @@ impl Host {
             lang: self.lang.clone(),
             start_logo: self.cfg.start_logo,
             start: self.cfg.start,
-            battery: self.battery,
+            battery: self.battery.filter(|_| self.cfg.show_battery),
             net: self.cfg.network.then_some(self.net),
             net_rates: self.live.as_ref().map(|l| l.rates),
             sound: self.sound.filter(|_| self.cfg.sound),
@@ -1254,9 +1258,8 @@ impl Host {
             unsafe {
                 SetTimer(Some(b.hwnd), TIMER_LENS, lens::FRAME_MS, None);
             }
-            // Come in over a gap between buttons, no part armed the leave
-            // message: without it the dock stayed swollen against the
-            // windows above it (#37) and kept a stale highlight.
+            // Over a gap no button asks for the leave message. Without it
+            // nearby icons could stay large after the pointer has left.
             if next.on {
                 track_leave(b.hwnd, TME_LEAVE);
             }
@@ -1271,7 +1274,8 @@ impl Host {
         match self.bars[i].lens.step(self.cfg.speed.pace()).filter(|_| out) {
             Some(l) => {
                 self.bars[i].lens = l;
-                self.bars[i].draw_lens(&self.dev, &self.text, &self.theme);
+                // Zoom changes the drawing inside each button, never its bounds.
+                self.bars[i].repaint(&self.dev, &self.text, &self.theme);
             }
             None => unsafe {
                 let _ = KillTimer(Some(self.bars[i].hwnd), TIMER_LENS);
@@ -1481,9 +1485,7 @@ impl Host {
             WM_LBUTTONDOWN => {
                 let (x, y) = point(lp);
                 let hit = self.bars[i].hit(x, y);
-                self.quick_was_open = matches!(hit, Some(BarHit::Battery | BarHit::Quick | BarHit::Sound)) && quick::is_open();
-                self.start_was_open = hit == Some(BarHit::Start) && winwatch::start_is_open();
-                self.search_was_open = hit == Some(BarHit::Search) && winwatch::search_is_open();
+                self.note_panel_open(hit);
                 self.on_press(i, x, y);
             }
             WM_MOUSEMOVE => {
@@ -1506,7 +1508,11 @@ impl Host {
             WM_MOUSEHOVER => self.on_bar_hover(i),
             WM_LBUTTONDBLCLK => {
                 let (x, y) = point(lp);
-                if let Some(BarHit::Tray(k)) = self.bars[i].hit(x, y) {
+                let hit = self.bars[i].hit(x, y);
+                // CS_DBLCLKS replaces the second WM_LBUTTONDOWN: refresh panel
+                // snapshots so rapid clicks on Start/Search/Quick Settings stay accurate.
+                self.note_panel_open(hit);
+                if let Some(BarHit::Tray(k)) = hit {
                     self.click_tray(i, k, msg);
                 }
             }
@@ -1523,9 +1529,14 @@ impl Host {
                     Some(BarHit::More) => self.more_menu(i),
                     Some(BarHit::Lang) => self.lang_menu(i),
                     Some(BarHit::Net) => self.toggle_speed(i),
-                    Some(BarHit::Start) if self.start_was_open => winwatch::close_start(),
-                    Some(BarHit::Search) if self.search_was_open => winwatch::close_search(),
-                    Some(h) => click(h, &self.tx, self.cfg.battery, self.quick_was_open),
+                    Some(BarHit::Start) => self.open_windows_ui(i, shortcuts::ShellUi::Start),
+                    Some(BarHit::Search) => self.open_windows_ui(i, shortcuts::ShellUi::Search),
+                    Some(BarHit::Clock) => self.open_windows_ui(i, shortcuts::ShellUi::Notifications),
+                    Some(BarHit::Desktop) => self.open_windows_ui(i, shortcuts::ShellUi::Desktop),
+                    Some(BarHit::Battery | BarHit::Quick | BarHit::Sound) if self.cfg.battery == BatteryOpens::Windows => {
+                        self.open_windows_ui(i, shortcuts::ShellUi::QuickSettings);
+                    }
+                    Some(h) => click(h, &self.tx),
                     None => {}
                 }
             }
@@ -1549,7 +1560,7 @@ impl Host {
                 self.tip.hide();
                 let (x, y) = point(lp);
                 match right_menu(self.bars[i].hit(x, y)) {
-                    RightMenu::WinX => send_keys(&WIN_X),
+                    RightMenu::WinX => self.open_windows_ui(i, shortcuts::ShellUi::QuickLinks),
                     RightMenu::Task(g) => self.task_menu(i, g),
                     RightMenu::Tray(k) => self.click_tray(i, k, msg),
                     RightMenu::Bin => self.bin_menu(i),
@@ -1571,6 +1582,43 @@ impl Host {
             self.close_flyout();
         }
         Some(LRESULT(0))
+    }
+
+    /// Snapshots whether the Windows panel behind `hit` was open on press.
+    fn note_panel_open(&mut self, hit: Option<BarHit>) {
+        self.quick_was_open = matches!(hit, Some(BarHit::Battery | BarHit::Quick | BarHit::Sound)) && quick::is_open();
+        self.start_was_open = hit == Some(BarHit::Start) && winwatch::start_is_open();
+        self.search_was_open = hit == Some(BarHit::Search) && winwatch::search_is_open();
+    }
+
+    /// Opens or closes Windows' own UI from dock `bar`, using a non-topmost
+    /// foreground handoff when an external window (such as a windowed game)
+    /// holds the foreground (#423).
+    fn open_windows_ui(&mut self, bar: usize, ui: shortcuts::ShellUi) {
+        let front = winwatch::foreground();
+        let front_kind = match front {
+            None => shortcuts::FrontKind::None,
+            Some(h) => {
+                let hwnd = HWND(h as *mut _);
+                let is_ours = self.is_ours(h);
+                let is_shell = !is_ours && shortcuts::is_shell_panel_window(hwnd);
+                let is_full = !is_ours && !is_shell && winwatch::is_fullscreen_window(hwnd);
+                shortcuts::classify_front(true, is_ours, is_shell, is_full)
+            }
+        };
+        let (was_open, open_now) = match ui {
+            shortcuts::ShellUi::Start => (self.start_was_open, winwatch::start_is_open()),
+            shortcuts::ShellUi::Search => (self.search_was_open, winwatch::search_is_open()),
+            shortcuts::ShellUi::QuickSettings => (self.quick_was_open, quick::is_open()),
+            _ => (false, false),
+        };
+        let dispatch = shortcuts::plan(ui, front_kind, was_open, open_now, crate::winver::is_11());
+        let at = (self.bars[bar].rect.left, self.bars[bar].rect.top);
+        let tray = self.tray.as_ref();
+        shortcuts::execute(dispatch, &mut self.handoff, at, || match tray {
+            Some(t) => t.aside(shortcuts::toggle_desktop),
+            None => shortcuts::toggle_desktop(),
+        });
     }
 
     /// The window of the open menu or list, if any.
@@ -1654,20 +1702,21 @@ fn unheard_of(e: &ShellEvent, known: impl Fn(isize) -> bool) -> Option<isize> {
     (!known(w)).then_some(w)
 }
 
-fn click(h: BarHit, tx: &EventSender, battery: BatteryOpens, quick_was_open: bool) {
-    let win = VK_LWIN.0;
+fn click(h: BarHit, tx: &EventSender) {
     match h {
-        BarHit::Start => winwatch::open_start(),
-        BarHit::Search => winwatch::open_search(),
-        BarHit::Clock => send_keys(&[win, u16::from(b'N')]),
-        BarHit::Desktop => send_keys(&[win, u16::from(b'D')]),
         BarHit::Mic => crate::controls::system::open(tray::MIC_SETTINGS),
         BarHit::Bin => bin::open(),
-        BarHit::Battery | BarHit::Quick | BarHit::Sound => match battery {
-            BatteryOpens::Island => tx.send(AppEvent::OpenControls),
-            BatteryOpens::Windows => quick::toggle(quick_was_open),
-        },
-        BarHit::Task(_) | BarHit::More | BarHit::Tray(_) | BarHit::Chevron | BarHit::Lang | BarHit::Net => {}
+        BarHit::Battery | BarHit::Quick | BarHit::Sound => tx.send(AppEvent::OpenControls),
+        BarHit::Start
+        | BarHit::Search
+        | BarHit::Clock
+        | BarHit::Desktop
+        | BarHit::Task(_)
+        | BarHit::More
+        | BarHit::Tray(_)
+        | BarHit::Chevron
+        | BarHit::Lang
+        | BarHit::Net => {}
     }
 }
 
@@ -1703,6 +1752,7 @@ impl Drop for Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::UI::Input::KeyboardAndMouse::VK_LWIN;
 
     #[test]
     fn a_window_that_flashes_or_comes_forward_before_it_has_a_button_is_read() {

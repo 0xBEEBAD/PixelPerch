@@ -704,6 +704,8 @@ Network speed always shown	Velocidade da rede sempre visível
 Down and up beside the icon, every second	Download e upload ao lado do ícone, a cada segundo
 Sound on the dock	Som no dock
 Its level; a click opens the volume, the wheel over it turns it	Mostra o volume; um clique o abre e a roda sobre ele o ajusta
+Battery on the dock	Bateria no dock
+Its icon and percentage	O ícone e a porcentagem
 Quick settings	Configurações rápidas
 Wired	Cabo
 Not connected	Não conectado
@@ -805,3 +807,6 @@ Older days go at the next start or the next day	Depois disso, é apagado ao rein
 2 years	2 anos
 Compact status icons	Ícones de estado compactos
 Less space between the status icons, without smaller icons	Menos espaço entre os ícones de estado, sem reduzir seu tamanho
+Pin lyrics	Fixar letra
+Pin lyrics over maximised windows	Fixar a letra sobre janelas maximizadas
+Keep closed-island lyrics visible instead of shrinking to a thin line	A ilha fechada continua mostrando a letra em vez de se reduzir a uma linha fina

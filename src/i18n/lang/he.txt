@@ -247,6 +247,8 @@ It starts with Windows, for this account only.	הוא מופעל עם Windows, �
 It stays on your PC. Off in Settings, Tabs.	הוא נשאר במחשב שלך. ניתן לכבות בהגדרות, כרטיסיות.
 Items to keep	פריטים לשמירה
 Its level; a click opens the volume, the wheel over it turns it	העוצמה; לחיצה פותחת את עוצמת הקול, גלגלת העכבר מעליו משנה אותה
+Battery on the dock	סוללה בתחנת העגינה
+Its icon and percentage	הסמל והאחוזים
 Its settings and history are gone too.	גם ההגדרות וההיסטוריה שלו נמחקו.
 Its settings are kept for the next time.	ההגדרות שלו נשמרות לפעם הבאה.
 Keep on the shelf	שמור על המדף
@@ -806,3 +808,6 @@ Older days go at the next start or the next day	ימים ישנים יותר נ�
 2 years	שנתיים
 Compact status icons	סמלי מצב קומפקטיים
 Less space between the status icons, without smaller icons	פחות רווח בין סמלי המצב בלי להקטין אותם
+Pin lyrics	הצמדת מילות השיר
+Pin lyrics over maximised windows	הצמדת מילות השיר מעל חלונות מוגדלים
+Keep closed-island lyrics visible instead of shrinking to a thin line	כשהאי סגור, הוא ממשיך להציג את מילות השיר במקום להצטמצם לקו דק

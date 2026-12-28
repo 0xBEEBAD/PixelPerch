@@ -42,7 +42,7 @@ use crate::popups::volume_keys::{self, VolumeKeys};
 use crate::setup::identity::Outcome;
 use crate::popups::{self as popup, PopupKind, PopupQueue};
 use crate::preview::{Preview, Signal};
-use crate::presence::{HoverDwell, Presence, ToggleDecision, catch_zone, closed_click_through, hover_zone, opens_on_hover, presence, rest_size, toggle_action, unseen};
+use crate::presence::{HoverDwell, Presence, ToggleDecision, catch_zone, closed_click_through, hover_zone, opens_on_hover, presence, rest_size_for, should_pin_lyrics, toggle_action, unseen};
 use crate::rating::{self, Rating};
 use crate::render::device::RenderDevice;
 use crate::render::island::IslandVisual;
@@ -326,6 +326,14 @@ fn live_content_area(full: RectF, has_lyric: bool) -> RectF {
     RectF { x, w: (end - x).max(0.0), ..full }
 }
 
+/// Whether to listen for Caps Lock at `size`. Not on the open island, which
+/// shows no popups: Windows doesn't call a program's own keyboard hooks while
+/// it listens like this and has the keyboard, so Win+1 to Win+9 would go to
+/// the hidden taskbar.
+fn listens_for_caps(popup: bool, size: SizeClass) -> bool {
+    popup && size != SizeClass::Expanded
+}
+
 /// Where the song's title goes, or the clock in its place.
 fn live_title_area(full: RectF) -> RectF {
     live_content_area(full, false)
@@ -413,7 +421,7 @@ fn live_text_layout(area: RectF, l: &crate::panels::Live, clock_w: Option<f32>) 
 /// One-shot wait (ms) until the closed island's next lyric line, only while
 /// closed in `SizeClass::Music`, visible, not paused, and playing.
 fn closed_lyric_delay(size: SizeClass, paused: bool, presence: Presence, live: Option<&crate::panels::Live>) -> Option<u32> {
-    if size != SizeClass::Music || paused || presence == Presence::Hidden {
+    if size != SizeClass::Music || paused || presence.blocks_island() {
         return None;
     }
     live.filter(|l| l.playing)?.next_lyric_ms
@@ -759,6 +767,20 @@ impl App {
         Ok(app)
     }
 
+    /// Listens for Caps Lock only while its popup can show.
+    fn update_caps_lock(&mut self) {
+        let want = listens_for_caps(self.cfg.current.popups.caps_lock, self.size);
+        if want == self.caps_registered {
+            return;
+        }
+        if want {
+            self.caps_registered = sources::register_caps_lock(self.hwnd()).is_ok();
+        } else {
+            // Refused: still listening, and the next call tries again.
+            self.caps_registered = sources::unregister_caps_lock().is_err();
+        }
+    }
+
     /// Starts/stops popup sources to match `popups.*` flags.
     fn update_sources(&mut self) {
         let p = self.cfg.current.popups.clone();
@@ -773,14 +795,7 @@ impl App {
         } else {
             self.audio = None;
         }
-        if p.caps_lock != self.caps_registered {
-            if p.caps_lock {
-                self.caps_registered = sources::register_caps_lock(hwnd).is_ok();
-            } else {
-                sources::unregister_caps_lock();
-                self.caps_registered = false;
-            }
-        }
+        self.update_caps_lock();
         if p.brightness && self.brightness.is_none() {
             self.brightness_primed = false;
             self.brightness = sources::register_brightness(hwnd);
@@ -1103,8 +1118,17 @@ impl App {
     /// The size the island takes while closed.
     fn rest_size(&self) -> SizeClass {
         let island = &self.cfg.current.island;
-        let wide_music = island.music_title || (self.cfg.current.music.lyrics && self.cfg.current.music.closed_lyrics);
-        rest_size(self.presence, self.is_live(), island.idle, island.music_line, wide_music)
+        let music = &self.cfg.current.music;
+        let live = self.panels.iter().find_map(|p| p.live());
+        let closed_lyrics = music.lyrics && music.closed_lyrics;
+        let pin_lyrics = should_pin_lyrics(
+            self.presence,
+            live.is_some(),
+            live.as_ref().is_some_and(|l| l.has_lyrics),
+            closed_lyrics && music.pin_closed_lyrics,
+            island.music_line,
+        );
+        rest_size_for(self.presence, live.is_some(), island.idle, island.music_line, island.music_title || closed_lyrics, pin_lyrics)
     }
 
     /// Whether music started or ended while closed, for another size, or to
@@ -1171,6 +1195,7 @@ impl App {
         self.sync_closed_input(!self.shrinking);
         self.keep_room();
         self.update_volume_keys();
+        self.update_caps_lock();
         Ok(())
     }
 
@@ -1523,7 +1548,7 @@ impl App {
             } else {
                 let _ = KillTimer(Some(self.hwnd()), TIMER_IDLE);
             }
-            let live = (self.size == SizeClass::Music && !self.paused && self.presence != Presence::Hidden)
+            let live = (self.size == SizeClass::Music && allows_island_action(self.paused, self.presence))
                 .then(|| self.panels.iter().find_map(|p| p.live()))
                 .flatten();
             if let Some(ms) = closed_lyric_delay(self.size, self.paused, self.presence, live.as_ref()) {
@@ -2620,7 +2645,7 @@ impl App {
                 unsafe {
                     let _ = KillTimer(Some(self.hwnd()), TIMER_LYRIC);
                 }
-                if self.size == SizeClass::Music && !self.paused && self.presence != Presence::Hidden {
+                if self.size == SizeClass::Music && allows_island_action(self.paused, self.presence) {
                     self.redraw();
                 }
                 Some(LRESULT(0))
@@ -3438,6 +3463,14 @@ mod tests {
     }
 
     #[test]
+    fn caps_lock_is_not_listened_for_while_the_island_is_open() {
+        for size in SizeClass::ALL {
+            assert_eq!(listens_for_caps(true, size), size != SizeClass::Expanded, "{size:?}");
+            assert!(!listens_for_caps(false, size), "{size:?}");
+        }
+    }
+
+    #[test]
     fn the_clock_fits_between_the_cover_and_the_bars_of_the_closed_island() {
         let full = RectF { x: 0.0, y: 0.0, w: crate::config::IslandCfg::default().collapsed_w, h: 34.0 };
         let mid = live_title_area(full);
@@ -3462,6 +3495,7 @@ mod tests {
             playing: true,
             title: "A song with quite a long name that goes on and on".into(),
             artist: "Artist".into(),
+            has_lyrics: true,
             lyric: Some("and a line of its lyrics that is longer than the island".into()),
             next_lyric_ms: None,
         };
@@ -3482,6 +3516,7 @@ mod tests {
             playing: true,
             title: "Song".into(),
             artist: "Artist".into(),
+            has_lyrics: lyric.is_some(),
             lyric: lyric.map(String::from),
             next_lyric_ms: None,
         }
@@ -3565,9 +3600,12 @@ mod tests {
             playing: true,
             title: "Song".into(),
             artist: "Artist".into(),
+            has_lyrics: true,
             lyric: Some("Line".into()),
             next_lyric_ms: Some(1_800),
         };
+        assert_eq!(closed_lyric_delay(SizeClass::Music, false, Presence::Slim, Some(&live)), Some(1_800));
+        assert_eq!(closed_lyric_delay(SizeClass::Music, false, Presence::FullscreenClock, Some(&live)), None);
         assert_eq!(closed_lyric_delay(SizeClass::Music, false, Presence::Normal, Some(&live)), Some(1_800));
         assert_eq!(closed_lyric_delay(SizeClass::Expanded, false, Presence::Normal, Some(&live)), None);
         assert_eq!(closed_lyric_delay(SizeClass::Collapsed, false, Presence::Normal, Some(&live)), None);
