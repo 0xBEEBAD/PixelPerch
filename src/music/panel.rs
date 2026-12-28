@@ -397,8 +397,9 @@ pub fn app_name(app_id: &str) -> String {
 /// None when nothing matches, and the caller keeps the master volume.
 /// While music plays, a player that isn't heard itself is skipped: its sound
 /// comes from another program of its own. One it started itself (`started`)
-/// takes its place while it is heard, and keeps it through a silent moment
-/// (`last`: the row before); or else only the main volume reaches it (#236).
+/// takes its place while it is heard, and keeps it through a silent moment or
+/// a pause (`last`: the row before); or else only the main volume reaches it
+/// (#236).
 fn player_row<'a>(apps: &'a [AppVolume], app_id: &str, playing: bool, last: Option<&str>, started: &dyn Fn(&AppVolume, &AppVolume) -> bool) -> Option<&'a AppVolume> {
     let id = app_id.to_ascii_lowercase();
     // Firefox publishes a hash of its install path instead of its name.
@@ -410,12 +411,12 @@ fn player_row<'a>(apps: &'a [AppVolume], app_id: &str, playing: bool, last: Opti
         !stem.is_empty() && tokens.iter().any(|t| *t == stem || (stem.len() >= 4 && t.starts_with(stem)))
     };
     let own = apps.iter().filter(|a| a.active || !playing).find(named);
-    if !playing || own.is_some_and(|a| a.peak > 0.0) {
+    if own.is_some_and(|a| a.peak > 0.0) {
         return own;
     }
     // Its stream may run and still be silent, as Spotifast's does.
     let player = apps.iter().find(named)?;
-    let sounds = |a: &AppVolume| a.active && (a.peak > 0.0 || last == Some(a.key.as_str()));
+    let sounds = |a: &AppVolume| (playing && a.active && a.peak > 0.0) || last == Some(a.key.as_str());
     apps.iter().find(|a| a.key != player.key && sounds(a) && started(player, a)).or(own)
 }
 
@@ -430,6 +431,9 @@ fn descends(pid: u32, from: &[u32], parent: &dyn Fn(u32) -> Option<u32>) -> bool
     const STEPS: usize = 4;
     std::iter::successors(parent(pid), |p| parent(*p)).take(STEPS).any(|p| from.contains(&p))
 }
+
+/// How often the program that makes the sound is looked for (ms).
+const LOOK_AGAIN_MS: u64 = 1000;
 
 fn now_ms() -> u64 {
     unsafe { GetTickCount64() }
@@ -458,6 +462,10 @@ pub struct MusicPanel {
     audio: Option<Audio>,
     volume: Option<(f32, bool)>,
     volume_key: Option<String>,
+    /// Music plays and the row's program isn't heard: as a song starts nobody
+    /// is yet, so it is looked at again (`looked`: when it was).
+    unheard: bool,
+    looked: u64,
     volume_bar: Option<RectF>,
     over_volume: bool,
     /// For while nothing plays.
@@ -484,6 +492,8 @@ impl MusicPanel {
             audio: None,
             volume: None,
             volume_key: None,
+            unheard: false,
+            looked: 0,
             volume_bar: None,
             over_volume: false,
             last: None,
@@ -497,6 +507,7 @@ impl MusicPanel {
     /// the slider moves that player and not everything; else the master.
     fn refresh_volume(&mut self) {
         self.audio = Audio::new().ok();
+        self.looked = now_ms();
         let last = self.volume_key.take();
         self.volume = self.audio.as_ref().and_then(Audio::volume);
         let row = match (&self.audio, &self.snap) {
@@ -504,18 +515,29 @@ impl MusicPanel {
                 // Read once, and only for a player that is silent itself.
                 let all = std::cell::OnceCell::new();
                 let started = |p: &AppVolume, h: &AppVolume| started_by(all.get_or_init(crate::tools::office::processes), p, h);
-                player_row(&audio.apps(), &snap.app_id, snap.playing, last.as_deref(), &started).map(|r| (r.level, r.muted, r.key.clone()))
+                player_row(&audio.apps(), &snap.app_id, snap.playing, last.as_deref(), &started).map(|r| (r.level, r.muted, r.key.clone(), r.peak))
             }
             _ => None,
         };
-        if let Some((level, muted, key)) = row {
+        let playing = self.snap.as_ref().is_some_and(|s| s.playing);
+        self.unheard = playing && row.as_ref().is_none_or(|(.., peak)| *peak <= 0.0);
+        if let Some((level, muted, key, _)) = row {
             self.volume = Some((level, muted));
             self.volume_key = Some(key);
         }
     }
 
+    /// Looks for the program that makes the sound once more, while none was
+    /// found that does (#236).
+    fn look_again(&mut self) {
+        if self.unheard && now_ms().saturating_sub(self.looked) >= LOOK_AGAIN_MS {
+            self.refresh_volume();
+        }
+    }
+
     /// The volume row under the play buttons: a mute button and a bar.
     fn draw_volume(&mut self, p: &mut Painter, r: RectF, accent: Rgba, hits: &mut Vec<HitRegion>) {
+        self.look_again();
         let Some((level, muted)) = self.volume else {
             self.volume_bar = None;
             self.over_volume = false;
@@ -536,6 +558,7 @@ impl MusicPanel {
     }
 
     fn apply_volume(&mut self, f: f32) {
+        self.look_again();
         let f = f.clamp(0.0, 1.0);
         if let Some(a) = &self.audio {
             let done = match &self.volume_key {
@@ -1048,6 +1071,14 @@ mod tests {
         let quiet = [app(r"c:\s\soloist.exe", 0.0, 20), app(r"c:\s\spotifast.exe", 0.0, 10)];
         assert_eq!(after(&quiet, Some(r"c:\s\soloist.exe")).as_deref(), Some(r"c:\s\soloist.exe"));
         assert_eq!(row(&quiet).as_deref(), Some(r"c:\s\spotifast.exe"));
+        // Paused, and as it goes on: still the one that played, whose stream
+        // Windows calls inactive meanwhile.
+        let resting = [AppVolume { active: false, ..app(r"c:\s\soloist.exe", 0.0, 20) }, app(r"c:\s\spotifast.exe", 0.0, 10)];
+        let paused = |last| player_row(&resting, "Spotifast.exe", false, last, &started).map(|a| a.key.clone());
+        assert_eq!(paused(Some(r"c:\s\soloist.exe")).as_deref(), Some(r"c:\s\soloist.exe"));
+        assert_eq!(after(&resting, Some(r"c:\s\soloist.exe")).as_deref(), Some(r"c:\s\soloist.exe"));
+        assert_eq!(paused(None).as_deref(), Some(r"c:\s\spotifast.exe"));
+        assert_eq!(paused(Some(r"c:\a\chrome.exe")).as_deref(), Some(r"c:\s\spotifast.exe"), "another player's from before");
         // Heard itself, it keeps its own slider.
         let loud = [app(r"c:\s\soloist.exe", 0.3, 20), app(r"c:\s\spotifast.exe", 0.2, 10)];
         assert_eq!(row(&loud).as_deref(), Some(r"c:\s\spotifast.exe"));
