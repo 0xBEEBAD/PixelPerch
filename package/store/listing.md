@@ -68,6 +68,9 @@ Every tab can be switched off. Volume, brightness, Caps Lock and new notificatio
 A DOCK, IF YOU WANT ONE
 PixelPerch also has a glass dock that you can use in place of the Windows taskbar. It is off until you switch it on in Settings, Taskbar. While it is on, the Windows taskbar is hidden; switch the dock off and it is back.
 
+ITS OWN START, SEARCH AND ALT+TAB
+Three more parts, each with its own switch. Start shows the time over your wallpaper, the song that plays, your pinned apps and what you opened last. Search is a bar in the middle of the screen that grows with what it finds. Alt+Tab shows your live windows. Switch one off, and Windows' own is back.
+
 PREVIEW FILES
 Select a file in File Explorer and press Space to look at it.
 
@@ -93,35 +96,23 @@ A small pill at the top of your screen that opens into music, search, reminders,
 The newest version's text; at most 1,500 characters.
 
 ```text
-PixelPerch 1.4.1 fixes two security problems that were reported privately, and several bugs. Everyone should update.
+PixelPerch 1.4.2 brings its own Start, Search and Alt+Tab. All three are off at first: switch on what you like.
 
 New
-• What's new in Settings, Data & about: every version's notes, right in the app
-• Traditional Chinese, and Hebrew reads right to left everywhere
-• Settings follows a light theme
-• Click the player's name in the Music tab to go to its window
-• The Recycle Bin on the dock, if you want it (Settings, Taskbar)
-• Choose which icons by the clock stay on the dock
-• Middle-click can close an app on the dock
-• Cut, copy and paste in Todo, and with a right-click in Notes
-• Do Not Disturb keeps notifications from popping up
+• Start: the time over your wallpaper, the song that plays, your pins and what you opened last (Settings, Taskbar, "Start opens")
+• Search: a bar in the middle of the screen that grows with what it finds (Settings, Taskbar, "Search opens")
+• Alt+Tab: your live windows glide past (Settings, General, "Alt+Tab shows")
+• Lyrics are the large line on the closed island, and can stay over maximised windows
+• A hidden dock can stay out until you have seen a notification
+• A switch for the battery on the dock, and compact status icons
+• Reminders in your own words in Chinese, Japanese, Korean and Turkish too
 
 Fixed
-• The dock's tray icons and clock grow with the icon size you choose
-• On Windows 10, tray icons show on the dock
-• App icons on the dock without a coloured square behind them
-• The dock's menus work over a fullscreen game
-• The closed island comes back at once after it closes
-• Dismissed notifications stay away, and Clear all always works
-• Night Light works with a schedule
-• The dock's Start button opens other Start menus again
-• The Music tab's volume and song time work with more players
-• Typing in Notes never waits for the disk
-• Duplicate tray icons go away by themselves
-• Drives no longer overlap in languages with long words
-• The Wi-Fi page says when location is off
-• Chrome web apps pinned to the dock no longer show a blank page
-• Screenshots are kept even when Windows blocks your Screenshots folder
+• Settings and screen time survive a file that another program has locked
+• Start, Search and Quick Settings open over a windowed game
+• The dock keeps its height while its icons grow
+• Win+1 to Win+9 work while you type in the island
+• The width and height of the closed island always work
 ```
 
 ### Product features (one per box)
@@ -138,20 +129,26 @@ Weather, drives and timer
 Screen time that stays on your PC
 Optional glass dock
 File preview with the Space key
+Its own Start, Search and Alt+Tab, if you want them
 ```
 
 ### Screenshots (Desktop)
 
-All eight from `dist\store-pictures`, in order. Captions:
+All eleven from `python scripts\pictures.py store`, in order. For all languages at
+once: put them in one folder with the listing's CSV, name them there without a
+path (`01-start.png`), and import the folder. Captions:
 
-1. `Music in the island, and the optional dock below`
-2. `Search, and what you opened last`
-3. `Quick Controls`
-4. `Calendar and reminders`
-5. `Clipboard history`
-6. `Weather, drives and a timer`
-7. `Screenshots and converting files`
-8. `Screen time`
+1. `Its own Start`
+2. `Alt+Tab with your live windows`
+3. `Search that finds it as you type`
+4. `Music in the island, and the optional dock below`
+5. `Search, and what you opened last`
+6. `Quick Controls`
+7. `Calendar and reminders`
+8. `Clipboard history`
+9. `Weather, drives and a timer`
+10. `Screenshots and converting files`
+11. `Screen time`
 
 Logos and trailers: leave them empty. The Store takes the logo from the package.
 
@@ -185,6 +182,8 @@ Starting: after launch there is a small pill at the top centre of the screen, an
 Notifications: the Notifications tab shows the ones Windows holds. Windows may ask for access. If it is refused, everything else still works. Switching the tab off in Settings, Tabs, ends the reading.
 
 Dock: OFF by default. To test it, open Settings, Taskbar, and switch it on. The Windows taskbar is hidden while the dock is on. To get it back, switch the dock off there, or right-click the icon in the notification area, or quit or uninstall the app. A small helper process of the app also brings the taskbar back if the app ends unexpectedly. No Windows files are changed.
+
+Start, Search and Alt+Tab: all three are OFF by default, and Windows' own work as always until the user chooses otherwise. To test them, switch the dock on, then in Settings, Taskbar, set "Start opens" and "Search opens" to PixelPerch, and in Settings, General, set "Alt+Tab shows" to PixelPerch. The Windows key and Win+S open them only while "With the Windows key too" is on, and Ctrl+Alt+Del and all other keys of Windows stay as they are. Set any of them back to Windows, or quit the app, and Windows' own is back at once. The power buttons in Start (Lock, Sleep, Hibernate, Shut down, Restart) do what those in Windows' Start do.
 
 Quick Controls: each tile changes the Windows switch of the same name, only when the user clicks it, and the same way back with the next click. The first time the Wi-Fi list is opened, Windows may ask for access to location, because it counts the names of nearby networks as that. The app only shows the list; it never works out, saves or sends a location from it. The weather is for a place the user types. If access is refused, everything else still works.
 

@@ -1,7 +1,7 @@
 # PixelPerch: notes for coding agents and contributors
 
-A Dynamic-Island-style notch and a taskbar replacement ("the dock") for
-Windows 11, and since 1.4.0 for Windows 10 (version 2004 on) and ARM64. One Rust
+A Dynamic-Island-style notch, a taskbar replacement ("the dock"), and since
+1.4.2 a Start, a Search and an Alt+Tab of its own, for Windows 11, and since 1.4.0 for Windows 10 (version 2004 on) and ARM64. One Rust
 program of about 3 MB, no framework, no web view. The
 [README](README.md) says what it does for people; this file says how it works
 and what to watch out for. Keep it true: when you change something described
@@ -11,11 +11,12 @@ here, change it here too.
 
 ```powershell
 cargo test --quiet                      # all tests; about half a minute
-cargo build --release                   # 1 to 4 minutes (LTO)
+cargo build --release                   # 1 to 4 minutes (LTO); the scripts build it 300 KB smaller (scripts\small.ps1)
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1    # build, then install to .\app and start
 python scripts\pictures.py              # draws docs\pictures again (needs Pillow)
 python scripts\pictures.py start        # only Start, the dock's Search and Alt+Tab
 python scripts\film.py                  # the README's film, link.png and dist\film.mp4 (needs ffmpeg too)
+python scripts\film.py drawn            # the same from the last drawings (.tmp\film)
 powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 1.2.3 -Notes "..." -Arm64 -Publish
 powershell -ExecutionPolicy Bypass -File scripts\store.ps1      # the Microsoft Store's package, into dist
 ```
@@ -25,6 +26,11 @@ powershell -ExecutionPolicy Bypass -File scripts\store.ps1      # the Microsoft 
 - `#[ignore]`d tests touch the real PC (they read windows, start Office or
   LibreOffice, play with the tray). Read one before running it. Those called
   `picture_...` only draw pictures and are safe.
+- What is handed out (`release.ps1`, `store.ps1`, `install.ps1`) is built by
+  `scripts\small.ps1`: Rust's own library is built along, for size and without
+  its report before a crash. It needs `rustup component add rust-src`; without
+  that it is an ordinary build. After a change of Rust's version, look at the
+  size and start the app once.
 - On the owner's PC, Rust is in `E:\Rust` and everything the build writes
   belongs on `E:`, never on `C:`. `install.ps1` and `release.ps1` set this up.
   For cargo by hand, set:
@@ -579,6 +585,11 @@ When trying things in the running app on somebody's PC:
   (`+pull/N/head:pr-N`) and check the head against `gh pr view`.
 - **A shortcut whose icon file is gone still gets an icon** from the shell: a
   blank page, with no error. Check the icon file before trusting it (#313).
+- **A thread kept in a `thread_local!` must be stopped in `App::drop`.** What is
+  left there is dropped after Windows has ended every other thread, and `join`
+  panics then: the app crashed each time it closed, seen only in Windows' event
+  log (Application Error, `c0000409`). End threads with `keyhook::finish`, and
+  look at that log after installing a build over a running one.
 
 ## Calendars by link
 
@@ -602,9 +613,10 @@ Since then, work follows GitHub issues: each fix is its own commit naming the
 issue, the issue is closed with "coming in the next update", and releases
 gather several days of fixes.
 
-Latest release: 1.4.1 (2026-12-27): two security fixes, over 30 bugs, and the
-Recycle Bin on the dock; its list is further down, as is that of 1.4.0
-(2026-12-22), the first for Windows 10 and ARM64. The one before was 1.3.0
+Latest release: 1.4.2 (2026-12-28): its own Start, Search and Alt+Tab. Before it
+came 1.4.1 (2026-12-27) with two security fixes, over 30 bugs and the Recycle
+Bin on the dock, and 1.4.0 (2026-12-22), the first for Windows 10 and ARM64;
+their lists are further down. The one before was 1.3.0
 (2026-12-16), about 2.9 MB instead of 5.2. New in 1.3.0, and where it is:
 
 - **Opacity** (`[island] opacity`, 20 to 100): `Theme::with_opacity`. One the

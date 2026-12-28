@@ -4,61 +4,60 @@
 
 # PixelPerch
 
-**A Dynamic Island and a glass dock for Windows 11 and Windows 10, on x64 and ARM64. One small file, written in Rust.**
+**A Dynamic Island, a glass dock, and its own Start, Search and Alt+Tab for Windows 11 and 10.<br>One 3 MB file, written in Rust.**
 
 [![Latest release](https://img.shields.io/github/v/release/Rover1218/PixelPerch)](https://github.com/Rover1218/PixelPerch/releases/latest)
+[![Stars](https://img.shields.io/github/stars/Rover1218/PixelPerch?style=flat&color=EAB308)](https://github.com/Rover1218/PixelPerch/stargazers)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
-![Windows 11 and 10](https://img.shields.io/badge/Windows-11%20%7C%2010-0078D4)
-![x64 and ARM64](https://img.shields.io/badge/PC-x64%20%7C%20ARM64-0078D4)
+![Windows 11 and 10, x64 and ARM64](https://img.shields.io/badge/Windows-11%20%7C%2010%20%C2%B7%20x64%20%7C%20ARM64-0078D4)
 [![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/wv94T8DtTW)
-[![CodeRabbit reviews](https://img.shields.io/coderabbit/prs/github/Rover1218/PixelPerch?label=CodeRabbit%20reviews&color=FF570A)](https://www.coderabbit.ai)
 
-<a href="https://apps.microsoft.com/detail/9P2959VB9726"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="220" alt="Get it from Microsoft"></a>
+### [⬇ Download](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-Setup.exe) · [Microsoft Store](https://apps.microsoft.com/detail/9P2959VB9726) · [What's new](https://github.com/Rover1218/PixelPerch/releases/latest)
 
-### [⬇ Download PixelPerch-Setup.exe](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-Setup.exe)
-
-> ### 1.4.1 fixes two security problems, so please update
-> It also has more than 30 other fixes. Installed copies offer it by themselves.
->
-> **New in 1.4.1:** the Recycle Bin on the dock, your choice of which icons by
-> the clock stay there, cut, copy and paste in every box, and Traditional Chinese.
-> [All of it](https://github.com/Rover1218/PixelPerch/releases/latest).
->
-> **Windows 10 and ARM64** came with 1.4.0. If something doesn't work there,
-> please [say so](https://github.com/Rover1218/PixelPerch/issues).
->
-> **Free here on GitHub, forever.** The Microsoft Store version costs a
-> one-time **1.99 USD**. It is the same app with the same features
-> and the same updates. The price is for the convenience: Microsoft checks
-> and signs it, so Windows shows no warning, and the Store updates it for you.
->
-> **The only official downloads are here on GitHub and in the Microsoft Store.**
-> Other websites aren't ours.
->
-> **Updates about once a week.** Open issues and pull requests are looked at
-> every 7 days, and if something needs fixing, a new version follows. The
-> [latest release](https://github.com/Rover1218/PixelPerch/releases/latest) is
-> always the main, stable one.
-
-![The island opens with music, a reminder is typed, a file is dropped on the shelf, and the pointer goes along the dock](docs/pictures/film.webp)
+![Start opens from the dock, Search finds an app as it is typed, live windows glide past with Alt+Tab, and the island opens with music and a reminder](docs/pictures/film.webp)
 
 </div>
 
 PixelPerch sits at the top of your screen as a small pill with the time. Point
 at it and it opens: music, search, clipboard history, notes, reminders, quick
-settings and more. If you like, it also replaces the taskbar with a glass dock.
+settings and more. Switch on the rest if you like it, one by one: a glass dock
+in the place of the taskbar, and a Start, a Search and an Alt+Tab of its own.
 
-- **Light.** The download is about 3 MB. It usually takes 15 to 40 MB of memory
-  and next to no processor time.
+- **Light.** One file of 3 MB. With the island, the dock, Start, Search and
+  Alt+Tab all on, Task Manager shows about 50 to 70 MB of memory, and next to
+  no processor time while you don't use it.
 - **Private.** No account and no tracking. What it keeps stays in one folder on
   your PC.
 - **Out of the way.** It hides for games and fullscreen videos, and shrinks to
   a thin line over maximised windows. It can also hide completely until you
   point at it, which is good for OLED screens.
+- **Yours to undo.** Everything beyond the island is off at first. Each part has
+  a switch, and turned off it gives you Windows' own back.
 
-![The closed island](docs/pictures/closed.png)
+<table>
+<tr>
+<td width="50%"><img src="docs/pictures/start.png" alt="Start: the time over your wallpaper, the song that plays, your pins, and what you opened last"></td>
+<td width="50%"><img src="docs/pictures/dock-search.png" alt="Search: a bar in the middle of the screen that grows with what it finds"><br><img src="docs/pictures/alt-tab.png" alt="Alt+Tab: live windows glide past, the chosen one large in the middle"></td>
+</tr>
+</table>
 
-<a href="https://discord.gg/wv94T8DtTW"><img src="docs/pictures/discord.png" alt="Join us on Discord: ask for help, share ideas, and build PixelPerch and new projects with us"></a>
+New in 1.4.2: **[Start, Search and Alt+Tab](#its-own-start-search-and-alttab)**. All three are off until you switch them on.
+
+<a href="https://discord.gg/wv94T8DtTW"><img src="docs/pictures/discord.png" alt="Join our Discord: get help, show your desktop, and build PixelPerch with us"></a>
+
+> **Free here on GitHub, forever.** The Microsoft Store version costs a one-time
+> **1.99 USD**. It is the same app with the same features and the same updates.
+> The price is for the convenience: Microsoft checks and signs it, so Windows
+> shows no warning, and the Store updates it for you.
+>
+> **The only official downloads are here on GitHub and in the Microsoft Store.**
+> Other websites aren't ours.
+>
+> **Still on 1.4.0 or older?** Please update: 1.4.1 fixed two security problems.
+>
+> **Updates come about once a week.** Issues and pull requests are looked at every
+> 7 days. The [latest release](https://github.com/Rover1218/PixelPerch/releases/latest)
+> is always the main, stable one.
 
 ## Contents
 
@@ -152,7 +151,7 @@ in **Settings, General**.
 
 | | |
 |---|---|
-| **Music**: whatever plays on your PC, with a seek bar, volume and, if you like, synced lyrics, on the closed island too. When several apps have something playing, dots switch between them.<br>![Music](docs/pictures/music.png) | **Search** (Alt+Space): apps, settings and files. Windows' own tools such as Device Manager are found too, and an open app comes to the front. Paste a path, and Enter opens that file or folder. With nothing typed, the last 10 things you opened.<br>![Search](docs/pictures/search.png) |
+| **Music**: whatever plays on your PC, with a seek bar, volume and, if you like, synced lyrics, on the closed island too, where they can stay over maximised windows. When several apps have something playing, dots switch between them.<br>![Music](docs/pictures/music.png) | **Search** (Alt+Space): apps, settings and files. Windows' own tools such as Device Manager are found too, and an open app comes to the front. Paste a path, and Enter opens that file or folder. With nothing typed, the last 10 things you opened.<br>![Search](docs/pictures/search.png) |
 | **AI**: ChatGPT, Claude, Gemini and others, one click away in your browser. Drag the tiles into your own order.<br>![AI](docs/pictures/ai.png) | **Calendar**: the month, and reminders. Write "call mum 6pm", and the island tells you then.<br>![Calendar](docs/pictures/calendar.png) |
 | **Notes**: write something down. It is saved by itself.<br>![Notes](docs/pictures/notes.png) | **File shelf**: drop files on the island, go to another folder or app, and drag them out again.<br>![File shelf](docs/pictures/shelf.png) |
 | **Widgets**: weather, your drives and a timer.<br>![Widgets](docs/pictures/widgets.png) | **Wallpapers**: sections such as Calm, Nature and Space, cut to your screen. "Daily" brings a new one every day.<br>![Wallpapers](docs/pictures/wallpapers.png) |
@@ -290,7 +289,8 @@ Windows' taskbar:
 - at the bottom, top, left or right, on one screen or all
 - hanging from the edge like the island, or floating
 - hidden while a window is maximised, always, or never; an app that flashes for
-  attention brings it out for a few seconds
+  attention brings it out for a few seconds, or it stays out until you have seen
+  an app's notification (**Stay visible on notifications**)
 
 In **Settings, Taskbar**, **Icons by the clock** lists every app's tray icon.
 Ticked ones stay on the dock, and the others go under **^**.
