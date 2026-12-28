@@ -704,6 +704,8 @@ Network speed always shown	네트워크 속도 항상 표시
 Down and up beside the icon, every second	아이콘 옆에 다운로드와 업로드를 매초 표시
 Sound on the dock	독에 소리 표시
 Its level; a click opens the volume, the wheel over it turns it	음량을 표시합니다. 클릭하면 음량이 열리고, 위에서 휠을 돌리면 바뀝니다
+Battery on the dock	독에 배터리 표시
+Its icon and percentage	아이콘과 퍼센트
 Quick settings	빠른 설정
 Wired	유선
 Not connected	연결되지 않음

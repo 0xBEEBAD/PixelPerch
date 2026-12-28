@@ -704,6 +704,8 @@ Network speed always shown	Luôn hiện tốc độ mạng
 Down and up beside the icon, every second	Tốc độ tải xuống và tải lên cạnh biểu tượng được cập nhật mỗi giây
 Sound on the dock	Âm thanh trên thanh dock
 Its level; a click opens the volume, the wheel over it turns it	Hiện mức âm lượng; nhấp để mở, lăn chuột trên biểu tượng để chỉnh
+Battery on the dock	Pin trên dock
+Its icon and percentage	Biểu tượng và phần trăm
 Windows blue	Xanh Windows
 Wired	Có dây
 Quick settings button	Nút cài đặt nhanh

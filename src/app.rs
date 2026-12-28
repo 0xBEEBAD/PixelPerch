@@ -324,6 +324,14 @@ fn live_title_area(full: RectF) -> RectF {
     RectF { x, w: (end - x).max(0.0), ..full }
 }
 
+/// Whether to listen for Caps Lock at `size`. Not on the open island, which
+/// shows no popups: Windows doesn't call a program's own keyboard hooks while
+/// it listens like this and has the keyboard, so Win+1 to Win+9 would go to
+/// the hidden taskbar.
+fn listens_for_caps(popup: bool, size: SizeClass) -> bool {
+    popup && size != SizeClass::Expanded
+}
+
 /// The subtitle line on the wider closed music island: the active lyric when
 /// available, otherwise the artist.
 fn live_subtitle(l: &crate::panels::Live) -> &str {
@@ -679,6 +687,20 @@ impl App {
         Ok(app)
     }
 
+    /// Listens for Caps Lock only while its popup can show.
+    fn update_caps_lock(&mut self) {
+        let want = listens_for_caps(self.cfg.current.popups.caps_lock, self.size);
+        if want == self.caps_registered {
+            return;
+        }
+        if want {
+            self.caps_registered = sources::register_caps_lock(self.hwnd()).is_ok();
+        } else {
+            // Refused: still listening, and the next call tries again.
+            self.caps_registered = sources::unregister_caps_lock().is_err();
+        }
+    }
+
     /// Starts/stops popup sources to match `popups.*` flags.
     fn update_sources(&mut self) {
         let p = self.cfg.current.popups.clone();
@@ -693,14 +715,7 @@ impl App {
         } else {
             self.audio = None;
         }
-        if p.caps_lock != self.caps_registered {
-            if p.caps_lock {
-                self.caps_registered = sources::register_caps_lock(hwnd).is_ok();
-            } else {
-                sources::unregister_caps_lock();
-                self.caps_registered = false;
-            }
-        }
+        self.update_caps_lock();
         if p.brightness && self.brightness.is_none() {
             self.brightness_primed = false;
             self.brightness = sources::register_brightness(hwnd);
@@ -1091,6 +1106,7 @@ impl App {
         self.sync_closed_input(!self.shrinking);
         self.keep_room();
         self.update_volume_keys();
+        self.update_caps_lock();
         Ok(())
     }
 
@@ -3370,6 +3386,14 @@ mod tests {
         assert_eq!(live_middle(SizeClass::Music, false), LiveMiddle::Title);
         assert_eq!(live_middle(SizeClass::Collapsed, true), LiveMiddle::Clock);
         assert_eq!(live_middle(SizeClass::Collapsed, false), LiveMiddle::Empty);
+    }
+
+    #[test]
+    fn caps_lock_is_not_listened_for_while_the_island_is_open() {
+        for size in SizeClass::ALL {
+            assert_eq!(listens_for_caps(true, size), size != SizeClass::Expanded, "{size:?}");
+            assert!(!listens_for_caps(false, size), "{size:?}");
+        }
     }
 
     #[test]

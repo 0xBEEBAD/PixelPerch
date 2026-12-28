@@ -704,6 +704,8 @@ Network speed always shown	नेटवर्क स्पीड हमेशा
 Down and up beside the icon, every second	आइकन के पास डाउनलोड और अपलोड, हर सेकंड
 Sound on the dock	डॉक पर ध्वनि
 Its level; a click opens the volume, the wheel over it turns it	आवाज़ का स्तर दिखाता है; क्लिक से वॉल्यूम खुलता है, ऊपर व्हील घुमाने से बदलता है
+Battery on the dock	डॉक पर बैटरी
+Its icon and percentage	इसका आइकन और प्रतिशत
 Quick settings	त्वरित सेटिंग्स
 Wired	केबल
 Not connected	कनेक्ट नहीं है

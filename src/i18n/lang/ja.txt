@@ -704,6 +704,8 @@ Network speed always shown	ネットワーク速度を常に表示
 Down and up beside the icon, every second	アイコンの横に下りと上りを毎秒表示
 Sound on the dock	ドックのサウンド
 Its level; a click opens the volume, the wheel over it turns it	音量を表示。クリックで音量を開き、上でホイールを回すと変わります
+Battery on the dock	ドックのバッテリー
+Its icon and percentage	アイコンとパーセント表示
 Quick settings	クイック設定
 Wired	有線
 Not connected	接続されていません
