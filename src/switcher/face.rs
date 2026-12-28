@@ -120,6 +120,11 @@ impl Face {
         Ok(face)
     }
 
+    /// Comes in front of the others.
+    pub fn raise(&self, cards: &Cards) -> Result<()> {
+        cards.raise(&self.card)
+    }
+
     /// Its corner is at `at` (px).
     pub fn place(&self, at: (f32, f32), scale: f32, shows: f32, near: f32) -> Result<()> {
         self.card.place(at, scale, shows)?;

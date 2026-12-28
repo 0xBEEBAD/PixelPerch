@@ -19,7 +19,7 @@ use std::sync::{Arc, Once};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -27,7 +27,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW, RegisterClassExW, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOSIZE, SWP_SHOWWINDOW, SetTimer, SetWindowPos, WINDOW_EX_STYLE, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    LWA_ALPHA, SetLayeredWindowAttributes, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{PCWSTR, Result, w};
 
@@ -47,6 +47,7 @@ use crate::taskbar::icon_helper::icon_pixels_aside;
 use crate::taskbar::peek::{Thumb, fitted};
 use crate::taskbar::{icons, pins, winwatch};
 use crate::ui::glide::Frames;
+use crate::window::overlay::set_click_through;
 use crate::ui::painter::TextCache;
 
 const CLASS: PCWSTR = w!("PixelPerchSwitcher");
@@ -88,6 +89,7 @@ struct Item {
 
 /// The chosen picture on its way to its window.
 struct Home {
+    chosen: usize,
     since: Instant,
     from: RectF,
     to: RectF,
@@ -108,6 +110,8 @@ struct Show {
     last_frame: Instant,
     since: Instant,
     home: Option<Home>,
+    /// The window whose card is in front of the others.
+    nearest: Option<usize>,
 }
 
 impl Drop for Show {
@@ -285,6 +289,8 @@ impl Switcher {
                 let at = (f32::from(lp.0 as u16 as i16), f32::from((lp.0 >> 16) as u16 as i16));
                 self.on_click(at, msg == WM_MBUTTONUP);
             }
+            // Already chosen: the wheel may still be turning.
+            WM_MOUSEWHEEL if self.list.is_empty() => {}
             WM_MOUSEWHEEL => {
                 let away = ((wp.0 >> 16) & 0xFFFF) as i16 > 0;
                 self.row.go(if away { -1 } else { 1 }, self.list.len());
@@ -441,7 +447,8 @@ impl Switcher {
             }
             self.icons.insert(source, Some(look));
         }
-        self.draw(false);
+        let still = self.show.as_ref().is_some_and(|s| s.frames.is_none());
+        self.draw(still);
     }
 
     /// Where the cards are now, those furthest away first.
@@ -465,8 +472,8 @@ impl Switcher {
     fn draw(&mut self, still: bool) {
         let spots = self.spots();
         let Some(s) = self.show.as_mut() else { return };
-        let home = s.home.as_ref().map(|h| ease(h.since.elapsed().as_secs_f32() / HOME_S));
-        s.place_pictures(&spots, self.row.chosen(s.items.len()), home);
+        let home = s.home.as_ref().map(|h| (h.chosen, ease(h.since.elapsed().as_secs_f32() / HOME_S)));
+        s.place_pictures(&spots, home);
         // On the way home the cards only fade, with all the rest.
         if home.is_some() {
             return;
@@ -490,20 +497,23 @@ impl Switcher {
         // it minimises itself again: no flight there.
         if winwatch::is_fullscreen_window(window) || winwatch::comes_back_fullscreen(window) {
             self.show = None;
+            return winwatch::activate(hwnd);
         }
-        let Some(s) = self.show.as_mut() else { return winwatch::activate(hwnd) };
+        // The window comes meanwhile: some take long, and nothing here waits.
+        let came = winwatch::activate_aside(hwnd);
+        let Some(s) = self.show.as_mut() else { return };
         let (Some(card), Some(item)) = (from, s.items.get(chosen)) else {
             self.show = None;
-            return winwatch::activate(hwnd);
+            return;
         };
+        // What is clicked from now on is meant for the window.
+        set_click_through(s.hwnd, true);
         let k = s.monitor.scale;
         let from = fitted((item.size.0 / k, item.size.1 / k), picture(card));
         let (x, y) = (s.monitor.rect.left as f32, s.monitor.rect.top as f32);
         // A minimised window is nowhere yet: its picture waits where it is.
         let to = winwatch::seen_rect(window, item.size).map_or(from, |r| RectF { x: (r.left as f32 - x) / k, y: (r.top as f32 - y) / k, w: r.width() as f32 / k, h: r.height() as f32 / k });
-        // The window comes meanwhile: some take long, and nothing here waits.
-        let came = winwatch::activate_aside(hwnd);
-        s.home = Some(Home { since: Instant::now(), from, to, came });
+        s.home = Some(Home { chosen, since: Instant::now(), from, to, came });
         if let Err(e) = s.cards.go(HOME_S * 1000.0) {
             log::debug(&format!("alt+tab: {e}"));
         }
@@ -569,8 +579,12 @@ impl Switcher {
 impl Show {
     fn new(dev: &RenderDevice, theme: &Theme, monitor: MonitorInfo, list: &[(isize, String, String)]) -> Result<Show> {
         let r = monitor.rect;
-        let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP;
+        // Layered, so that clicks can go through it at the end.
+        let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED;
         let hwnd = unsafe { CreateWindowExW(ex, CLASS, w!("PixelPerch Alt+Tab"), WS_POPUP, r.left, r.top, r.width(), r.height(), None, None, Some(GetModuleHandleW(None)?.into()), None)? };
+        unsafe {
+            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+        }
         let dev = dev.apart();
         let cards = match Cards::new(&dev, hwnd, theme) {
             Ok(c) => c,
@@ -591,7 +605,7 @@ impl Show {
             })
             .collect();
         let now = Instant::now();
-        Ok(Show { hwnd, items, cards, dev, monitor, frames: None, last_frame: now, since: now, home: None })
+        Ok(Show { hwnd, items, cards, dev, monitor, frames: None, last_frame: now, since: now, home: None, nearest: None })
     }
 
     fn screen(&self) -> (f32, f32) {
@@ -617,12 +631,14 @@ impl Show {
                 item.face = None;
             }
         }
-        // The nearest is made last, and so is in front.
+        let nearest = spots.last().map(|(i, ..)| *i);
+        let mut restack = std::mem::replace(&mut self.nearest, nearest) != nearest;
         for (i, d, c) in spots {
             let item = &mut self.items[*i];
             let face = match item.face.take() {
                 Some(f) => f,
                 None => {
+                    restack = true;
                     let look = looks.get(&item.icon).cloned().flatten().unwrap_or_default();
                     Face::new(&self.cards, tools, size, &item.title, item.thumb.is_some(), &look)?
                 }
@@ -632,18 +648,24 @@ impl Show {
             face.place((px(c.rect.x), px(c.rect.y)), c.scale, c.shows, near(*d))?;
             item.face = Some(face);
         }
+        // The nearest is in front of all others.
+        for (i, ..) in spots.iter().filter(|_| restack) {
+            if let Some(f) = &self.items[*i].face {
+                f.raise(&self.cards)?;
+            }
+        }
         Ok(())
     }
 
     /// Puts the live pictures into their cards, or the chosen one on its way
     /// `home` (0 to 1).
-    fn place_pictures(&self, spots: &[(usize, f32, Spot)], chosen: usize, home: Option<f32>) {
+    fn place_pictures(&self, spots: &[(usize, f32, Spot)], home: Option<(usize, f32)>) {
         let k = self.monitor.scale;
         let px = |r: RectF| RECT { left: (r.x * k).round() as i32, top: (r.y * k).round() as i32, right: ((r.x + r.w) * k).round() as i32, bottom: ((r.y + r.h) * k).round() as i32 };
         for (i, item) in self.items.iter().enumerate() {
             let Some(t) = &item.thumb else { continue };
             let at = match (home, &self.home) {
-                (Some(part), Some(h)) if i == chosen => Some((between(h.from, h.to, part), 1.0)),
+                (Some((chosen, part)), Some(h)) if i == chosen => Some((between(h.from, h.to, part), 1.0)),
                 (Some(_), _) => None,
                 _ => spots.iter().find(|(n, ..)| *n == i).map(|(.., c)| (fitted((item.size.0 / k, item.size.1 / k), picture(*c)), c.shows)),
             };
@@ -779,6 +801,21 @@ mod tests {
         assert!(SWITCHER.with(|w| w.borrow().as_ref().unwrap().show.is_none()));
         assert_eq!(winwatch::foreground(), front, "Esc leaves everything as it was");
         println!("closed: graphics {:.1} MB, {}", graphics_mb(&dev), memory());
+        // There and back, to the window that is in front already.
+        say(Says::Next);
+        pump(400);
+        say(Says::Back);
+        pump(300);
+        let t = Instant::now();
+        say(Says::Done);
+        println!("Alt let go: this thread was busy for {:.1} ms", t.elapsed().as_secs_f32() * 1000.0);
+        let t = Instant::now();
+        while SWITCHER.with(|w| w.borrow().as_ref().unwrap().show.is_some()) {
+            pump(5);
+            assert!(t.elapsed().as_secs() < 2);
+        }
+        println!("the window was free after {} ms", t.elapsed().as_millis());
+        assert_eq!(winwatch::foreground(), front);
         dev.rest();
         pump(300);
         dev.rest();

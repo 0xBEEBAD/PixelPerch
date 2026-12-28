@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, PROPERTYKEY, RECT, WPARAM};
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
@@ -236,21 +236,28 @@ pub fn expect_app(h: isize) {
 /// the user's click, so Windows lets us set the foreground.
 pub fn activate(h: isize) {
     let past = shell_panel_in_front().is_some();
-    bring_forward(h);
+    bring_forward(h, next_turn());
     PAST_PANEL.set(past.then(|| Past { window: Some(h), pid: pid_of(h), at: crate::clipboard::panel::tick_ms() }));
+}
+
+/// Counts the windows that were chosen: only the last one comes in front.
+static TURN: AtomicU64 = AtomicU64::new(0);
+
+fn next_turn() -> u64 {
+    TURN.fetch_add(1, Ordering::Relaxed) + 1
 }
 
 /// The same without waiting for it: a slow program holds up nothing here.
 /// True once it is done.
 pub fn activate_aside(h: isize) -> Arc<AtomicBool> {
     let came = Arc::new(AtomicBool::new(false));
-    let done = came.clone();
+    let (done, turn) = (came.clone(), next_turn());
     // Past Start or Search it is watched from this thread (see `on_front`).
     let aside = shell_panel_in_front().is_none()
         && std::thread::Builder::new()
             .name("front".into())
             .spawn(move || {
-                bring_forward(h);
+                bring_forward(h, turn);
                 done.store(true, Ordering::Release);
             })
             .is_ok();
@@ -313,7 +320,7 @@ pub fn on_front(front: isize) {
             PAST_PANEL.set(None);
             crate::log::debug("taskbar: the fullscreen app was given the front back; again");
             if let Some(wanted) = past.window {
-                bring_forward(wanted);
+                bring_forward(wanted, next_turn());
             }
         }
     }
@@ -364,7 +371,11 @@ pub fn comes_back_fullscreen(hwnd: HWND) -> bool {
     known && covers(size(p.rcNormalPosition), size(m.rcMonitor), p.flags.contains(WPF_RESTORETOMAXIMIZED))
 }
 
-fn bring_forward(h: isize) {
+///
+/// Each step can wait for the program: once another window was chosen
+/// meanwhile (`turn` is over), this one no longer comes in front of it.
+fn bring_forward(h: isize, turn: u64) {
+    let over = || TURN.load(Ordering::Relaxed) != turn;
     let hwnd = HWND(h as *mut _);
     // A fullscreen game comes back as with Alt+Tab: in front first, and then
     // it opens itself. Opened from here, one was told it is active before it
@@ -387,6 +398,9 @@ fn bring_forward(h: isize) {
                 let _ = ShowWindow(hwnd, SW_MAXIMIZE);
             }
         }
+        if over() {
+            return;
+        }
         if SetForegroundWindow(hwnd).as_bool() {
             // ShowWindow does nothing to the windows of a program run as
             // administrator: it would be in front, and still minimised.
@@ -397,7 +411,7 @@ fn bring_forward(h: isize) {
         }
         // SwitchToThisWindow only flashes the button while Start or Search
         // is open.
-        if !front_past_panel(hwnd) {
+        if !over() && !front_past_panel(hwnd) {
             SwitchToThisWindow(hwnd, true);
         }
     }

@@ -132,14 +132,20 @@ mod tests {
         let dev = shot::device();
         let (a, b) = (Rgba(250, 0, 40, 255), Rgba(0, 200, 40, 255));
         let all = RectF { x: 0.0, y: 0.0, w: 120.0, h: 40.0 };
-        let px = shot::drawn(&dev, (120, 40), 1.0, (7, 5), CLEAR, |p| {
+        let px = shot::drawn(&dev, (120, 60), 1.0, (7, 5), CLEAR, |p| {
             // More than there is room for: the first are gone again.
             for i in 0..600u32 {
-                p.blend_rect(RectF { w: 4.0, h: 4.0, ..all }, 0.0, Rgba(i as u8, (i >> 8) as u8, 1, 255), Rgba(9, 9, 9, 255));
+                let c = Rgba(i as u8, (i >> 8) as u8, 77, 255);
+                p.blend_rect(RectF { x: (i % 60) as f32 * 2.0, y: 40.0 + (i / 60) as f32 * 2.0, w: 2.0, h: 2.0 }, 0.0, c, c);
             }
             p.wash(all, 0.0, a, b, (20.0, 0.0), (100.0, 0.0));
         });
         let at = |x: usize, y: usize| [px[(y * 120 + x) * 4 + 2], px[(y * 120 + x) * 4 + 1], px[(y * 120 + x) * 4]].map(i32::from);
+        // Each was drawn in its own colour, also those whose place was needed again.
+        for i in 0..600usize {
+            let got = at(i % 60 * 2, 40 + i / 60 * 2);
+            assert_eq!(got, [(i & 0xFF) as i32, (i >> 8) as i32, 77], "number {i}");
+        }
         for x in [2, 19, 40, 60, 80, 101, 118] {
             let t = ((x as f32 + 0.5 - 20.0) / 80.0).clamp(0.0, 1.0);
             let want = [250.0 * (1.0 - t), 200.0 * t, 40.0];

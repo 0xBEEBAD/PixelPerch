@@ -98,6 +98,13 @@ impl Cards {
         Ok(Card { whole, row: self.root.clone(), pieces: Vec::new() })
     }
 
+    /// Puts `card` in front of the others.
+    pub fn raise(&self, card: &Card) -> Result<()> {
+        let all = self.root.Children()?;
+        all.Remove(&card.whole)?;
+        all.InsertAtTop(&card.whole)
+    }
+
     fn drawn(&self, s: &CompositionDrawingSurface) -> Result<CompositionSurfaceBrush> {
         let b = self.compositor.CreateSurfaceBrushWithSurface(s)?;
         b.SetStretch(CompositionStretch::Fill)?;

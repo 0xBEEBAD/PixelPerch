@@ -237,8 +237,11 @@ fn scroll_to_show(scroll: f32, selected: usize, room: f32, row: f32) -> f32 {
 
 /// The rows that show whole at `scroll`, as first and last.
 fn whole_rows(scroll: f32, room: f32, row: f32) -> (usize, usize) {
-    let first = (scroll / row - 0.001).ceil().max(0.0) as usize;
-    let end = ((scroll + room) / row + 0.001).floor() as usize;
+    // The list stops at whole pixels, half a pixel off a row at most: no more
+    // than this is missing of a row then.
+    const HARDLY: f32 = 0.75;
+    let first = ((scroll - HARDLY) / row).ceil().max(0.0) as usize;
+    let end = ((scroll + room + HARDLY) / row).floor() as usize;
     (first, end.saturating_sub(1).max(first))
 }
 
@@ -1045,6 +1048,9 @@ mod tests {
         assert_eq!(whole_rows(45.0, 90.0, 30.0), (2, 3));
         // The dock's rows are taller.
         assert_eq!(whole_rows(46.0, 92.0, 46.0), (1, 2));
+        // At 125% a row is 57.5 pixels, and the list stops at the 58th.
+        assert_eq!(whole_rows(46.4, 92.0, 46.0), (1, 2));
+        assert_eq!(whole_rows(45.6, 92.0, 46.0), (1, 2));
     }
 
     #[test]
