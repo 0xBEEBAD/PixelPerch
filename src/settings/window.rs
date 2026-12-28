@@ -138,6 +138,7 @@ enum Hit {
     Project,
     Support,
     Channel,
+    Discord,
     CheckUpdate,
     InstallUpdate,
     /// Open What's new, on the newest version.
@@ -754,6 +755,7 @@ impl Win {
             Hit::Project => shell_open(crate::update::PAGE),
             Hit::Support => shell_open(crate::update::SPONSOR),
             Hit::Channel => shell_open(crate::update::CHANNEL),
+            Hit::Discord => shell_open(crate::update::DISCORD),
             Hit::CheckUpdate => crate::update::check_now(),
             Hit::InstallUpdate => crate::update::ask_install(),
             Hit::Slider(i, track) => {
@@ -1477,9 +1479,9 @@ const BUTTON_GAP: f32 = 10.0;
 const BUTTON_ROW: f32 = 40.0;
 
 /// The buttons under the version.
-fn update_buttons(status: &Status) -> [(&'static str, Hit); 5] {
+fn update_buttons(status: &Status) -> [(&'static str, Hit); 6] {
     let (_, label, hit) = update_words(status);
-    [(label, hit), (tr("What's new"), Hit::WhatsNew), (tr("Project page"), Hit::Project), ("YouTube", Hit::Channel), (tr("Support PixelPerch"), Hit::Support)]
+    [(label, hit), (tr("What's new"), Hit::WhatsNew), (tr("Project page"), Hit::Project), ("YouTube", Hit::Channel), ("Discord", Hit::Discord), (tr("Support PixelPerch"), Hit::Support)]
 }
 
 /// Which line each button goes on in a card `w` wide. The widths are

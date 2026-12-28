@@ -10,6 +10,7 @@
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Windows 11 and 10](https://img.shields.io/badge/Windows-11%20%7C%2010-0078D4)
 ![x64 and ARM64](https://img.shields.io/badge/PC-x64%20%7C%20ARM64-0078D4)
+[![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/wv94T8DtTW)
 [![CodeRabbit reviews](https://img.shields.io/coderabbit/prs/github/Rover1218/PixelPerch?label=CodeRabbit%20reviews&color=FF570A)](https://www.coderabbit.ai)
 
 <a href="https://apps.microsoft.com/detail/9P2959VB9726"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="220" alt="Get it from Microsoft"></a>
@@ -56,6 +57,8 @@ settings and more. If you like, it also replaces the taskbar with a glass dock.
   point at it, which is good for OLED screens.
 
 ![The closed island](docs/pictures/closed.png)
+
+<a href="https://discord.gg/wv94T8DtTW"><img src="docs/pictures/discord.png" alt="Join us on Discord: ask for help, share ideas, and build PixelPerch and new projects with us"></a>
 
 ## Contents
 
@@ -431,7 +434,9 @@ it is the setup. How the code is put together and how releases are made is in
 
 ## Contributing
 
-Want to help? Thank you! Here is how it works:
+Want to help? Thank you! Come and talk to us on [Discord](https://discord.gg/wv94T8DtTW), about PixelPerch and
+new projects too. No plugins, and please ask before you build a new tab: we'll
+usually say no. Here is how it works:
 
 1. Pick an [open issue](https://github.com/Rover1218/PixelPerch/issues), or
    open one first if yours isn't there.

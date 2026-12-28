@@ -8,7 +8,12 @@ welcome.
 - **Found a bug?** [Open an issue](https://github.com/Rover1218/PixelPerch/issues/new/choose)
   with what you did, what happened, and your PixelPerch and Windows versions.
 - **Have an idea or a question?** Start a
-  [discussion](https://github.com/Rover1218/PixelPerch/discussions) first.
+  [discussion](https://github.com/Rover1218/PixelPerch/discussions) first, or ask
+  on [Discord](https://discord.gg/wv94T8DtTW).
+- **Want to build a new tab?** Please ask in a discussion before you start. We
+  usually say no, however good it is: every tab has to be kept working,
+  translated and tested with each version. There is no plugin system either.
+  Fixes and improvements to what is there are always welcome.
 - **Want to change something big?** Open an issue or a discussion before you
   write the code, so we can agree on the idea first. PixelPerch tries to stay
   small and fast, and features that break whenever Windows updates are
