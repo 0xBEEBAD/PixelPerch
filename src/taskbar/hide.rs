@@ -89,6 +89,9 @@ pub struct Hiding {
     /// Start or Search is open: the dock is out with it, as Windows' own
     /// taskbar is, even over a game.
     panel: bool,
+    /// An app on the dock has an unread notification or is flashing while
+    /// `show_on_notification` is on: keep a tucked dock out until cleared.
+    alert: bool,
 }
 
 impl Hiding {
@@ -98,7 +101,8 @@ impl Hiding {
         }
         match self.cover {
             Cover::Clear => Place::Out,
-            Cover::Window | Cover::Fullscreen if self.called => Place::Out,
+            Cover::Window if self.called || self.alert => Place::Out,
+            Cover::Fullscreen if self.called => Place::Out,
             Cover::Window => Place::Tucked,
             Cover::Fullscreen => Place::Gone,
         }
@@ -107,7 +111,7 @@ impl Hiding {
     /// Whether the dock is out over a window or a fullscreen app, and so must
     /// notice the pointer leaving.
     pub fn watching(&self) -> bool {
-        self.cover != Cover::Clear && self.called && !self.panel
+        self.cover != Cover::Clear && self.called && !self.panel && !(self.cover == Cover::Window && self.alert)
     }
 
     /// The windows changed. A dock in use (`busy`: the pointer is on it, or
@@ -128,6 +132,21 @@ impl Hiding {
         }
         let called = if open { self.called } else { self.cover != Cover::Clear && busy };
         Hiding { panel: open, called, away: 0, hold: 0, ..self }
+    }
+
+    /// An app on the dock has an unread notification or is flashing while
+    /// `show_on_notification` is on: keep a tucked dock out until cleared.
+    /// Never brings the dock over a fullscreen app.
+    pub fn set_alert(self, alert: bool, busy: bool) -> Hiding {
+        if alert == self.alert {
+            return self;
+        }
+        let called = if alert || self.cover == Cover::Fullscreen {
+            self.called
+        } else {
+            self.cover == Cover::Window && busy
+        };
+        Hiding { alert, called, away: 0, hold: 0, ..self }
     }
 
     /// The pointer pushed against the edge. Never brings the dock over a
@@ -402,5 +421,48 @@ mod tests {
         assert_eq!(strip_rect(bottom, SCREEN, 2, Side::Bottom), RectI { top: 1078, ..SCREEN });
         let top = RectI { left: 700, top: 0, right: 1200, bottom: 50 };
         assert_eq!(strip_rect(top, SCREEN, 2, Side::Top), RectI { bottom: 2, ..top });
+    }
+
+    #[test]
+    fn an_alert_keeps_a_tucked_dock_out_continuously_until_cleared() {
+        let tucked = Hiding::default().set_cover(Cover::Window, false);
+        assert_eq!(tucked.place(), Place::Tucked);
+        let alerting = tucked.set_alert(true, false);
+        assert_eq!((alerting.place(), alerting.watching()), (Place::Out, false));
+        // Even after many away looks, the dock stays out while the alert holds.
+        let still = (0..FLASH_LOOKS * 3).fold(alerting, |h, _| h.look(false));
+        assert_eq!(still.place(), Place::Out);
+        // Once the notification/flash is cleared with the pointer elsewhere, it tucks again.
+        let cleared = still.set_alert(false, false);
+        assert_eq!((cleared.place(), cleared.watching()), (Place::Tucked, false));
+    }
+
+    #[test]
+    fn clearing_an_alert_while_the_dock_is_in_use_waits_for_the_pointer_to_leave() {
+        let alerting = Hiding::default().set_cover(Cover::Window, false).set_alert(true, false);
+        let cleared = alerting.set_alert(false, true);
+        assert_eq!((cleared.place(), cleared.watching()), (Place::Out, true));
+        let left = (0..AWAY_LOOKS).fold(cleared, |h, _| h.look(false));
+        assert_eq!((left.place(), left.watching()), (Place::Tucked, false));
+    }
+
+    #[test]
+    fn an_alert_never_brings_the_dock_over_a_fullscreen_app_and_shows_once_left() {
+        let game = Hiding::default().set_cover(Cover::Fullscreen, false).set_alert(true, false);
+        assert_eq!((game.place(), game.watching()), (Place::Gone, false));
+        // Leaving fullscreen for a maximised window brings the dock out while the alert is still active.
+        let back = game.set_cover(Cover::Window, false);
+        assert_eq!((back.place(), back.watching()), (Place::Out, false));
+        // Clearing it tucks again.
+        assert_eq!(back.set_alert(false, false).place(), Place::Tucked);
+    }
+
+    #[test]
+    fn an_alert_survives_a_window_maximising_over_a_clear_screen() {
+        let clear = Hiding::default().set_alert(true, false);
+        assert_eq!(clear.place(), Place::Out);
+        let max = clear.set_cover(Cover::Window, false);
+        assert_eq!((max.place(), max.watching()), (Place::Out, false));
+        assert_eq!(max.set_alert(false, false).place(), Place::Tucked);
     }
 }

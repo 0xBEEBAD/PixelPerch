@@ -843,3 +843,5 @@ Less space between the status icons, without smaller icons	स्थिति �
 Pin lyrics	बोल पिन करें
 Pin lyrics over maximised windows	अधिकतम आकार की विंडो के ऊपर बोल पिन करें
 Keep closed-island lyrics visible instead of shrinking to a thin line	बंद आइलैंड को पतली लाइन में समेटने के बजाय उस पर गाने के बोल दिखाते रहें
+Stay visible on notifications	सूचनाओं पर दृश्यमान रहें
+With Auto-hide on: keep the dock out while an app has an unread notification or flashes	ऑटो-हाइड चालू होने पर: जब तक किसी ऐप में अपठित सूचना हो या वह फ़्लैश कर रहा हो, डॉक को बाहर रखें
