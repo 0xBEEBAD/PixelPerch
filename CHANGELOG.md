@@ -2,6 +2,46 @@
 
 What changed in each version of PixelPerch, newest first: the notes of each release on GitHub. The app shows them in Settings, Data & about, What's new.
 
+# 1.4.2 (2026-12-28)
+
+**PixelPerch now has its own Start, Search and Alt+Tab.** All three are off at first: switch on what you like, and Windows' own come back with the same switch.
+
+## Which file do I need?
+| Your PC | Setup (recommended) | Portable, without installing |
+|---|---|---|
+| **Windows 11 or 10**, Intel or AMD (most PCs) | [PixelPerch-Setup.exe](https://github.com/Rover1218/PixelPerch/releases/download/v1.4.2/PixelPerch-Setup.exe) | [PixelPerch-portable-x64.zip](https://github.com/Rover1218/PixelPerch/releases/download/v1.4.2/PixelPerch-portable-x64.zip) |
+| **Windows on ARM** (Snapdragon) | [PixelPerch-Setup-arm64.exe](https://github.com/Rover1218/PixelPerch/releases/download/v1.4.2/PixelPerch-Setup-arm64.exe) | [PixelPerch-portable-arm64.zip](https://github.com/Rover1218/PixelPerch/releases/download/v1.4.2/PixelPerch-portable-arm64.zip) |
+
+- **Not sure?** Take `PixelPerch-Setup.exe`. Your processor is named in Windows Settings, System, About.
+- **Already have PixelPerch?** You don't need to download anything: click **Update** when it shows in the island.
+- **Windows 10** needs version 2004 or later.
+- **Portable:** unzip it anywhere and open `pixelperch.exe`.
+- `update.json` and `update-arm64.json` are for PixelPerch's own updates, and "Source code" is for developers. You don't need them.
+
+## New
+- **The dock's own Start**, for those who want one: your desktop's picture with the time, the song that plays, pinned apps on tiles in their own colours, what you installed lately, all apps by letter, your account, and Lock, Sleep, Hibernate, Shut down and Restart. It is off at first: **Settings, Taskbar, Start opens** (#336)
+- **The dock's own Search**: a bar in the middle of the screen that grows with what it finds, and keeps its own history. Also off at first: **Settings, Taskbar, Search opens** (#375)
+- **Its own Alt+Tab**: live windows glide past, the chosen one large in the middle. **Settings, General, Alt+Tab shows**
+- **The lyrics come first** on the closed island: the line being sung is the large one, the song's title is small below it. They can also stay over maximised windows: **Settings, Music, Pin lyrics over maximised windows**. Thanks @Omer-Gever (#427, #432, #433)
+- **A hidden dock can stay out while an app has a notification**: **Settings, Taskbar, Stay visible on notifications**. Thanks @Omer-Gever (#424, #434)
+- **A switch for the battery** on the dock. Thanks @TheKyuke (#392, #435)
+- **PixelPerch is on Discord**: a button in Settings, Data & about
+- **Reminders and tasks in Chinese, Japanese and Korean**: write the time in your own words, such as `明天下午3点开会`, `明日15時に会議` or `내일 오후 3시 회의`. Thanks @iajiao (#417)
+- **Reminders and tasks in Turkish**, when PixelPerch is in Turkish: `yarın saat 3'te toplantı`, `cuma kirayı öde`, `yarım saat sonra ara`. Thanks to Ebrar Bigeç, who asked for it with a [video about PixelPerch in Turkish](https://www.youtube.com/watch?v=YzYTLvBZ9Z8)
+- **Compact status icons**: turn it on in Settings, Taskbar, and the icons beside the clock stand closer together, at the same size. Thanks @lijoantony7 (#412, #421)
+
+## Fixes
+- **Settings and screen time survive a locked file**: when a virus scanner or a sync program held one for a moment, the settings could fall back to their defaults, and days of screen time could go. Thanks @Omer-Gever (#418)
+- **Typing Chinese, Japanese and Korean in the island**: the list of words opens beside the text, not at the bottom of the screen. Thanks @iajiao (#417)
+- **A wider or taller closed island** is that size with only the clock in it too. Thanks @shehab1545 (#436)
+- **An app opened from its tray icon over a fullscreen app** comes to the front, and **Close window** isn't offered for an app run as administrator, which wouldn't listen. Thanks @Siha0569 (#304, #281)
+- **The volume slider of players that play through a helper program**, such as Spotifast, works again. Thanks @Lock8d (#236)
+- **The dock keeps its height** while its icons grow under the pointer. Thanks @MiniFullC (#428)
+- **Win+1 to Win+9** work while you type in the island. Thanks @TuranAktass (#429)
+- **Start, Search and Quick Settings open over a windowed game** that keeps the keyboard. Thanks @Omer-Gever (#423, #431)
+- **Small and light with all of it on.** The app is 3.0 MB, a little less than 1.4.1. With the island, the dock, Start, Search and Alt+Tab all on, Task Manager shows about 50 to 70 MB of memory.
+- **Text in the island and in Search stays sharp while it scrolls.**
+
 # 1.4.1 (2026-12-27)
 
 **PixelPerch 1.4.1 fixes two security problems that were reported privately, so everyone should update.** It also fixes more than 30 bugs, and brings the Recycle Bin on the dock, your choice of which icons by the clock stay there, and cut, copy and paste in every box.
