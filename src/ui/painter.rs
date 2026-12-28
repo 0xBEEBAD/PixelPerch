@@ -17,8 +17,8 @@ use windows::UI::Composition::CompositionDrawingSurface;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
-    D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
+    D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, ID2D1GradientStopCollection, D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT,
     D2D1_STROKE_STYLE_PROPERTIES, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1DeviceContext5, ID2D1SvgDocument, ID2D1LinearGradientBrush, ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush,
     D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
 };
@@ -81,7 +81,13 @@ enum Family {
 #[derive(Default)]
 pub struct TextCache {
     formats: RefCell<HashMap<(u32, u16, Family, Align, bool, Lang, bool), IDWriteTextFormat>>,
+    /// The colours of gradients: making them anew is most of the work of
+    /// drawing one.
+    blends: RefCell<HashMap<(Rgba, Rgba), ID2D1GradientStopCollection>>,
 }
+
+/// Gradients that change with each frame are made anew; the rest are few.
+const MOST_BLENDS: usize = 400;
 
 fn d2d_color(c: Rgba) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r: c.0 as f32 / 255.0, g: c.1 as f32 / 255.0, b: c.2 as f32 / 255.0, a: c.3 as f32 / 255.0 }
@@ -333,15 +339,29 @@ impl Painter<'_> {
     /// The same from any point to any other.
     pub fn wash(&mut self, r: RectF, radius: f32, a: Rgba, b: Rgba, from: (f32, f32), to: (f32, f32)) {
         self.note(Shape { rect: r, radius, meant: false });
-        let stop = |position: f32, c: Rgba| D2D1_GRADIENT_STOP { position, color: d2d_color(c) };
-        let rt: &ID2D1RenderTarget = &self.ctx;
+        let Some(stops) = self.blend(a, b) else { return };
         unsafe {
-            let Ok(stops) = rt.CreateGradientStopCollection(&[stop(0.0, a), stop(1.0, b)], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) else { return };
             let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { x: from.0, y: from.1 }, endPoint: Vector2 { x: to.0, y: to.1 } };
             let Ok(brush) = self.ctx.CreateLinearGradientBrush(&props, None, &stops) else { return };
             let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r), radiusX: radius, radiusY: radius };
             self.ctx.FillRoundedRectangle(&rr, &brush);
         }
+    }
+
+    /// The colours from `a` to `b`, kept for the next time.
+    fn blend(&self, a: Rgba, b: Rgba) -> Option<ID2D1GradientStopCollection> {
+        if let Some(s) = self.cache.blends.borrow().get(&(a, b)) {
+            return Some(s.clone());
+        }
+        let stop = |position: f32, c: Rgba| D2D1_GRADIENT_STOP { position, color: d2d_color(c) };
+        let rt: &ID2D1RenderTarget = &self.ctx;
+        let made = unsafe { rt.CreateGradientStopCollection(&[stop(0.0, a), stop(1.0, b)], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) }.ok()?;
+        let mut kept = self.cache.blends.borrow_mut();
+        if kept.len() >= MOST_BLENDS {
+            kept.clear();
+        }
+        kept.insert((a, b), made.clone());
+        Some(made)
     }
 
     /// Large, thin letters: a clock.
@@ -503,6 +523,14 @@ impl Painter<'_> {
         });
     }
 
+    /// The same for many at once, as in a list that scrolls: a little less
+    /// fine, and several times as quick.
+    pub fn quick_image(&mut self, bmp: &ID2D1Bitmap1, r: RectF) {
+        self.upright(r, |p, r| unsafe {
+            let _ = p.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), 1.0, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR, None, None);
+        });
+    }
+
     /// Draws a bitmap scaled to fill `r`, with rounded corners.
     pub fn image(&mut self, bmp: &ID2D1Bitmap1, r: RectF, radius: f32) {
         self.upright(r, |p, r| unsafe {
@@ -612,13 +640,8 @@ impl Painter<'_> {
 
     /// `c` at `alpha` by `from`, clear by `to`.
     fn gradient(&self, c: Rgba, alpha: u8, from: Vector2, to: Vector2) -> Option<ID2D1LinearGradientBrush> {
-        let stop = |position: f32, a: u8| D2D1_GRADIENT_STOP { position, color: d2d_color(Rgba(c.0, c.1, c.2, a)) };
-        // The render-target overload (the device context's has more knobs).
-        let rt: &ID2D1RenderTarget = &self.ctx;
+        let stops = self.blend(Rgba(c.0, c.1, c.2, alpha), Rgba(c.0, c.1, c.2, 0))?;
         unsafe {
-            let stops = rt
-                .CreateGradientStopCollection(&[stop(0.0, alpha), stop(1.0, 0x00)], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)
-                .ok()?;
             let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: from, endPoint: to };
             self.ctx.CreateLinearGradientBrush(&props, None, &stops).ok()
         }

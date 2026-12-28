@@ -123,6 +123,8 @@ const TIMER_TRAY_MENU: usize = 17;
 const TIMER_RAISE: usize = 18;
 /// A look into the Recycle Bin once it has settled.
 const TIMER_BIN: usize = 19;
+/// Our own Start or Search has been closed for a while.
+const TIMER_REST: usize = 20;
 /// Longer than Windows takes to bring every window back after Win+D.
 const RAISE_MS: u32 = 700;
 const LANG_MS: u32 = 300;
@@ -395,6 +397,8 @@ struct Host {
     launcher: Option<Box<launcher::Launcher>>,
     /// The window that had the keyboard before they opened.
     before_launcher: Option<isize>,
+    /// How often its memory is still to be given back (`RenderDevice::rest`).
+    rests_left: u32,
 }
 
 /// Runs `f` on the host unless it is already running; `None` when busy.
@@ -746,6 +750,7 @@ impl Host {
             whole: cfg.clone(),
             launcher: None,
             before_launcher: None,
+            rests_left: 0,
         };
         if mode == Mode::Real {
             // The watchdog first: from the moment Windows' bar is hidden,
@@ -1653,6 +1658,7 @@ impl Host {
             }
             WM_TIMER if wp.0 == TIMER_CLOCK => self.tick(),
             WM_TIMER if wp.0 == TIMER_FADE => self.drop_faded(),
+            WM_TIMER if wp.0 == TIMER_REST => self.on_rest_timer(),
             WM_APP_ANIM_DONE => self.on_anim_done(hwnd.0 as isize),
             WM_APP_TASKS => self.on_window(wp.0 as isize),
             WM_POWERBROADCAST if wp.0 as u32 == PBT_POWERSETTINGCHANGE => self.refresh_battery(),
@@ -1894,7 +1900,7 @@ mod tests {
 
     #[test]
     fn the_dock_timers_never_share_an_id() {
-        let ids = [TIMER_CLOCK, TIMER_FADE, TIMER_EXPLORER, TIMER_LENS, TIMER_LOOK, TIMER_SPACE, TIMER_DEAD, TIMER_LANG, TIMER_NET, TIMER_LANG_WATCH, TIMER_NET_LIVE, TIMER_TRAY_MENU, TIMER_RAISE, TIMER_BIN, peekbar::TIMER_PEEK, peekbar::TIMER_AIM, tuck::TIMER_EDGE, tuck::TIMER_AWAY];
+        let ids = [TIMER_CLOCK, TIMER_FADE, TIMER_EXPLORER, TIMER_LENS, TIMER_LOOK, TIMER_SPACE, TIMER_DEAD, TIMER_LANG, TIMER_NET, TIMER_LANG_WATCH, TIMER_NET_LIVE, TIMER_TRAY_MENU, TIMER_RAISE, TIMER_BIN, TIMER_REST, peekbar::TIMER_PEEK, peekbar::TIMER_AIM, tuck::TIMER_EDGE, tuck::TIMER_AWAY];
         let mut seen = std::collections::HashSet::new();
         assert!(ids.iter().all(|i| seen.insert(*i)), "{ids:?}");
         // Win+Space changes it without a reliable word from Windows (#37),

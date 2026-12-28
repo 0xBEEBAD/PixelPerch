@@ -733,6 +733,12 @@ New in 1.4.1 (2026-12-27):
   `host.rs` puts them there and draws only those that are marked. Search on the
   dock is a bar in the middle of the screen; behind both is a second
   `SearchPanel` (`Place::Dock`) with a history of its own, `dock-search.json`.
+  What came lately is read from the dates of shortcuts and of Store apps' data
+  folders (`added.rs`): Windows doesn't say, and dates packages anew with each
+  update. Closed for 8 seconds, Start hands its memory back (`on_rest_timer`,
+  `RenderDevice::rest`, three times: Windows lets go in steps). In what scrolls
+  use `quick_image`: `scaled_image` took 20 ms a frame, and Direct2D kept up to
+  128 MB of scaled icons. `live_a_scrolled_frame` and `live_start_gives` measure.
   They move even with Windows' animations off, as the island and the dock's
   icons do. The live parts of a Microsoft account (its storage, what is
   subscribed) can't be read: those lines are links.

@@ -4,7 +4,7 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput, TME_LEAVE};
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow, WM_CLOSE, WM_MOUSEMOVE};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, KillTimer, SetForegroundWindow, SetTimer, WM_CLOSE, WM_MOUSEMOVE};
 
 use super::layout::{self, PARTS, Part};
 use super::power;
@@ -13,6 +13,7 @@ use crate::config::{Opens, TaskbarCfg};
 use crate::layout::{RectF, RectI};
 use crate::log;
 use crate::music::MediaSnapshot;
+use crate::render::device::{NEXT_REST_MS, RESTS};
 use crate::search::News;
 use crate::settings::edit::{save_key, toml_array};
 use crate::taskbar::bar::BarHit;
@@ -20,7 +21,7 @@ use crate::taskbar::buttons::{OpenFlyout, now_ms};
 use crate::taskbar::flyout::{self, Flyout, FlyoutKind};
 use crate::taskbar::geometry::{self, Side};
 use crate::taskbar::shortcuts::ShellUi;
-use crate::taskbar::{Host, MEDIA, pins, track_leave, winwatch};
+use crate::taskbar::{Host, MEDIA, TIMER_REST, pins, track_leave, winwatch};
 
 /// Room kept between Start and the sides of the screen, and the dock (DIP).
 const AWAY: f32 = 12.0;
@@ -29,6 +30,8 @@ const FROM_DOCK: f32 = 10.0;
 const FROM_BUTTON: f32 = 0.3;
 /// ...and later the further it is from it (ms for each DIP).
 const LATER: f32 = 0.16;
+/// How long after it closes its memory is given back (ms).
+const REST_AFTER_MS: u32 = 8_000;
 /// What is behind an open card is this much darker.
 const DARKER: f32 = 0.6;
 
@@ -324,14 +327,44 @@ impl Host {
     pub(in crate::taskbar) fn launcher_closes(&mut self) {
         if let (Some(hwnd), Some(l)) = (self.launcher_hwnd(), &mut self.launcher) {
             l.closed(&self.dev, hwnd);
+            self.rests_left = RESTS;
+            self.rest_in(REST_AFTER_MS);
         }
+    }
+
+    fn rest_in(&self, ms: u32) {
+        if let Some(b) = self.bars.first() {
+            unsafe {
+                SetTimer(Some(b.hwnd), TIMER_REST, ms, None);
+            }
+        }
+    }
+
+    /// Start or Search has been closed for a while: the memory its pictures
+    /// and pieces of glass took goes back to Windows.
+    pub(in crate::taskbar) fn on_rest_timer(&mut self) {
+        if let Some(b) = self.bars.first() {
+            unsafe {
+                let _ = KillTimer(Some(b.hwnd), TIMER_REST);
+            }
+        }
+        // Open again: it rests once it is closed.
+        if self.launcher_hwnd().is_some() || self.rests_left == 0 {
+            return;
+        }
+        if let Some(l) = &mut self.launcher {
+            l.slim();
+        }
+        self.dev.rest();
+        self.rests_left -= 1;
+        self.rest_in(NEXT_REST_MS);
     }
 
     pub(in crate::taskbar) fn on_launcher_news(&mut self, news: News) {
         let hwnd = self.launcher_hwnd();
-        let changed = self.launcher.as_mut().is_some_and(|l| l.on_news(news, &self.dev, hwnd.unwrap_or_default()));
-        if changed && hwnd.is_some() {
-            self.arrange_launcher(None);
+        // What changed is drawn with the next frame.
+        if let Some(l) = &mut self.launcher {
+            l.on_news(news, &self.dev, hwnd.unwrap_or_default());
         }
     }
 

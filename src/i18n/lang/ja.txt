@@ -441,6 +441,7 @@ Screenshot taken	スクリーンショットを撮りました
 Search	検索
 Search key	検索のキー
 Search on the dock	ドックの検索
+Recently added	最近追加されたもの
 Account settings	アカウントの設定
 Alt+Tab shows	Alt+Tab の表示
 Apps	アプリ

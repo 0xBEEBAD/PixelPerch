@@ -36,6 +36,8 @@ const GROWTH: f32 = 0.1;
 /// The letters beside "All apps", how far the pointer swells them, and how
 /// much.
 pub const RAIL_W: f32 = 40.0;
+/// The pointer counts from this far beside them.
+pub const RAIL_NEAR: f32 = 26.0;
 const SWELL_FAR: f32 = 52.0;
 const SWELL: f32 = 1.0;
 
@@ -363,7 +365,7 @@ impl Launcher {
         let i = t.plate * PLATE_ICON * (1.0 + (GROWTH + 0.05) * t.grown);
         let icon = RectF { x: cx - i / 2.0, y: cy - i / 2.0, w: i, h: i };
         match t.of.and_then(|of| self.search.picture(of)) {
-            Some(b) => p.scaled_image(&b, icon),
+            Some(b) => p.quick_image(&b, icon),
             None => p.icon(t.glyph, icon, 0.41 * side, theme.text),
         }
         let small = t.plate < PLATE;
@@ -421,7 +423,7 @@ impl Launcher {
         self.draw_plate(p, plate, 28.0, own, 0.35);
         let icon = plate.inset(18.0);
         match of.and_then(|o| self.search.picture(&o)) {
-            Some(b) => p.scaled_image(&b, icon),
+            Some(b) => p.quick_image(&b, icon),
             None => p.icon(glyph_for(&f.target), icon, 38.0, theme.text),
         }
         let mid = TextStyle { size: 16.0, weight: 600, color: theme.text, align: Align::Center, ellipsis: false, ..TextStyle::default() };
@@ -445,26 +447,64 @@ impl Launcher {
 
     /// Under Search with nothing typed: what was opened before, in one row.
     fn draw_strip(&mut self, p: &mut Painter, r: RectF) {
-        let row = RectF { x: r.x + 10.0, y: r.y + 8.0, w: r.w - 20.0, h: TILE_H };
+        let head = RectF { h: layout::STRIP_HEAD, ..r };
+        let row = RectF { x: r.x + 10.0, y: r.y + layout::STRIP_HEAD, w: r.w - 20.0, h: TILE_H };
+        let place = |i: usize| RectF { h: r.h - layout::STRIP_HEAD - 6.0, ..layout::tile(row, i, layout::STRIP_COLS) };
         let recent: Vec<Found> = self.search.recent().iter().take(layout::STRIP_COLS).cloned().collect();
-        if recent.is_empty() {
-            let pins: Vec<String> = self.dock.iter().take(layout::STRIP_COLS).cloned().collect();
-            for (i, entry) in pins.into_iter().enumerate() {
-                let cell = RectF { h: r.h - 14.0, ..layout::tile(row, i, layout::STRIP_COLS) };
-                self.part(p, i, |s, p| s.draw_pin(p, cell, &entry, Part::Main, SMALL_PLATE));
-            }
-            return;
+        let n = recent.len();
+        let st = TextStyle { size: 12.0, weight: 600, color: p.theme.subtext, ..TextStyle::default() };
+        p.text(if n == 0 { tr("Pinned") } else { tr("Recent") }, RectF { x: r.x + 20.0, y: r.y + 4.0, w: r.w / 2.0, h: head.h - 4.0 }, &st);
+        if n > 0 {
+            self.draw_clear(p, Part::Main, RectF { y: r.y + 3.0, h: head.h - 3.0, ..head });
+        }
+        // Pinned apps stand in the places that are left, past a thin line.
+        let free = layout::STRIP_COLS - n;
+        let pins: Vec<String> = self.dock.iter().take(free).cloned().collect();
+        if n > 0 && !pins.is_empty() {
+            let x = place(n).x;
+            p.round_rect(RectF { x, y: row.y + 12.0, w: 1.0, h: SMALL_PLATE - 8.0 }, 0.0, faint(p.theme.text, 0x22));
+        }
+        for (i, entry) in pins.into_iter().enumerate() {
+            self.part(p, n + i, |s, p| s.draw_pin(p, place(n + i), &entry, Part::Main, SMALL_PLATE));
         }
         for (i, f) in recent.into_iter().enumerate() {
-            let cell = RectF { h: r.h - 14.0, ..layout::tile(row, i, layout::STRIP_COLS) };
+            let cell = place(i);
             let a = Action::Search(SearchAction::Open(i));
+            let on = matches!(&self.hover, Some((Part::Main, Action::Search(SearchAction::Open(h) | SearchAction::Forget(h)))) if *h == i);
             self.part(p, i, |s, p| {
                 let of = source_of(&f);
                 let grown = s.growth(Part::Main, &a);
                 s.draw_tile(p, cell, &Tile { of: of.as_deref(), glyph: glyph_for(&f.target), name: f.shown_name(), grown, plate: SMALL_PLATE });
                 s.hits[Part::Main.index()].push(HitRegion { rect: cell, action: a, drag: false });
+                if on {
+                    let b = RectF { x: cell.x + cell.w / 2.0 + SMALL_PLATE / 2.0 - 11.0, y: cell.y, w: 20.0, h: 20.0 };
+                    s.draw_forget(p, Part::Main, b, i);
+                }
             });
         }
+    }
+
+    /// The small × that takes one thing off what was opened before.
+    fn draw_forget(&mut self, p: &mut Painter, part: Part, b: RectF, i: usize) {
+        let theme = p.theme.clone();
+        p.circle(b.x + b.w / 2.0, b.y + b.h / 2.0, b.w / 2.0, faint(theme.tint, 0xFF));
+        p.circle(b.x + b.w / 2.0, b.y + b.h / 2.0, b.w / 2.0, faint(theme.text, 0x38));
+        p.icon(GLYPH_CLOSE, b, b.w * 0.4, theme.text);
+        self.hits[part.index()].push(HitRegion { rect: b, action: Action::Search(SearchAction::Forget(i)), drag: false });
+    }
+
+    /// "Clear", at the right end of the heading `r`: all of it goes.
+    fn draw_clear(&mut self, p: &mut Painter, part: Part, r: RectF) {
+        let a = Action::Search(SearchAction::ForgetAll);
+        let on = self.hover.as_ref().is_some_and(|u| u.0 == part && u.1 == a);
+        let st = TextStyle { size: 11.5, weight: 600, color: if on { p.theme.text } else { p.theme.subtext }, align: Align::Center, ..TextStyle::default() };
+        let w = p.text_width(tr("Clear"), &st).ceil() + 20.0;
+        let b = RectF { x: r.x + r.w - w - 12.0, y: r.y + (r.h - 22.0) / 2.0, w, h: 22.0 };
+        if on {
+            p.round_rect(b, 11.0, faint(p.theme.text, 0x20));
+        }
+        p.text(tr("Clear"), b, &st);
+        self.hits[part.index()].push(HitRegion { rect: b, action: a, drag: false });
     }
 
     fn draw_pin(&mut self, p: &mut Painter, r: RectF, entry: &str, part: Part, plate: f32) {
@@ -497,6 +537,7 @@ impl Launcher {
     fn draw_pins(&mut self, p: &mut Painter, r: RectF) {
         self.heading(p, r, tr("Pinned"));
         self.word_button(p, r, tr("All apps"), GLYPH_ON, StartAction::All);
+        self.draw_new(p, r);
         let grid = layout::grid(r);
         let content = layout::grid_content(self.pins.len());
         self.scroll = self.scroll.clamp(0.0, (content - grid.h).max(0.0));
@@ -532,6 +573,20 @@ impl Launcher {
             self.spots.insert(entry.clone(), (r.x, r.y + self.scroll));
             let name = self.name_of(&entry);
             self.draw_tile(p, r, &Tile { of: Some(&entry), glyph: GLYPH_APP, name: &name, grown: 1.6, plate: PLATE });
+        }
+    }
+
+    /// What was installed lately, where the pins leave room for it.
+    fn draw_new(&mut self, p: &mut Painter, r: RectF) {
+        let new = self.new_entries();
+        let Some((head, row)) = layout::new_row(r, self.pins.len()).filter(|_| !new.is_empty()) else { return };
+        let k = self.pins.len().div_ceil(COLS) + 1;
+        self.part(p, k, |_, p| {
+            let st = TextStyle { size: 12.5, weight: 600, color: p.theme.subtext, ..TextStyle::default() };
+            p.text(tr("Recently added"), RectF { x: r.x + 22.0, ..head }, &st);
+        });
+        for (i, entry) in new.into_iter().enumerate() {
+            self.part(p, k + i, |s, p| s.draw_pin(p, layout::tile(row, i, COLS), &entry, Part::Main, PLATE));
         }
     }
 
@@ -577,8 +632,11 @@ impl Launcher {
         match line {
             Line::Letter(k) => {
                 let st = TextStyle { size: 15.0, weight: 700, color: theme.accent, ..TextStyle::default() };
-                p.text(&self.sections[k].letter.to_string(), RectF { x: r.x + 14.0, w: 60.0, ..r }, &st);
-                p.round_rect(RectF { x: r.x + 40.0, y: r.y + r.h / 2.0, w: r.w - 60.0, h: 1.0 }, 0.0, faint(theme.text, 0x14));
+                let letter = self.sections[k].letter;
+                let word = if letter == apps::NEW { tr("Recently added").to_string() } else { letter.to_string() };
+                let w = p.text_width(&word, &st).ceil().max(16.0);
+                p.text(&word, RectF { x: r.x + 14.0, w: w + 2.0, ..r }, &st);
+                p.round_rect(RectF { x: r.x + 24.0 + w, y: r.y + r.h / 2.0, w: r.w - 44.0 - w, h: 1.0 }, 0.0, faint(theme.text, 0x14));
             }
             Line::Apps { section, from } => {
                 let w = r.w / apps::ACROSS as f32;
@@ -598,9 +656,14 @@ impl Launcher {
         let lit = self.is_lit(Part::Main, &StartAction::App(i));
         let plate = RectF { x: r.x + 8.0, y: r.y + (r.h - 36.0) / 2.0, w: 36.0, h: 36.0 };
         let own = self.shades.get(&of).copied();
-        self.draw_plate(p, plate, 11.0, own, if lit { 0.8 } else { 0.0 });
+        if lit {
+            self.draw_plate(p, plate, 11.0, own, 0.8);
+        } else {
+            // Dozens of these are drawn for each frame of a scroll.
+            p.round_rect(plate, 11.0, faint(own.unwrap_or(theme.text), if own.is_some() { 0x48 } else { 0x1E }));
+        }
         match self.search.picture(&of) {
-            Some(b) => p.scaled_image(&b, plate.inset(6.0)),
+            Some(b) => p.quick_image(&b, plate.inset(6.0)),
             None => p.icon(GLYPH_APP, plate, 16.0, theme.subtext),
         }
         let st = TextStyle { size: 13.0, weight: if lit { 600 } else { 400 }, color: theme.text, ..TextStyle::default() };
@@ -614,7 +677,7 @@ impl Launcher {
     fn draw_rail(&mut self, p: &mut Painter) {
         let rail = self.rail();
         let theme = p.theme.clone();
-        let near = self.pointer.filter(|(x, _)| *x > rail.x - 26.0);
+        let near = self.pointer.filter(|(x, _)| *x > rail.x - RAIL_NEAR);
         let here = self.lines.iter().rev().find_map(|(l, y)| match l {
             Line::Letter(k) if *y <= self.scroll + apps::LETTER_H => Some(*k),
             _ => None,
@@ -641,20 +704,22 @@ impl Launcher {
         self.heading(p, r, tr("Recent"));
         let list = RectF { x: r.x + 10.0, y: r.y + layout::HEAD_H, w: r.w - 20.0, h: r.h - layout::HEAD_H - FOLDER_H - 8.0 };
         let recent: Vec<Found> = self.search.recent().iter().take((list.h / ROW) as usize).cloned().collect();
+        if !recent.is_empty() {
+            self.draw_clear(p, Part::Recent, RectF { y: r.y + 6.0, h: layout::HEAD_H - 6.0, ..r });
+        }
         if recent.is_empty() {
             let st = TextStyle { size: 12.5, color: theme.subtext, align: Align::Center, ellipsis: false, ..TextStyle::default() };
             p.text(tr("What you open here is kept for next time"), list.inset(16.0), &st);
         }
         for (i, f) in recent.iter().enumerate() {
             let row = RectF { y: list.y + i as f32 * ROW, h: ROW - 2.0, ..list };
-            let forget = Action::Search(SearchAction::Forget(i));
             let on = matches!(&self.hover, Some((Part::Recent, Action::Search(SearchAction::Open(h) | SearchAction::Forget(h)))) if *h == i);
             let of = source_of(f);
             let plate = RectF { x: row.x + 7.0, y: row.y + (row.h - 32.0) / 2.0, w: 32.0, h: 32.0 };
             let own = of.as_ref().and_then(|o| self.shades.get(o).copied());
             self.draw_plate(p, plate, 10.0, own, if on { 0.6 } else { 0.0 });
             match of.and_then(|o| self.search.picture(&o)) {
-                Some(b) => p.scaled_image(&b, plate.inset(5.0)),
+                Some(b) => p.quick_image(&b, plate.inset(5.0)),
                 None => p.icon(glyph_for(&f.target), plate, 15.0, theme.text),
             }
             let x = plate.x + 42.0;
@@ -665,9 +730,7 @@ impl Launcher {
             hits.push(HitRegion { rect: row, action: Action::Search(SearchAction::Open(i)), drag: false });
             if on {
                 let b = RectF { x: row.x + row.w - 30.0, y: row.y + (row.h - 24.0) / 2.0, w: 24.0, h: 24.0 };
-                p.circle(b.x + 12.0, b.y + 12.0, 12.0, faint(theme.text, 0x1C));
-                p.icon(GLYPH_CLOSE, b, 9.0, theme.text);
-                hits.push(HitRegion { rect: b, action: forget, drag: false });
+                self.draw_forget(p, Part::Recent, b, i);
             }
         }
         self.draw_folders(p, RectF { x: r.x + 12.0, y: r.y + r.h - FOLDER_H - 6.0, w: r.w - 24.0, h: FOLDER_H });
@@ -682,7 +745,7 @@ impl Launcher {
             let side = 28.0 * (1.0 + 0.16 * self.growth(Part::Recent, &Action::Start(a.clone())));
             let icon = RectF { x: cell.x + (cell.w - side) / 2.0, y: cell.y + (cell.h - side) / 2.0, w: side, h: side };
             match self.search.picture(entry) {
-                Some(b) => p.scaled_image(&b, icon),
+                Some(b) => p.quick_image(&b, icon),
                 None => p.icon('\u{E8B7}', icon, 20.0, p.theme.text),
             }
             self.hit(Part::Recent, cell, a);

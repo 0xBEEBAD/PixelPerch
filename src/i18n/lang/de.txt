@@ -441,6 +441,7 @@ Screenshot taken	Screenshot erstellt
 Search	Suche
 Search key	Suchtaste
 Search on the dock	Suche im Dock
+Recently added	Zuletzt hinzugefügt
 Account settings	Kontoeinstellungen
 Alt+Tab shows	Alt+Tab zeigt
 Apps	Apps

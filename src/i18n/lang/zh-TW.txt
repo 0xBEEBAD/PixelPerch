@@ -441,6 +441,7 @@ Screenshot taken	已截圖
 Search	搜尋
 Search key	搜尋快速鍵
 Search on the dock	工作列上的搜尋
+Recently added	最近新增
 Account settings	帳戶設定
 Alt+Tab shows	Alt+Tab 顯示
 Apps	應用程式

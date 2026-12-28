@@ -54,6 +54,7 @@ struct Pane {
     surface: CompositionDrawingSurface,
     /// Where it is, or is going (px in the window), and how large its surface is.
     at: RectF,
+    radius: f32,
     surface_size: (f32, f32),
     here: bool,
 }
@@ -121,6 +122,11 @@ impl Panes {
     pub fn place(&mut self, i: usize, dev: &RenderDevice, at: RectF, radius: f32) -> Result<bool> {
         let (c, pace) = (self.compositor.clone(), self.pace);
         let p = &mut self.list[i];
+        // Asked for again with each frame: nothing to tell the compositor.
+        if p.here && p.at == at && p.radius == radius {
+            return Ok(false);
+        }
+        p.radius = radius;
         let grown = (at.w - p.surface_size.0).abs() > 0.5 || (at.h - p.surface_size.1).abs() > 0.5;
         if grown {
             p.set_surface(&c, dev, (at.w, at.h))?;
@@ -233,7 +239,7 @@ impl Pane {
         }
         whole.Children()?.InsertAtTop(&glass)?;
         let surface = dev.create_surface(1.0, 1.0)?;
-        Ok(Pane { whole, geometry, backdrop, tint, content, veil, surface, at: RectF { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, surface_size: (0.0, 0.0), here: false })
+        Ok(Pane { whole, geometry, backdrop, tint, content, veil, surface, at: RectF { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, radius: 0.0, surface_size: (0.0, 0.0), here: false })
     }
 
     fn set_surface(&mut self, c: &Compositor, dev: &RenderDevice, size: (f32, f32)) -> Result<()> {

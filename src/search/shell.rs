@@ -22,6 +22,7 @@ enum Ask {
     Apps,
     Windows { of: Vec<AppItem>, many: Vec<String> },
     Names(Vec<String>),
+    Added(Vec<AppItem>),
     Icon { of: String, px: i32 },
 }
 
@@ -50,6 +51,11 @@ impl Shell {
     /// What Start calls these pins.
     pub fn names(&self, of: Vec<String>) {
         let _ = self.0.send(Ask::Names(of));
+    }
+
+    /// Which of these came lately.
+    pub fn added(&self, of: Vec<AppItem>) {
+        let _ = self.0.send(Ask::Added(of));
     }
 
     pub fn icon(&self, of: &str, px: i32) {
@@ -82,6 +88,7 @@ fn run(asked: &Receiver<Ask>, tx: &EventSender, tell: Tell) {
                 let named = |e: String| shell_name(&e).map(|n| (e, n));
                 tx.send(tell(News::Names(of.into_iter().filter_map(named).collect())));
             }
+            Ask::Added(of) => tx.send(tell(News::Added(crate::taskbar::launcher::added::read(&of)))),
             // Without an icon the row keeps its plain glyph.
             Ask::Icon { of, px } => {
                 if let Ok((w, h, pixels)) = icon_pixels(&of, px) {

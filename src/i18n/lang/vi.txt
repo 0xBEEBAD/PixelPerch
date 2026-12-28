@@ -746,6 +746,7 @@ Which assistants the AI tab shows	Thẻ AI hiện những trợ lý nào
 Pop up when Windows' banners are off	Vẫn bật lên khi biểu ngữ của Windows đã tắt
 Turn off an app's banners in Windows to see it only here	Tắt biểu ngữ của một ứng dụng trong Windows để chỉ thấy nó ở đây
 Search on the dock	Tìm kiếm trên thanh dock
+Recently added	Mới thêm gần đây
 Account settings	Cài đặt tài khoản
 Alt+Tab shows	Alt+Tab hiển thị
 Apps	Ứng dụng

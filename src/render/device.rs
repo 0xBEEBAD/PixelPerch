@@ -52,6 +52,12 @@ fn create_d3d() -> Result<ID3D11Device> {
     }
 }
 
+/// What Direct2D may keep for itself between two drawings (bytes).
+const MOST_TEXTURES: u64 = 24 << 20;
+/// It lets go in steps: what the first `rest` frees is gone with the next.
+pub const RESTS: u32 = 3;
+pub const NEXT_REST_MS: u32 = 1200;
+
 impl RenderDevice {
     /// Needs a DispatcherQueue on the current thread (created in `main`).
     pub fn new() -> Result<Self> {
@@ -60,6 +66,8 @@ impl RenderDevice {
             let d2d_factory: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let dxgi_device: IDXGIDevice = d3d.cast()?;
             let d2d = d2d_factory.CreateDevice(&dxgi_device)?;
+            // It would keep up to 128 MB of pictures it may need again.
+            d2d.SetMaximumTextureMemory(MOST_TEXTURES);
             let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
 
             let compositor = Compositor::new()?;
@@ -76,6 +84,8 @@ impl RenderDevice {
     pub fn rest(&self) {
         unsafe {
             self.d2d.ClearResources(0);
+            // The surfaces of windows that are gone.
+            let _ = self.graphics.Trim();
             // What was let go of only goes once the driver has been told.
             if let Ok(c) = self.d3d.GetImmediateContext() {
                 c.Flush();

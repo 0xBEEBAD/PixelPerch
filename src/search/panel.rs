@@ -47,6 +47,8 @@ const DOCK_ROW_ICON: f32 = 22.0;
 /// A sum's answer is what was looked for: it is written large.
 const ANSWER_TEXT: f32 = 18.0;
 const MOST_ICONS: usize = 300;
+/// "All apps" on the dock shows every one.
+const DOCK_MOST_ICONS: usize = 1500;
 const DETAIL_W: f32 = 190.0;
 const SHOW_W: f32 = 26.0;
 /// Room in the field for a long path.
@@ -148,6 +150,13 @@ impl Place {
         match self {
             Place::Island => ROW_H,
             Place::Dock => DOCK_ROW_H,
+        }
+    }
+
+    fn most_icons(self) -> usize {
+        match self {
+            Place::Island => MOST_ICONS,
+            Place::Dock => DOCK_MOST_ICONS,
         }
     }
 
@@ -393,6 +402,21 @@ impl SearchPanel {
         }
     }
 
+    /// Lets go of all pictures but these: the rest come again when asked for.
+    pub fn keep_pictures(&mut self, of: impl Fn(&str) -> bool) {
+        let recent: HashSet<String> = self.recent.list().iter().filter_map(|f| icon_of(&f.target)).collect();
+        let keep = |k: &String| of(k) || recent.contains(k);
+        self.icons.retain(|k, _| keep(k));
+        self.icons_asked.retain(|k| keep(k));
+    }
+
+    /// Asks which apps came lately (`News::Added`).
+    pub fn ask_added(&self) {
+        if let Some(shell) = &self.shell {
+            shell.added(self.apps.clone());
+        }
+    }
+
     /// Keeps `f` as opened, for the next time.
     pub fn note_opened(&mut self, f: &Found) {
         self.recent.add(f);
@@ -498,7 +522,7 @@ impl SearchPanel {
         let inner = if matches!(f.target, Target::Window(_)) { RectF { x: r.x + WINDOW_IN, w: r.w - WINDOW_IN, ..r } } else { r };
         let icon = RectF { x: inner.x + 11.0, y: r.y + (r.h - DOCK_ROW_ICON) / 2.0, w: DOCK_ROW_ICON, h: DOCK_ROW_ICON };
         match icon_of(&f.target).and_then(|of| self.icons.get(&of)) {
-            Some(bmp) => p.scaled_image(bmp, icon),
+            Some(bmp) => p.quick_image(bmp, icon),
             None => p.icon(glyph_of(&f.target), icon, 15.0, ink),
         }
         let x = icon.x + icon.w + 13.0;
@@ -651,7 +675,7 @@ impl SearchPanel {
 
     fn want_icons(&mut self) {
         let Some(shell) = &self.shell else { return };
-        if self.icons.len() > MOST_ICONS {
+        if self.icons.len() > self.place.most_icons() {
             self.icons.clear();
             self.icons_asked.clear();
         }
@@ -942,7 +966,7 @@ impl Panel for SearchPanel {
                 self.refresh();
             }
             // For Start, which asked.
-            News::Names(_) | News::Account { .. } | News::Scenery { .. } => return false,
+            News::Names(_) | News::Added(_) | News::Account { .. } | News::Scenery { .. } => return false,
             News::Icon { of, size, pixels } => match upload_pbgra(ctx.dev, size.0, size.1, pixels) {
                 Ok(bmp) => {
                     self.icons.insert(of.clone(), bmp);

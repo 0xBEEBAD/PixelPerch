@@ -53,6 +53,9 @@ fn by_name(a: &str, b: &str) -> Ordering {
     }
 }
 
+/// The heading of the apps that came lately, before all others.
+pub const NEW: char = '★';
+
 /// One heading and the apps below it, as places in the list they came from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
@@ -74,6 +77,13 @@ pub fn sections(apps: &[AppItem]) -> Vec<Section> {
     // Digits and signs sort on both sides of the letters.
     out.sort_by_key(|s| s.letter != DIGITS);
     out
+}
+
+/// The same with the apps that came lately (their ids) on top.
+pub fn with_new(apps: &[AppItem], new: &[String]) -> Vec<Section> {
+    let lately: Vec<usize> = new.iter().filter_map(|id| apps.iter().position(|a| a.id == *id)).collect();
+    let top = (!lately.is_empty()).then_some(Section { letter: NEW, apps: lately });
+    top.into_iter().chain(sections(apps)).collect()
 }
 
 /// A line of the list: a heading (its section), or a row of that section's
@@ -142,6 +152,15 @@ mod tests {
         assert_eq!(names(1), ["édition", "Editor"]);
         assert_eq!(names(2), ["paint", "Photos"]);
         assert!(sections(&[]).is_empty());
+    }
+
+    #[test]
+    fn new_apps_stand_on_top_and_under_their_letter() {
+        let list = [app("Zoom"), app("Paint")];
+        let s = with_new(&list, &["zoom".into(), "gone".into()]);
+        assert_eq!(s.iter().map(|s| s.letter).collect::<String>(), "★PZ");
+        assert_eq!(s[0].apps, [0]);
+        assert_eq!(with_new(&list, &[]).len(), 2);
     }
 
     #[test]

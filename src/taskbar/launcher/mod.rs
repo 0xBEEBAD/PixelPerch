@@ -8,6 +8,7 @@
 //! searches.
 
 pub mod account;
+pub mod added;
 mod apps;
 mod draw;
 mod host;
@@ -242,6 +243,8 @@ pub struct Launcher {
     names: HashMap<String, String>,
     /// The colour of each icon: its tile is lit in it.
     shades: HashMap<String, Rgba>,
+    /// The ids of the apps that came lately.
+    new: Vec<String>,
     sections: Vec<Section>,
     lines: Vec<(Line, f32)>,
     lines_h: f32,
@@ -276,12 +279,15 @@ pub struct Launcher {
     drag: Option<Drag>,
     /// The letters beside "All apps" are pulled along.
     on_rail: bool,
+    near_rail: bool,
     scroll: f32,
     info: Option<ScrollInfo>,
     /// The scrollbar is dragged: how far into its thumb.
     bar_drag: Option<f32>,
     glide: Glide,
     frames: Option<Frames>,
+    /// Something changed that can wait for the next frame.
+    waits: bool,
     last_frame: Option<Instant>,
     cursor: crate::ui::ime::Cursor,
     half: Option<u16>,
@@ -350,6 +356,7 @@ impl Launcher {
             dock: Vec::new(),
             names: HashMap::new(),
             shades: HashMap::new(),
+            new: Vec::new(),
             sections: Vec::new(),
             lines: Vec::new(),
             lines_h: 0.0,
@@ -377,11 +384,13 @@ impl Launcher {
             spots: HashMap::new(),
             drag: None,
             on_rail: false,
+            near_rail: false,
             scroll: 0.0,
             info: None,
             bar_drag: None,
             glide: Glide::default(),
             frames: None,
+            waits: false,
             last_frame: None,
             cursor: crate::ui::ime::Cursor::default(),
             half: None,
@@ -477,7 +486,7 @@ impl Launcher {
     /// on a `screen` for Search.
     pub fn wanted_size(&self, room: (f32, f32), screen: (f32, f32)) -> (f32, f32) {
         match self.what {
-            What::Start => layout::start_size(self.pins.len(), room),
+            What::Start => layout::start_size(room),
             What::Search => layout::spot_size(screen),
         }
     }
@@ -503,6 +512,15 @@ impl Launcher {
         self.hits = Default::default();
         // Large, and soon out of date.
         self.art = None;
+    }
+
+    /// It has been closed for a while: only what the next opening shows at
+    /// once stays.
+    pub fn slim(&mut self) {
+        let shown: Vec<String> = self.pins.iter().chain(&self.dock).cloned().chain(self.new_entries()).chain(draw::FOLDERS.map(String::from)).collect();
+        self.search.keep_pictures(|k| shown.iter().any(|s| s == k));
+        self.grown = Vec::new();
+        self.spots = HashMap::new();
     }
 
     /// What the largest piece shows now comes in.
@@ -585,11 +603,27 @@ impl Launcher {
     }
 
     /// News from the background; true: draw again.
+    /// It is drawn with the next frame: many of them can come at once.
     pub fn on_news(&mut self, news: News, dev: &RenderDevice, hwnd: HWND) -> bool {
+        let changed = self.take_news(news, dev, hwnd);
+        if changed && !hwnd.is_invalid() {
+            self.waits = true;
+            self.start_frames(hwnd);
+        }
+        changed
+    }
+
+    fn take_news(&mut self, news: News, dev: &RenderDevice, hwnd: HWND) -> bool {
         match news {
             News::Names(list) => {
                 self.names.extend(list);
                 self.mark_all();
+                true
+            }
+            News::Added(new) => {
+                self.new = new;
+                self.sort_apps();
+                self.mark(Part::Main);
                 true
             }
             News::Account { account, picture } => {
@@ -606,7 +640,7 @@ impl Launcher {
                 true
             }
             other => {
-                let apps = matches!(other, News::Apps(_));
+                let (apps, icon) = (matches!(other, News::Apps(_)), matches!(other, News::Icon { .. }));
                 if let News::Icon { of, pixels, .. } = &other
                     && let Some(c) = scenery::shade_of(pixels)
                 {
@@ -614,15 +648,29 @@ impl Launcher {
                 }
                 let changed = self.with_search(dev, hwnd, |s, ctx| s.on_event(&AppEvent::DockSearch(other), ctx));
                 if apps {
-                    self.sections = apps::sections(self.search.apps());
-                    (self.lines, self.lines_h) = apps::lines(&self.sections);
+                    self.search.ask_added();
+                    self.sort_apps();
                 }
                 self.mark(Part::Main);
-                self.mark(Part::Recent);
-                self.mark(Part::Field);
+                if !icon {
+                    self.mark(Part::Field);
+                }
+                if !icon || self.view == View::Home {
+                    self.mark(Part::Recent);
+                }
                 changed
             }
         }
+    }
+
+    fn sort_apps(&mut self) {
+        self.sections = apps::with_new(self.search.apps(), &self.new);
+        (self.lines, self.lines_h) = apps::lines(&self.sections);
+    }
+
+    /// What came lately and isn't pinned: entries for one row.
+    fn new_entries(&self) -> Vec<String> {
+        self.new.iter().map(|id| format!("shell:AppsFolder\\{id}")).filter(|e| !self.pins.iter().any(|p| p.eq_ignore_ascii_case(e))).take(layout::COLS).collect()
     }
 
     fn name_of(&self, entry: &str) -> String {
@@ -657,6 +705,12 @@ impl Launcher {
             },
             _ => self.on_composing(dev, hwnd, msg, wp, lp),
         };
+        // While frames come, the next one draws it all: many moves of the mouse
+        // or icons between two frames would only make both late.
+        if reply.redraw && self.frames.is_some() && matches!(msg, WM_MOUSEMOVE | WM_MOUSEWHEEL | super::WM_MOUSELEAVE) {
+            self.waits = true;
+            reply.redraw = false;
+        }
         // Moving the pointer and frames say themselves what they changed.
         if reply.redraw && !matches!(msg, WM_APP_FRAME | WM_MOUSEMOVE | super::WM_MOUSELEAVE) {
             self.mark_all();
@@ -880,11 +934,14 @@ impl Launcher {
         Reply::done(self.marked.iter().any(|m| *m))
     }
 
-    /// The letters beside "All apps" swell near the pointer.
+    /// The letters beside "All apps" swell near the pointer, and shrink once
+    /// after it has left them.
     fn mark_rail(&mut self) {
-        if self.view == View::Apps && !self.typed {
+        let near = self.view == View::Apps && !self.typed && self.pointer.is_some_and(|(x, _)| x > self.rail().x - draw::RAIL_NEAR);
+        if near || std::mem::replace(&mut self.near_rail, near) {
             self.mark(Part::Main);
         }
+        self.near_rail = near;
     }
 
     /// Held on the letters: the list follows the one under the pointer.
@@ -1169,6 +1226,7 @@ impl Launcher {
             },
             StartAction::All => {
                 self.go(View::Apps);
+                self.read_all_icons();
                 Reply::done(true)
             }
             StartAction::Home => {
@@ -1206,6 +1264,15 @@ impl Launcher {
             StartAction::Cmd(c) => self.command(*c),
             StartAction::CloseCard => Reply::done(self.close_card()),
             StartAction::Nothing => Reply::done(false),
+        }
+    }
+
+    /// Every app's icon, from the top of the list on: they are there before
+    /// they are scrolled to.
+    fn read_all_icons(&mut self) {
+        let all: Vec<String> = self.sections.iter().flat_map(|s| &s.apps).filter_map(|i| self.search.apps().get(*i)).map(entry_of).collect();
+        for of in all {
+            self.search.picture(&of);
         }
     }
 
@@ -1274,7 +1341,8 @@ impl Launcher {
     // ---- moving ----
 
     fn is_moving(&self) -> bool {
-        self.animate
+        self.waits
+            || self.animate
             && (self.glide.moving() || self.came.elapsed().as_secs_f32() < draw::ENTRANCE_S * self.pace || self.grown.iter().any(|(u, v)| (v - self.wanted_growth(u)).abs() > 0.01) || self.spots_moving())
     }
 
@@ -1300,6 +1368,7 @@ impl Launcher {
     }
 
     fn on_frame(&mut self) -> Reply {
+        self.waits = false;
         let now = Instant::now();
         let dt = self.last_frame.map_or(0.016, |t| now.duration_since(t).as_secs_f32()).min(0.1);
         self.last_frame = Some(now);

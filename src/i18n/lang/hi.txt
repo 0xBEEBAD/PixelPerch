@@ -441,6 +441,7 @@ Screenshot taken	स्क्रीनशॉट लिया गया
 Search	खोज
 Search key	खोज कुंजी
 Search on the dock	डॉक पर खोज
+Recently added	हाल ही में जोड़े गए
 Account settings	खाता सेटिंग्स
 Alt+Tab shows	Alt+Tab दिखाता है
 Apps	ऐप्स

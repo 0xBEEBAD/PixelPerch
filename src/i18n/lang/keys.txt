@@ -506,6 +506,7 @@ RAM
 Rain
 Ready to paste; each one is saved in your Screenshots folder too
 Recent
+Recently added
 Recovery
 Recycle Bin
 Reminder

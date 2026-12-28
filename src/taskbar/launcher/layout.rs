@@ -30,12 +30,15 @@ const SPOT_GAP: f32 = 8.0;
 /// How far down the screen it is.
 const SPOT_DOWN: f32 = 0.2;
 /// What was opened before, in one row under the bar.
-pub const STRIP_H: f32 = 98.0;
+pub const STRIP_H: f32 = 120.0;
+pub const STRIP_HEAD: f32 = 28.0;
 pub const STRIP_COLS: usize = 7;
 const SPOT_PAD: f32 = 8.0;
 const SPOT_ROWS: usize = 8;
 const LEAST_ROWS: usize = 2;
 const MOST_ROWS: usize = 3;
+/// "Recently added", over its one row.
+const NEW_HEAD: f32 = 24.0;
 const MAIN_END: f32 = 10.0;
 pub const RADIUS: f32 = 26.0;
 /// A menu's and a card's corners.
@@ -82,12 +85,13 @@ pub enum Body {
 pub type Place = (RectF, f32);
 
 fn main_h(rows: usize) -> f32 {
-    HEAD_H + rows as f32 * TILE_H + MAIN_END
+    HEAD_H + rows as f32 * TILE_H + NEW_HEAD + MAIN_END
 }
 
-/// The size of Start's window for so many pins, with `room` on the screen.
-pub fn start_size(pins: usize, room: (f32, f32)) -> (f32, f32) {
-    let rows = pins.div_ceil(COLS).clamp(LEAST_ROWS, MOST_ROWS);
+/// The size of Start's window, with `room` on the screen: three rows of apps,
+/// of which the last can be what came lately.
+pub fn start_size(room: (f32, f32)) -> (f32, f32) {
+    let rows = MOST_ROWS;
     let whole = HERO_H + GAP + main_h(rows) + GAP + BAR;
     // On a small screen the picture goes before the pins do.
     let h = if whole <= room.1 { whole } else { (main_h(rows) + GAP + BAR).min(room.1) };
@@ -201,6 +205,15 @@ pub fn grid(island: RectF) -> RectF {
     RectF { h: ((r.h + 0.5) / TILE_H).floor().max(1.0) * TILE_H, ..r }
 }
 
+/// Room for what came lately under so many pins: its heading and its row;
+/// none where the pins fill the island.
+pub fn new_row(island: RectF, pins: usize) -> Option<(RectF, RectF)> {
+    let r = below_head(island);
+    let y = r.y + pins.div_ceil(COLS).max(1) as f32 * TILE_H;
+    let row = RectF { y: y + NEW_HEAD, h: TILE_H, ..r };
+    (row.y + row.h <= r.y + r.h + 0.5).then_some((RectF { y, h: NEW_HEAD, ..r }, row))
+}
+
 /// The place of pin `i` in the whole grid of `cols`, before it is scrolled.
 pub fn tile(grid: RectF, i: usize, cols: usize) -> RectF {
     let w = grid.w / cols as f32;
@@ -276,7 +289,7 @@ mod tests {
     #[test]
     fn the_islands_stand_apart_and_inside_on_every_side_of_the_screen() {
         for bar_first in [false, true] {
-            let size = start_size(14, ROOM);
+            let size = start_size(ROOM);
             let (b, line) = split(size, bar_first);
             let whole = RectF { x: MARGIN, y: MARGIN, w: size.0 - 2.0 * MARGIN, h: size.1 - 2.0 * MARGIN };
             let mut all = body(b, Body::Home);
@@ -311,20 +324,23 @@ mod tests {
     }
 
     #[test]
-    fn three_rows_of_pins_fit_exactly_and_more_scroll() {
-        let size = start_size(15, ROOM);
+    fn three_rows_of_pins_fit_and_more_scroll() {
+        let size = start_size(ROOM);
         let main = body(split(size, false).0, Body::Home).iter().find(|(p, _)| *p == Part::Main).unwrap().1.0;
         assert_eq!(grid(main).h, 3.0 * TILE_H);
-        assert_eq!(start_size(60, ROOM), size);
         assert!(grid_content(60) > grid(main).h);
-        assert!(start_size(3, ROOM).1 < size.1, "fewer pins, less to look at");
+        // Under two rows of pins is room for what came lately, not under three.
+        let (head, row) = new_row(main, 10).unwrap();
+        assert_eq!(head.y, grid(main).y + 2.0 * TILE_H);
+        assert!(row.y + row.h <= main.y + main.h);
+        assert!(new_row(main, 2).unwrap().1.y < row.y && new_row(main, 11).is_none());
     }
 
     #[test]
     fn on_a_small_screen_the_picture_goes_and_the_pins_stay() {
         // 768 px high at 150 %.
         let room = (1366.0 / 1.5 - 24.0, 768.0 / 1.5 - 80.0);
-        let size = start_size(15, room);
+        let size = start_size(room);
         assert!(size.1 <= room.1 + 2.0 * MARGIN && size.0 <= room.0 + 2.0 * MARGIN);
         let all = body(split(size, false).0, Body::Home);
         assert!(all.iter().all(|(p, _)| *p != Part::Hero));
@@ -334,7 +350,7 @@ mod tests {
 
     #[test]
     fn a_button_grows_into_the_body_from_its_own_corner() {
-        let (_, line) = split(start_size(15, ROOM), false);
+        let (_, line) = split(start_size(ROOM), false);
         let r = grown(line, (300.0, 400.0), true, false);
         assert_eq!((r.x + r.w, r.y + r.h), (line.x + line.w, line.y + line.h));
         let r = grown(line, (300.0, 400.0), false, true);

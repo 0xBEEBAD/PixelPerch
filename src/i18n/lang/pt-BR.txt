@@ -441,6 +441,7 @@ Screenshot taken	Captura feita
 Search	Pesquisar
 Search key	Tecla de pesquisa
 Search on the dock	Pesquisa no dock
+Recently added	Adicionados recentemente
 Account settings	Configurações da conta
 Alt+Tab shows	O Alt+Tab mostra
 Apps	Aplicativos

@@ -497,6 +497,7 @@ Scroll over the dock to turn the volume	גלול מעל תחנת העגינה כ
 Search	חיפוש
 Search key	מקש חיפוש
 Search on the dock	חיפוש בתחנת העגינה
+Recently added	נוספו לאחרונה
 Account settings	הגדרות חשבון
 Alt+Tab shows	Alt+Tab מציג
 Apps	יישומים

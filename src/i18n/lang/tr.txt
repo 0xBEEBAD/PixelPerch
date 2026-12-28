@@ -746,6 +746,7 @@ Which assistants the AI tab shows	Yapay zekâ sekmesinin gösterdiği asistanlar
 Pop up when Windows' banners are off	Windows bildirim bantları kapalıyken de göster
 Turn off an app's banners in Windows to see it only here	Bildirimleri yalnızca burada görmek için uygulamanın bildirim bantlarını Windows’ta kapatın
 Search on the dock	Dock'ta arama
+Recently added	Son eklenenler
 Account settings	Hesap ayarları
 Alt+Tab shows	Alt+Tab gösterir
 Apps	Uygulamalar

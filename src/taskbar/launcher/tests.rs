@@ -136,8 +136,7 @@ fn sample(what: What) -> Launcher {
     let file = |n: &str, d: &str| Found { name: n.into(), detail: d.into(), target: Target::File(format!("D:\\{n}")) };
     let app = |k: usize| Found { name: PROGRAMS[k].0.into(), detail: "App".into(), target: Target::App(PROGRAMS[k].1.into()) };
     l.search.filled(apps, Vec::new(), &[file("Holiday plan.docx", "D:\\Documents"), app(5), file("Budget.xlsx", "D:\\Documents\\2026"), app(4), file("Evening.mp3", "D:\\Music"), app(9), file("Slides.pptx", "D:\\Work")]);
-    l.sections = apps::sections(l.search.apps());
-    (l.lines, l.lines_h) = apps::lines(&l.sections);
+    l.sort_apps();
     l.account = Account { name: "Ada Lovelace".into(), mail: Some("ada@example.com".into()) };
     l.scale = 1.0;
     l.size = l.wanted_size((1200.0, 900.0), (1707.0, 1067.0));
@@ -253,6 +252,67 @@ fn search_is_a_bar_that_grows_as_something_is_typed() {
     shot("spot-files", &mut l);
     assert!(l.search.found().iter().all(|f| matches!(f.target, Target::File(_))));
     assert!(l.place_of(Part::Files).is_none());
+}
+
+/// Run with NP_SHOTS set to look at it.
+#[test]
+fn what_was_opened_can_be_taken_off_one_by_one_or_all() {
+    let mut l = sample(What::Search);
+    shot("spot-idle", &mut l);
+    let all = Action::Search(SearchAction::ForgetAll);
+    let shows = |l: &Launcher, p: Part, a: &Action| l.hits[p.index()].iter().any(|h| h.action == *a);
+    assert!(shows(&l, Part::Main, &all));
+    assert!(!shows(&l, Part::Main, &Action::Search(SearchAction::Forget(2))), "the × shows only under the pointer");
+    l.hover = Some((Part::Main, Action::Search(SearchAction::Open(2))));
+    shot("spot-forget", &mut l);
+    let x = l.rect_of(&(Part::Main, Action::Search(SearchAction::Forget(2)))).unwrap();
+    assert_eq!(l.under(x.x + 10.0, x.y + 10.0).map(|u| u.1), Some(Action::Search(SearchAction::Forget(2))), "over its tile");
+    // Pinned apps fill the places that are left.
+    for _ in 0..5 {
+        l.search.forget_recent(0);
+    }
+    shot("spot-few", &mut l);
+    let pins = l.hits[Part::Main.index()].iter().filter(|h| matches!(h.action, Action::Start(StartAction::Pin(_)))).count();
+    assert_eq!(pins, layout::STRIP_COLS - 2);
+    let mut l = sample(What::Start);
+    shot("start-clear", &mut l);
+    assert!(shows(&l, Part::Recent, &all));
+}
+
+/// Run with NP_SHOTS set to look at it.
+#[test]
+fn new_apps_stand_under_the_pins_and_on_top_of_all_apps() {
+    let mut l = sample(What::Start);
+    let entry = |n: usize| format!("shell:AppsFolder\\{}", PROGRAMS[n].1);
+    l.pins.truncate(2);
+    l.new = [3, 5, 8].map(|n| PROGRAMS[n].1.to_string()).into();
+    l.sort_apps();
+    shot("start-new", &mut l);
+    assert!(has(&l, Part::Main, StartAction::Pin(entry(3))) && has(&l, Part::Main, StartAction::Pin(entry(8))));
+    // One that is pinned isn't shown twice.
+    l.pins.push(entry(3));
+    shot("start-new", &mut l);
+    assert_eq!(l.new_entries(), [entry(5), entry(8)]);
+    l.go(View::Apps);
+    shot("start-new-apps", &mut l);
+    assert_eq!(l.sections[0].letter, apps::NEW);
+    let first = l.hits[Part::Main.index()].iter().find_map(|h| if let Action::Start(StartAction::App(i)) = h.action { Some(i) } else { None }).unwrap();
+    assert_eq!(l.search.apps()[first].name, PROGRAMS[3].0);
+}
+
+#[test]
+fn closed_for_a_while_it_keeps_only_what_the_next_opening_shows() {
+    let _queue = crate::ui_thread().unwrap();
+    let dev = RenderDevice::new().unwrap();
+    let mut l = sample(What::Start);
+    let dot = || crate::render::image::upload_pbgra(&dev, 1, 1, &[0, 0, 255, 255]).unwrap();
+    l.search.filled(Vec::new(), PROGRAMS[..2].iter().map(|p| (p.1.to_string(), dot())).collect(), &[]);
+    l.pins = vec![PROGRAMS[0].1.to_string()];
+    l.dock = l.pins.clone();
+    let has = |l: &mut Launcher, k: usize| l.search.picture(PROGRAMS[k].1).is_some();
+    assert!(has(&mut l, 0) && has(&mut l, 1));
+    l.slim();
+    assert!(has(&mut l, 0) && !has(&mut l, 1), "the rest is read again when it is needed");
 }
 
 /// Halfway in: run with NP_SHOTS set to look at it.
@@ -442,6 +502,9 @@ fn made_up(what: What) -> Launcher {
     let file = |n: &str, d: &str| Found { name: n.into(), detail: d.into(), target: Target::File(format!("D:\\{n}")) };
     s.filled(apps, Vec::new(), &[file("Holiday plan.docx", "D:\\Documents"), app("Photos"), file("Budget.xlsx", "D:\\Documents"), app("Music"), file("Slides.pptx", "D:\\Work"), app("Calendar"), app("Notes")]);
     l.search = s;
+    l.pins.truncate(10);
+    l.new = MADE_UP[10..].iter().map(|a| a.0.to_string()).collect();
+    l.sort_apps();
     l.media = Some(song());
     l.size = l.wanted_size((1200.0, 900.0), (1707.0, 1067.0));
     l
@@ -569,4 +632,161 @@ fn live_start_opens() {
     enter(|slot| slot.as_mut().unwrap().leave_launcher(true));
     pump(400);
     crate::taskbar::shutdown();
+}
+
+/// How long a frame of "All apps" takes to draw while it scrolls, on a
+/// surface no window shows. Run: cargo test live_a_scrolled_frame -- --ignored --nocapture
+#[test]
+#[ignore = "measures"]
+fn live_a_scrolled_frame_is_quick() {
+    let _queue = crate::ui_thread().unwrap();
+    let dev = RenderDevice::new().unwrap();
+    let mut l = sample(What::Start);
+    let apps: Vec<AppItem> = (0..220u8).map(|i| AppItem { name: format!("{}{} application", (b'A' + i % 26) as char, i), id: format!("app{i}") }).collect();
+    let px: Vec<u8> = [60, 140, 220, 255].repeat(64 * 64);
+    let icon = crate::render::image::upload_pbgra(&dev, 64, 64, &px).unwrap();
+    let icons = apps.iter().map(|a| (entry_of(a), icon.clone())).collect();
+    for a in &apps {
+        l.shades.insert(entry_of(a), Rgba(220, 140, 60, 255));
+    }
+    l.search.filled(apps, icons, &[]);
+    l.sections = apps::sections(l.search.apps());
+    (l.lines, l.lines_h) = apps::lines(&l.sections);
+    l.go(View::Apps);
+    let scale = 1.5;
+    let (text, theme) = (crate::ui::painter::TextCache::default(), crate::config::Theme::default());
+    let measure = |l: &mut Launcher, name: &str, each: &dyn Fn(&mut Launcher, usize)| {
+        let place = l.arrange().into_iter().find(|(p, _)| *p == Part::Main).unwrap().1;
+        let surface = dev.create_surface(place.0.w * scale, place.0.h * scale).unwrap();
+        let mut took: Vec<f32> = (0..120)
+            .map(|k| {
+                each(l, k);
+                let t = Instant::now();
+                crate::ui::painter::draw_on(&surface, &dev.dwrite, &text, &theme, scale, |p| {
+                    p.look_at(place.0.x, place.0.y);
+                    l.draw_part(p, Part::Main, place);
+                })
+                .unwrap();
+                t.elapsed().as_secs_f32() * 1000.0
+            })
+            .collect();
+        took.sort_by(f32::total_cmp);
+        println!("{name}: a frame takes {:.1} ms, the slowest tenth {:.1} ms or more", took[60], took[108]);
+    };
+    measure(&mut l, "all apps", &|l, k| {
+        l.scroll = k as f32 * 13.7;
+        l.glide.jump(l.scroll);
+    });
+    l.pins = l.search.apps().iter().take(15).map(entry_of).collect();
+    l.go(View::Home);
+    measure(&mut l, "pins", &|_, _| {});
+    l.search.typed("app");
+    l.show_typed();
+    measure(&mut l, "results", &|_, _| {});
+}
+
+#[test]
+fn many_changes_between_two_frames_are_drawn_once() {
+    let _queue = crate::ui_thread().unwrap();
+    let dev = RenderDevice::new().unwrap();
+    let mut l = sample(What::Start);
+    l.go(View::Apps);
+    shot("start-waits", &mut l);
+    // The pointer goes down the middle of the list: nothing swells there.
+    l.marked = [false; PARTS];
+    let list = l.list_area();
+    l.on_move((list.x + 200.0, list.y + 20.0));
+    l.marked = [false; PARTS];
+    l.on_move((list.x + 201.0, list.y + 20.0));
+    assert!(!l.take_mark(Part::Main), "over the same app nothing is drawn again");
+    l.on_move((l.rail().x + 4.0, list.y + 20.0));
+    assert!(l.take_mark(Part::Main), "beside the letters they swell");
+    l.on_move((list.x + 200.0, list.y + 20.0));
+    assert!(l.take_mark(Part::Main), "and shrink once");
+    // An icon that comes while frames do waits for the next.
+    l.waits = false;
+    let icon = News::Icon { of: "x".into(), size: (1, 1), pixels: vec![0, 0, 255, 255] };
+    l.take_news(icon, &dev, HWND::default());
+    assert!(l.take_mark(Part::Main) && !l.take_mark(Part::Field), "the field has no icons");
+}
+
+/// What opening Start and Search over and over holds on to, in a window that
+/// is never shown. Run: cargo test live_start_gives -- --ignored --nocapture
+#[test]
+#[ignore = "measures"]
+fn live_start_gives_its_memory_back() {
+    use crate::render::device::tests::memory;
+    use crate::taskbar::flyout::{Flyout, FlyoutKind};
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
+    let _queue = crate::ui_thread().unwrap();
+    let dev = RenderDevice::new().unwrap();
+    if let Some(mb) = std::env::var("NP_TEX").ok().and_then(|m| m.parse::<u64>().ok()) {
+        unsafe { dev.d2d.SetMaximumTextureMemory(mb << 20) };
+    }
+    println!("Direct2D may keep {} MB", unsafe { dev.d2d.GetMaximumTextureMemory() } >> 20);
+    let (text, theme) = (crate::ui::painter::TextCache::default(), crate::config::Theme::default());
+    let pump = |ms: u64| {
+        let until = Instant::now() + std::time::Duration::from_millis(ms);
+        let mut m = MSG::default();
+        while Instant::now() < until {
+            while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&m) };
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    };
+    let scale = 1.5;
+    let round = |what: What| {
+        let mut l = sample(what);
+        let px: Vec<u8> = [60, 140, 220, 255].repeat(64 * 64);
+        let icons = l.search.apps().iter().map(|a| (entry_of(a), crate::render::image::upload_pbgra(&dev, 64, 64, &px).unwrap())).collect();
+        l.search.filled(l.search.apps().to_vec(), icons, &[]);
+        let px: Vec<u8> = [90, 60, 30, 255].repeat(1280 * 400);
+        l.wall = crate::render::image::upload_pbgra(&dev, 1280, 400, &px).ok();
+        let r = crate::layout::RectI { left: 0, top: 0, right: (l.size.0 * scale) as i32, bottom: (l.size.1 * scale) as i32 };
+        let mut f = Flyout::pieces(&dev, &theme, FlyoutKind::Start, r, r, scale, l.size, PARTS).unwrap();
+        let draw = |l: &mut Launcher, f: &mut Flyout| {
+            for (part, (r, radius)) in l.arrange() {
+                let px = RectF { x: (r.x * scale).round(), y: (r.y * scale).round(), w: (r.w * scale).round(), h: (r.h * scale).round() };
+                f.glass().unwrap().place(part.index(), &dev, px, radius * scale).unwrap();
+                f.draw_piece(part.index(), &dev, &text, &theme, |p| l.draw_part(p, part, (r, radius))).unwrap();
+            }
+        };
+        let say = |s: &str| if std::env::var_os("NP_STEPS").is_some() { println!("    {what:?} {s}: {}", memory()) };
+        say("made");
+        draw(&mut l, &mut f);
+        say("drawn once");
+        if what == What::Start {
+            l.go(View::Apps);
+            for k in 0..40 {
+                l.scroll = k as f32 * 20.0;
+                l.glide.jump(l.scroll);
+                draw(&mut l, &mut f);
+            }
+        } else {
+            for t in ["c", "ca", "cal", "calc", "p", "pa", "s", "se", "m", "ma"] {
+                l.search.typed(t);
+                l.show_typed();
+                draw(&mut l, &mut f);
+            }
+        }
+        say("used");
+        pump(60);
+        drop(f);
+        pump(60);
+        say("closed");
+    };
+    pump(100);
+    println!("at first: {}", memory());
+    for k in 1..=12 {
+        round(if k % 2 == 1 { What::Start } else { What::Search });
+        if k % 4 == 0 {
+            println!("after {k} openings: {}", memory());
+        }
+    }
+    for k in 1..=crate::render::device::RESTS {
+        dev.rest();
+        pump(u64::from(crate::render::device::NEXT_REST_MS) / 2);
+        println!("rested {k}: {}", memory());
+    }
 }

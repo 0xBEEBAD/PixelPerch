@@ -441,6 +441,7 @@ Screenshot taken	Снимок экрана сделан
 Search	Поиск
 Search key	Клавиши поиска
 Search on the dock	Поиск в доке
+Recently added	Недавно добавленные
 Account settings	Параметры учётной записи
 Alt+Tab shows	Alt+Tab показывает
 Apps	Приложения

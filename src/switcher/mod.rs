@@ -37,7 +37,7 @@ use crate::i18n::tr;
 use crate::layout::RectF;
 use crate::log;
 use crate::monitors::{self, MonitorInfo};
-use crate::render::device::RenderDevice;
+use crate::render::device::{NEXT_REST_MS, RESTS, RenderDevice};
 use crate::render::image::upload_pbgra;
 use crate::render::panes::Canvas;
 use crate::taskbar::launcher::scenery::shade_of;
@@ -53,6 +53,9 @@ const TIMER_SHOW: usize = 1;
 /// Looks whether Alt is still down: its letting go can get lost.
 const TIMER_WATCH: usize = 2;
 const WATCH_MS: u32 = 120;
+/// It has been closed for a while: its memory goes back to Windows.
+const TIMER_REST: usize = 3;
+const REST_AFTER_MS: u32 = 8_000;
 /// How long the row takes to spread out, and the picture to fly home (s).
 const OPEN_S: f32 = 0.22;
 const HOME_S: f32 = 0.17;
@@ -127,6 +130,8 @@ struct Switcher {
     list: Vec<(isize, String, String)>,
     row: Row,
     show: Option<Show>,
+    /// How often its memory is still to be given back.
+    rests_left: u32,
 }
 
 impl Drop for Switcher {
@@ -251,7 +256,7 @@ impl Switcher {
             GetModuleHandleW(None).and_then(|m| CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, w!("PixelPerch Alt+Tab"), WS_POPUP, 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(m.into()), None))
         }
         .map_err(|e| e.to_string())?;
-        let mut s = Switcher { keys: None, inbox, dev: dev.clone(), theme: cfg.active_theme().clone(), text: TextCache::default(), icons: HashMap::new(), news: channel(), list: Vec::new(), row: Row::default(), show: None };
+        let mut s = Switcher { keys: None, inbox, dev: dev.clone(), theme: cfg.active_theme().clone(), text: TextCache::default(), icons: HashMap::new(), news: channel(), list: Vec::new(), row: Row::default(), show: None, rests_left: 0 };
         s.keys = Some(Keys::start(inbox)?);
         allow_here();
         Ok(s)
@@ -272,6 +277,14 @@ impl Switcher {
                     self.open();
                 }
             }
+            WM_TIMER if wp.0 == TIMER_REST => {
+                self.stop_timer(TIMER_REST);
+                if self.show.is_none() && self.rests_left > 0 {
+                    self.dev.rest();
+                    self.rests_left -= 1;
+                    self.rest_in(NEXT_REST_MS);
+                }
+            }
             WM_TIMER if wp.0 == TIMER_WATCH => {
                 if !keys::is_down(VK_MENU) {
                     self.finish();
@@ -287,6 +300,12 @@ impl Switcher {
                 self.beat();
             }
             _ => {}
+        }
+    }
+
+    fn rest_in(&self, ms: u32) {
+        unsafe {
+            SetTimer(Some(self.inbox), TIMER_REST, ms, None);
         }
     }
 
@@ -345,7 +364,11 @@ impl Switcher {
         let front = winwatch::foreground().map(|h| unsafe { MonitorFromWindow(HWND(h as *mut _), MONITOR_DEFAULTTONEAREST) });
         let Some(monitor) = front.and_then(monitors::info_for).or_else(monitors::cursor_monitor) else { return };
         match Show::new(&self.dev, &self.theme, monitor, &self.list) {
-            Ok(s) => self.show = Some(s),
+            Ok(s) => {
+                self.show = Some(s);
+                self.rests_left = RESTS;
+                self.rest_in(REST_AFTER_MS);
+            }
             Err(e) => return log::debug(&format!("alt+tab: {e}")),
         }
         self.draw();
@@ -645,7 +668,7 @@ fn draw_card(p: &mut Painter, item: &Item, d: f32, c: Spot, (icon, shade): &Look
         let side = 24.0 * s;
         let at = RectF { x: r.x + carousel::PAD * s + 2.0, y: r.y + (head - side) / 2.0, w: side, h: side };
         match icon {
-            Some(b) => p.scaled_image(b, at),
+            Some(b) => p.quick_image(b, at),
             None => p.icon(APP_GLYPH, at, side * 0.8, theme.text),
         }
         let x = at.x + side + 10.0 * s;
@@ -659,7 +682,7 @@ fn draw_card(p: &mut Painter, item: &Item, d: f32, c: Spot, (icon, shade): &Look
             let side = 84.0 * s;
             let at = RectF { x: room.x + (room.w - side) / 2.0, y: room.y + (room.h - side) / 2.0, w: side, h: side };
             match icon {
-                Some(b) => p.scaled_image(b, at),
+                Some(b) => p.quick_image(b, at),
                 None => p.icon(APP_GLYPH, at, side * 0.7, theme.subtext),
             }
         }
