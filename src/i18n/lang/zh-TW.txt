@@ -376,7 +376,6 @@ Open data folder	開啟資料資料夾
 Open height	展開時高度
 Open width	展開時寬度
 Open {}	開啟 {}
-Opens Windows' search	開啟 Windows 搜尋
 Opens the Search tab from any app	在任何應用程式中開啟“搜尋”索引標籤
 Over maximised windows	視窗最大化時
 PC screen only	僅電腦螢幕
@@ -442,6 +441,39 @@ Screenshot taken	已截圖
 Search	搜尋
 Search key	搜尋快速鍵
 Search on the dock	工作列上的搜尋
+Account settings	帳戶設定
+Alt+Tab shows	Alt+Tab 顯示
+Apps	應用程式
+Cloud storage	雲端儲存空間
+Good afternoon, {}	午安，{}
+Good evening, {}	晚安，{}
+Good morning, {}	早安，{}
+Hibernate	休眠
+It opens PixelPerch's Start, and Win+S its Search, where chosen above	在上方選擇後，它會開啟 PixelPerch 的「開始」，Win+S 開啟其搜尋
+Local account	本機帳戶
+Lock	鎖定
+Microsoft account	Microsoft 帳戶
+Move to front	移到最前面
+My Microsoft account	我的 Microsoft 帳戶
+Pin to Start	釘選到「開始」
+PixelPerch's own has live windows gliding past, the chosen one large	PixelPerch 的視窗以即時畫面滑過，選取的視窗放大顯示
+PixelPerch's own has your pins, all apps, your account and power	PixelPerch 的「開始」包含已釘選的應用程式、所有應用程式、你的帳戶和電源
+PixelPerch's own keeps its history apart from the island's	PixelPerch 的搜尋會另外保存歷程記錄，與靈動島分開
+Right-click an app to pin it here	以滑鼠右鍵按一下應用程式，即可釘選到這裡
+Run as administrator	以系統管理員身分執行
+Search opens	「搜尋」開啟
+Show in folder	在資料夾中顯示
+Shut down	關機
+Sign out	登出
+Sleep	睡眠
+Start opens	「開始」開啟
+The button beside Start	「開始」旁邊的按鈕
+Uninstall	解除安裝
+Unpin from Start	從「開始」取消釘選
+View account	檢視帳戶
+View my benefits	檢視我的權益
+What you open here is kept for next time	在這裡開啟過的項目會保留到下次
+With the Windows key too	也用 Windows 鍵開啟
 Search the web for “{}”	在網路上搜尋「{}」
 Second screen only	僅第二螢幕
 Secured	安全

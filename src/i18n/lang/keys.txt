@@ -14,6 +14,7 @@ AI apps on this PC, a website, or any program
 About this PC
 Accent colour
 Accessibility
+Account settings
 Activation
 Add a reminder, e.g. Meeting 15:30
 Add a task, e.g. Pay rent friday
@@ -25,6 +26,7 @@ All apps
 All day
 Allow it in Windows Settings › Privacy & security › Notifications
 Alt+Space
+Alt+Tab shows
 Alt+`
 Always
 Always show clock in fullscreen
@@ -32,6 +34,7 @@ Animation speed
 Anime
 App
 Appearance
+Apps
 Apps listed in the Task Manager tab
 Apps not kept
 Apps on each screen
@@ -102,6 +105,7 @@ Closed corners
 Closed height
 Closed width
 Closing…
+Cloud storage
 Cloudy
 Color filters
 Colors
@@ -208,6 +212,9 @@ Getting today's pictures…
 Ghibli
 GitHub couldn't be asked
 Glass
+Good afternoon, {}
+Good evening, {}
+Good morning, {}
 Google Calendar, Outlook or Todoist, by their secret link
 Graphite
 Group Policy
@@ -215,6 +222,7 @@ Hang from the edge like the notch, or float above it
 Hanging
 Hanging joins the top edge like a laptop notch
 Heavy rain
+Hibernate
 Hidden
 Hidden (password). Click to copy it again.
 Hidden on screen and encrypted for your Windows account
@@ -254,6 +262,7 @@ It couldn't be saved
 It couldn't be started: {}
 It is in the AI tab already.
 It is in {}
+It opens PixelPerch's Start, and Win+S its Search, where chosen above
 It starts with Windows, for this account only.
 It stays on your PC. Off in Settings, Tabs.
 Items to keep
@@ -287,7 +296,9 @@ Links
 Live captions
 Loading controls…
 Local Security Policy
+Local account
 Location
+Lock
 Lock screen
 Look for updates
 Looking for apps on this PC…
@@ -309,6 +320,7 @@ Microphone in use
 Microphone is muted
 Microphone mute
 Microphone on the dock
+Microsoft account
 Middle-click closes an app
 Minimal
 Mirror Windows notifications in the island
@@ -326,10 +338,12 @@ More files
 Mostly clear
 Mouse
 Move
+Move to front
 Multitasking
 Music
 Muted
 Muted apps
+My Microsoft account
 NET
 NPU
 Narrator
@@ -433,7 +447,6 @@ Open island key
 Open network
 Open width
 Open {}
-Opens Windows' search
 Opens or closes the island from any app
 Opens the Search tab from any app
 Opens with a click; drop files on it to delete them
@@ -451,6 +464,7 @@ Paused
 Permission wasn't given
 Photos
 Pick an area or a window, from any app
+Pin to Start
 Pin to taskbar
 Pinned
 Pinned items are always kept
@@ -464,6 +478,9 @@ PixelPerch isn't in that folder any more
 PixelPerch needs Windows 11, or Windows 10 version 2004 or later.
 PixelPerch's controls on the island, or Windows' quick settings
 PixelPerch's own dock
+PixelPerch's own has live windows gliding past, the chosen one large
+PixelPerch's own has your pins, all apps, your account and power
+PixelPerch's own keeps its history apart from the island's
 Player doesn't report progress
 Player to follow
 Point at the closed island, or click it
@@ -502,7 +519,9 @@ Restart
 Restore
 Restore and restart
 Right
+Right-click an app to pin it here
 Rose
+Run as administrator
 Same as Windows
 Same as before
 Saved as {}
@@ -521,6 +540,7 @@ Scroll over the dock to turn the volume
 Search
 Search key
 Search on the dock
+Search opens
 Search the web for “{}”
 Second screen only
 Secured
@@ -536,6 +556,7 @@ Show Windows taskbar
 Show Windows' taskbar
 Show desktop
 Show hidden icons
+Show in folder
 Show it
 Show notch
 Show notifications
@@ -546,9 +567,12 @@ Shown beside the time; Windows means your short date
 Shown when you have more than one; a click switches
 Shows when it's muted or in use; a click opens its settings
 Shrink to a thin line so it never covers tabs
+Shut down
 Side
+Sign out
 Sign-in options
 Size
+Sleep
 Snow
 Solid when closed
 Some files are still in use: {}
@@ -564,6 +588,7 @@ Start
 Start at the top and add below, or centred along the side
 Start button
 Start on the dock
+Start opens
 Start settings
 Start with Windows
 Startup apps
@@ -604,6 +629,7 @@ The AI tab is full: hide one to add another.
 The Windows logo in your accent colour, or in Windows' blue
 The backup couldn't be restored. Nothing was changed.
 The backup couldn't be saved.
+The button beside Start
 The clipboard has no link or program path.
 The closed island stays a thin line; hover it to see the music
 The dock sits in the middle of this edge
@@ -670,7 +696,9 @@ Type your town to see it here
 Typing
 Under the record: the apps' icons, without their names
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.
+Uninstall
 Unknown title
+Unpin from Start
 Unpin from taskbar
 Unread badges
 Until {}
@@ -684,6 +712,8 @@ Updates come from the Microsoft Store
 Use PixelPerch's taskbar
 VPN
 Version {}
+View account
+View my benefits
 Violet
 Voice access
 Volume
@@ -700,6 +730,7 @@ Weekday
 What drops down from the island
 What the closed island shows
 What you copy, kept for later
+What you open here is kept for next time
 What's new
 Whatever you start shows up here
 When a network connects or disconnects
@@ -751,6 +782,7 @@ Wired
 With Auto-hide off: maximised windows fill the screen
 With Auto-hide on
 With more than one screen
+With the Windows key too
 Without it, right-click the island for Settings and Quit
 Without it, the strip lights up only under the pointer
 Working on it…

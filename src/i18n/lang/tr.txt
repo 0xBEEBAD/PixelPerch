@@ -746,7 +746,39 @@ Which assistants the AI tab shows	Yapay zekâ sekmesinin gösterdiği asistanlar
 Pop up when Windows' banners are off	Windows bildirim bantları kapalıyken de göster
 Turn off an app's banners in Windows to see it only here	Bildirimleri yalnızca burada görmek için uygulamanın bildirim bantlarını Windows’ta kapatın
 Search on the dock	Dock'ta arama
-Opens Windows' search	Windows aramasını açar
+Account settings	Hesap ayarları
+Alt+Tab shows	Alt+Tab gösterir
+Apps	Uygulamalar
+Cloud storage	Bulut depolama
+Good afternoon, {}	İyi günler, {}
+Good evening, {}	İyi akşamlar, {}
+Good morning, {}	Günaydın, {}
+Hibernate	Hazırda beklet
+It opens PixelPerch's Start, and Win+S its Search, where chosen above	Yukarıda seçildiyse PixelPerch'ün Başlat'ını, Win+S ise aramasını açar
+Local account	Yerel hesap
+Lock	Kilitle
+Microsoft account	Microsoft hesabı
+Move to front	Öne taşı
+My Microsoft account	Microsoft hesabım
+Pin to Start	Başlat'a sabitle
+PixelPerch's own has live windows gliding past, the chosen one large	PixelPerch'ünkinde canlı pencereler kayarak geçer, seçilen büyük görünür
+PixelPerch's own has your pins, all apps, your account and power	PixelPerch'ünkinde sabitlediklerin, tüm uygulamalar, hesabın ve güç düğmesi var
+PixelPerch's own keeps its history apart from the island's	PixelPerch'ünki geçmişini adanınkinden ayrı tutar
+Right-click an app to pin it here	Buraya sabitlemek için bir uygulamaya sağ tıkla
+Run as administrator	Yönetici olarak çalıştır
+Search opens	Arama şunu açar
+Show in folder	Klasörde göster
+Shut down	Kapat
+Sign out	Oturumu kapat
+Sleep	Uyku
+Start opens	Başlat şunu açar
+The button beside Start	Başlat'ın yanındaki düğme
+Uninstall	Kaldır
+Unpin from Start	Başlat'tan kaldır
+View account	Hesabı görüntüle
+View my benefits	Avantajlarımı görüntüle
+What you open here is kept for next time	Burada açtıkların bir dahaki sefere saklanır
+With the Windows key too	Windows tuşuyla da
 Support PixelPerch	PixelPerch'ü destekle
 Start on the dock	Dock'ta Başlat
 Off: it opens a new window, as on Windows' taskbar	Kapalı: Windows görev çubuğundaki gibi yeni bir pencere açar

@@ -662,6 +662,7 @@ impl App {
         };
         app.resize_content()?;
         taskbar::sync(&app.cfg.current, &app.dev, &app.tx);
+        crate::switcher::sync(&app.cfg.current, &app.dev);
         app.update_foreground_watch();
         app.presence = app.compute_presence();
         app.place(app.rest_size(), false)?;
@@ -1982,6 +1983,7 @@ impl App {
         self.tray.set_visible(tray_visible(&self.cfg.current));
         let cfg = &self.cfg.current;
         taskbar::sync(cfg, &self.dev, &self.tx);
+        crate::switcher::sync(cfg, &self.dev);
         let new_order = panel_ids(cfg);
         let old_order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
         if new_order != old_order {
@@ -2433,6 +2435,7 @@ impl App {
                 self.stay_on_top();
                 self.on_foreground();
                 taskbar::on_foreground();
+                crate::switcher::on_foreground();
                 Some(LRESULT(0))
             }
             WM_LBUTTONDOWN if self.size == SizeClass::Expanded && self.grab_bar(lparam) => Some(LRESULT(0)),
@@ -2585,6 +2588,7 @@ impl App {
                 foreground::refresh_hook();
                 self.on_foreground();
                 taskbar::on_foreground();
+                crate::switcher::on_foreground();
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == TIMER_DAILY => {

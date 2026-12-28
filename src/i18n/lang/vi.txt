@@ -746,7 +746,39 @@ Which assistants the AI tab shows	Thẻ AI hiện những trợ lý nào
 Pop up when Windows' banners are off	Vẫn bật lên khi biểu ngữ của Windows đã tắt
 Turn off an app's banners in Windows to see it only here	Tắt biểu ngữ của một ứng dụng trong Windows để chỉ thấy nó ở đây
 Search on the dock	Tìm kiếm trên thanh dock
-Opens Windows' search	Mở tìm kiếm của Windows
+Account settings	Cài đặt tài khoản
+Alt+Tab shows	Alt+Tab hiển thị
+Apps	Ứng dụng
+Cloud storage	Lưu trữ đám mây
+Good afternoon, {}	Chào buổi chiều, {}
+Good evening, {}	Chào buổi tối, {}
+Good morning, {}	Chào buổi sáng, {}
+Hibernate	Ngủ đông
+It opens PixelPerch's Start, and Win+S its Search, where chosen above	Phím này mở Start của PixelPerch, còn Win+S mở tìm kiếm của nó, nếu đã chọn ở trên
+Local account	Tài khoản cục bộ
+Lock	Khóa
+Microsoft account	Tài khoản Microsoft
+Move to front	Chuyển lên đầu
+My Microsoft account	Tài khoản Microsoft của tôi
+Pin to Start	Ghim vào Start
+PixelPerch's own has live windows gliding past, the chosen one large	Của PixelPerch có các cửa sổ trực tiếp lướt qua, cửa sổ được chọn hiện lớn
+PixelPerch's own has your pins, all apps, your account and power	Của PixelPerch có các mục đã ghim, mọi ứng dụng, tài khoản của bạn và nút nguồn
+PixelPerch's own keeps its history apart from the island's	Của PixelPerch giữ lịch sử riêng, tách khỏi island
+Right-click an app to pin it here	Nhấp chuột phải vào một ứng dụng để ghim vào đây
+Run as administrator	Chạy với tư cách quản trị viên
+Search opens	Tìm kiếm mở
+Show in folder	Hiện trong thư mục
+Shut down	Tắt máy
+Sign out	Đăng xuất
+Sleep	Ngủ
+Start opens	Start mở
+The button beside Start	Nút bên cạnh Start
+Uninstall	Gỡ cài đặt
+Unpin from Start	Bỏ ghim khỏi Start
+View account	Xem tài khoản
+View my benefits	Xem quyền lợi của tôi
+What you open here is kept for next time	Những gì bạn mở ở đây được giữ lại cho lần sau
+With the Windows key too	Cả bằng phím Windows
 Support PixelPerch	Ủng hộ PixelPerch
 Start on the dock	Start trên dock
 Off: it opens a new window, as on Windows' taskbar	Tắt: mở một cửa sổ mới, như trên thanh tác vụ của Windows

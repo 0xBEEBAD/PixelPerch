@@ -376,7 +376,6 @@ Open data folder	データ フォルダーを開く
 Open height	開いたときの高さ
 Open width	開いたときの幅
 Open {}	{} を開く
-Opens Windows' search	Windows の検索を開きます
 Opens the Search tab from any app	どのアプリからでも検索タブを開きます
 Over maximised windows	ウィンドウ最大化時
 PC screen only	PC 画面のみ
@@ -442,6 +441,39 @@ Screenshot taken	スクリーンショットを撮りました
 Search	検索
 Search key	検索のキー
 Search on the dock	ドックの検索
+Account settings	アカウントの設定
+Alt+Tab shows	Alt+Tab の表示
+Apps	アプリ
+Cloud storage	クラウド ストレージ
+Good afternoon, {}	こんにちは、{}さん
+Good evening, {}	こんばんは、{}さん
+Good morning, {}	おはようございます、{}さん
+Hibernate	休止状態
+It opens PixelPerch's Start, and Win+S its Search, where chosen above	上で選んだ場合、PixelPerch のスタートを開き、Win+S でその検索を開きます
+Local account	ローカル アカウント
+Lock	ロック
+Microsoft account	Microsoft アカウント
+Move to front	先頭に移動
+My Microsoft account	自分の Microsoft アカウント
+Pin to Start	スタートにピン留めする
+PixelPerch's own has live windows gliding past, the chosen one large	PixelPerch 版はウィンドウが動く映像のまま流れ、選んだものが大きく表示されます
+PixelPerch's own has your pins, all apps, your account and power	PixelPerch 版にはピン留め、すべてのアプリ、アカウント、電源があります
+PixelPerch's own keeps its history apart from the island's	PixelPerch 版の履歴はアイランドとは別に保存されます
+Right-click an app to pin it here	アプリを右クリックするとここにピン留めできます
+Run as administrator	管理者として実行
+Search opens	検索で開くもの
+Show in folder	フォルダーに表示
+Shut down	シャットダウン
+Sign out	サインアウト
+Sleep	スリープ
+Start opens	スタートで開くもの
+The button beside Start	スタートの隣のボタン
+Uninstall	アンインストール
+Unpin from Start	スタートからピン留めを外す
+View account	アカウントを表示
+View my benefits	特典を表示
+What you open here is kept for next time	ここで開いたものは次回のために残ります
+With the Windows key too	Windows キーでも開く
 Search the web for “{}”	「{}」を Web で検索
 Second screen only	セカンド スクリーンのみ
 Secured	セキュリティ保護あり

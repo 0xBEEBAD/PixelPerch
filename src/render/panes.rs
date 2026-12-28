@@ -285,6 +285,71 @@ fn fade(c: &Compositor, from: Option<f32>, to: f32, ms: f32, wait: f32) -> Resul
     Ok(a)
 }
 
+/// Everything behind it blurred (where Windows can) and darkened.
+const DARK: Rgba = Rgba(0, 0, 0, 0x8C);
+const DARK_ON_BLUR: Rgba = Rgba(0, 0, 0, 0x66);
+const CANVAS_IN_MS: f32 = 150.0;
+const CANVAS_OUT_MS: f32 = 150.0;
+
+/// One drawing over a darkened screen, beneath what Windows itself puts on
+/// the window (live pictures of other windows): Alt+Tab.
+pub struct Canvas {
+    _target: DesktopWindowTarget,
+    compositor: Compositor,
+    root: ContainerVisual,
+    surface: CompositionDrawingSurface,
+}
+
+impl Canvas {
+    /// `band` (px) is the part that is drawn on.
+    pub fn new(dev: &RenderDevice, hwnd: HWND, band: RectF, theme: &Theme) -> Result<Canvas> {
+        let c = dev.compositor.clone();
+        let interop: ICompositorDesktopInterop = c.cast()?;
+        let target = unsafe { interop.CreateDesktopWindowTarget(hwnd, false)? };
+        let full = Vector2 { x: 1.0, y: 1.0 };
+        let root = c.CreateContainerVisual()?;
+        root.SetRelativeSizeAdjustment(full)?;
+        root.SetOpacity(0.0)?;
+        target.SetRoot(&root)?;
+        let blur = theme.backdrop == Backdrop::Glass && super::blur_behind();
+        let sheet = |brush: CompositionBrush| -> Result<()> {
+            let s = c.CreateSpriteVisual()?;
+            s.SetRelativeSizeAdjustment(full)?;
+            s.SetBrush(&brush)?;
+            root.Children()?.InsertAtTop(&s)
+        };
+        if blur {
+            let on = windows::core::BOOL(1);
+            unsafe {
+                let _ = windows::Win32::Graphics::Dwm::DwmSetWindowAttribute(hwnd, windows::Win32::Graphics::Dwm::DWMWA_USE_HOSTBACKDROPBRUSH, (&raw const on).cast(), size_of_val(&on) as u32);
+            }
+            sheet(c.CreateHostBackdropBrush()?.cast()?)?;
+        }
+        sheet(c.CreateColorBrushWithColor(color(if blur { DARK_ON_BLUR } else { DARK }))?.cast()?)?;
+        let surface = dev.create_surface(band.w, band.h)?;
+        let brush = c.CreateSurfaceBrushWithSurface(&surface)?;
+        brush.SetStretch(CompositionStretch::None)?;
+        brush.SetHorizontalAlignmentRatio(0.0)?;
+        brush.SetVerticalAlignmentRatio(0.0)?;
+        let content = c.CreateSpriteVisual()?;
+        content.SetBrush(&brush)?;
+        content.SetSize(Vector2 { x: band.w, y: band.h })?;
+        content.SetOffset(Vector3 { x: band.x, y: band.y, z: 0.0 })?;
+        root.Children()?.InsertAtTop(&content)?;
+        Ok(Canvas { _target: target, compositor: c, root, surface })
+    }
+
+    /// Fades in, or out.
+    pub fn show(&self, on: bool) -> Result<()> {
+        let (to, ms) = if on { (1.0, CANVAS_IN_MS) } else { (0.0, CANVAS_OUT_MS) };
+        self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(&self.compositor, None, to, ms, 0.0)?)
+    }
+
+    pub fn surface(&self) -> &CompositionDrawingSurface {
+        &self.surface
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

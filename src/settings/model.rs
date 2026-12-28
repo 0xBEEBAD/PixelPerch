@@ -166,6 +166,11 @@ pub fn pages() -> Vec<Page> {
                     toggle("general", "show_tray_icon", |c| c.general.show_tray_icon),
                 ),
                 row(
+                    k!("Alt+Tab shows"),
+                    k!("PixelPerch's own has live windows gliding past, the chosen one large"),
+                    Control::Choice { table: "general", key: "alt_tab", options: OPENS, get: |c| opens(c.general.alt_tab) },
+                ).apart(),
+                row(
                     k!("Screen"),
                     k!("Which monitor shows the island"),
                     Control::Choice {
@@ -783,7 +788,7 @@ mod tests {
             .collect();
         assert_eq!(
             keys,
-            ["enabled", "shape", "width", "edge", "vertical_align", "autohide", "hide", "under", "monitors", "apps", "tray", "badges", "start_logo", "start", "search", "mic", "network", "net_speed", "sound", "show_battery", "language", "ime", "battery", "quick", "clock", "wheel_volume", "middle_close", "recycle_bin", "desktop", "desktop_line", "zoom", "highlight", "speed", "height", "icons", "compact_status_icons", "gap"]
+            ["enabled", "shape", "width", "edge", "vertical_align", "autohide", "hide", "under", "monitors", "apps", "tray", "badges", "start_logo", "start", "search", "start_opens", "search_opens", "win_keys", "mic", "network", "net_speed", "sound", "show_battery", "language", "ime", "battery", "quick", "clock", "wheel_volume", "middle_close", "recycle_bin", "desktop", "desktop_line", "zoom", "highlight", "speed", "height", "icons", "compact_status_icons", "gap"]
         );
     }
 
@@ -814,7 +819,7 @@ mod tests {
 
     #[test]
     fn rows_are_grouped_into_cards() {
-        assert_eq!(cards_of("General"), [0..3, 3..9, 9..13, 13..14]);
+        assert_eq!(cards_of("General"), [0..3, 3..4, 4..10, 10..14, 14..15]);
         // The theme cards stand alone; sizes and corners each have their own card.
         assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..10, 10..13]);
         let behaviour = cards_of("Behaviour");

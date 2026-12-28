@@ -49,6 +49,8 @@ pub const WM_APP_BIN: u32 = WM_APP + 17;
 pub const WM_APP_BIN_FULL: u32 = WM_APP + 18;
 /// The Windows key or Win+S, for the dock's own Start or Search (wParam).
 pub const WM_APP_LAUNCHER: u32 = WM_APP + 19;
+/// For our own Alt+Tab: a `switcher::keys::Says` in wParam.
+pub const WM_APP_SWITCH: u32 = WM_APP + 20;
 
 #[derive(Debug)]
 pub enum AppEvent {

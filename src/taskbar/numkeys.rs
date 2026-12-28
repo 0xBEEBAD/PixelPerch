@@ -163,7 +163,7 @@ fn key(vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, ..Default::default() } } }
 }
 
-fn press_nothing() {
+pub fn press_nothing() {
     unsafe {
         SendInput(&[key(VK_NOTHING, KEYBD_EVENT_FLAGS(0)), key(VK_NOTHING, KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32);
     }

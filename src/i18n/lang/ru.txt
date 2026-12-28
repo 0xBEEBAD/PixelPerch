@@ -376,7 +376,6 @@ Open data folder	Открыть папку данных
 Open height	Высота в открытом виде
 Open width	Ширина в открытом виде
 Open {}	Открыть {}
-Opens Windows' search	Открывает поиск Windows
 Opens the Search tab from any app	Открывает вкладку «Поиск» из любого приложения
 Over maximised windows	Над развернутыми окнами
 PC screen only	Только экран компьютера
@@ -442,6 +441,39 @@ Screenshot taken	Снимок экрана сделан
 Search	Поиск
 Search key	Клавиши поиска
 Search on the dock	Поиск в доке
+Account settings	Параметры учётной записи
+Alt+Tab shows	Alt+Tab показывает
+Apps	Приложения
+Cloud storage	Облачное хранилище
+Good afternoon, {}	Добрый день, {}
+Good evening, {}	Добрый вечер, {}
+Good morning, {}	Доброе утро, {}
+Hibernate	Гибернация
+It opens PixelPerch's Start, and Win+S its Search, where chosen above	Она открывает «Пуск» PixelPerch, а Win+S — его поиск, если они выбраны выше
+Local account	Локальная учётная запись
+Lock	Заблокировать
+Microsoft account	Учётная запись Майкрософт
+Move to front	Переместить в начало
+My Microsoft account	Моя учётная запись Майкрософт
+Pin to Start	Закрепить на начальном экране
+PixelPerch's own has live windows gliding past, the chosen one large	В PixelPerch живые окна скользят мимо, а выбранное показано крупно
+PixelPerch's own has your pins, all apps, your account and power	В меню PixelPerch есть закреплённые и все приложения, учётная запись и питание
+PixelPerch's own keeps its history apart from the island's	Поиск PixelPerch хранит историю отдельно от истории острова
+Right-click an app to pin it here	Щёлкните приложение правой кнопкой, чтобы закрепить его здесь
+Run as administrator	Запуск от имени администратора
+Search opens	Поиск открывает
+Show in folder	Показать в папке
+Shut down	Завершение работы
+Sign out	Выйти
+Sleep	Спящий режим
+Start opens	«Пуск» открывает
+The button beside Start	Кнопка рядом с «Пуском»
+Uninstall	Удалить
+Unpin from Start	Открепить от начального экрана
+View account	Просмотреть учётную запись
+View my benefits	Мои преимущества
+What you open here is kept for next time	То, что вы откроете здесь, сохранится до следующего раза
+With the Windows key too	И клавишей Windows
 Search the web for “{}”	Искать «{}» в Интернете
 Second screen only	Только второй экран
 Secured	Защищено

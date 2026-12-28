@@ -376,7 +376,6 @@ Open data folder	Datenordner öffnen
 Open height	Höhe (offen)
 Open width	Breite (offen)
 Open {}	{} öffnen
-Opens Windows' search	Öffnet die Windows-Suche
 Opens the Search tab from any app	Öffnet den Tab „Suche“ aus jeder App
 Over maximised windows	Über maximierten Fenstern
 PC screen only	Nur PC-Bildschirm
@@ -442,6 +441,39 @@ Screenshot taken	Screenshot erstellt
 Search	Suche
 Search key	Suchtaste
 Search on the dock	Suche im Dock
+Account settings	Kontoeinstellungen
+Alt+Tab shows	Alt+Tab zeigt
+Apps	Apps
+Cloud storage	Cloudspeicher
+Good afternoon, {}	Guten Tag, {}
+Good evening, {}	Guten Abend, {}
+Good morning, {}	Guten Morgen, {}
+Hibernate	Ruhezustand
+It opens PixelPerch's Start, and Win+S its Search, where chosen above	Sie öffnet das Startmenü von PixelPerch und Win+S seine Suche, wo oben gewählt
+Local account	Lokales Konto
+Lock	Sperren
+Microsoft account	Microsoft-Konto
+Move to front	Nach vorne verschieben
+My Microsoft account	Mein Microsoft-Konto
+Pin to Start	An „Start“ anheften
+PixelPerch's own has live windows gliding past, the chosen one large	Bei PixelPerch gleiten die Fenster live vorbei, das gewählte groß
+PixelPerch's own has your pins, all apps, your account and power	PixelPerchs eigenes hat deine angehefteten und alle Apps, dein Konto und Ein/Aus
+PixelPerch's own keeps its history apart from the island's	PixelPerchs eigene merkt sich ihren Verlauf getrennt von dem der Insel
+Right-click an app to pin it here	Rechtsklick auf eine App, um sie hier anzuheften
+Run as administrator	Als Administrator ausführen
+Search opens	Suche öffnet
+Show in folder	Im Ordner anzeigen
+Shut down	Herunterfahren
+Sign out	Abmelden
+Sleep	Energie sparen
+Start opens	Start öffnet
+The button beside Start	Die Schaltfläche neben Start
+Uninstall	Deinstallieren
+Unpin from Start	Von „Start“ lösen
+View account	Konto anzeigen
+View my benefits	Meine Vorteile anzeigen
+What you open here is kept for next time	Was du hier öffnest, bleibt für das nächste Mal
+With the Windows key too	Auch mit der Windows-Taste
 Search the web for “{}”	Im Web nach „{}“ suchen
 Second screen only	Nur zweiter Bildschirm
 Secured	Gesichert

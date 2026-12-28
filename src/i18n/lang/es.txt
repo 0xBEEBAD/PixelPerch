@@ -376,7 +376,6 @@ Open data folder	Abrir carpeta de datos
 Open height	Alto (abierta)
 Open width	Ancho (abierta)
 Open {}	Abrir {}
-Opens Windows' search	Abre la búsqueda de Windows
 Opens the Search tab from any app	Abre la pestaña Buscar desde cualquier aplicación
 Over maximised windows	Sobre ventanas maximizadas
 PC screen only	Solo pantalla de PC
@@ -442,6 +441,39 @@ Screenshot taken	Captura realizada
 Search	Buscar
 Search key	Tecla de búsqueda
 Search on the dock	Búsqueda en el dock
+Account settings	Configuración de la cuenta
+Alt+Tab shows	Alt+Tab muestra
+Apps	Aplicaciones
+Cloud storage	Almacenamiento en la nube
+Good afternoon, {}	Buenas tardes, {}
+Good evening, {}	Buenas noches, {}
+Good morning, {}	Buenos días, {}
+Hibernate	Hibernar
+It opens PixelPerch's Start, and Win+S its Search, where chosen above	Abre el Inicio de PixelPerch, y Win+S su búsqueda, donde se haya elegido arriba
+Local account	Cuenta local
+Lock	Bloquear
+Microsoft account	Cuenta Microsoft
+Move to front	Mover al principio
+My Microsoft account	Mi cuenta Microsoft
+Pin to Start	Anclar a Inicio
+PixelPerch's own has live windows gliding past, the chosen one large	En el de PixelPerch las ventanas pasan deslizándose en directo, la elegida en grande
+PixelPerch's own has your pins, all apps, your account and power	El de PixelPerch tiene tus anclados, todas las aplicaciones, tu cuenta y el apagado
+PixelPerch's own keeps its history apart from the island's	La de PixelPerch guarda su historial aparte del de la isla
+Right-click an app to pin it here	Haz clic derecho en una aplicación para anclarla aquí
+Run as administrator	Ejecutar como administrador
+Search opens	La búsqueda abre
+Show in folder	Mostrar en la carpeta
+Shut down	Apagar
+Sign out	Cerrar sesión
+Sleep	Suspender
+Start opens	Inicio abre
+The button beside Start	El botón junto a Inicio
+Uninstall	Desinstalar
+Unpin from Start	Desanclar de Inicio
+View account	Ver cuenta
+View my benefits	Ver mis ventajas
+What you open here is kept for next time	Lo que abras aquí se guarda para la próxima vez
+With the Windows key too	También con la tecla Windows
 Search the web for “{}”	Buscar “{}” en la web
 Second screen only	Solo segunda pantalla
 Secured	Segura

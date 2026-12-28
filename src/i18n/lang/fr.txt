@@ -376,7 +376,6 @@ Open data folder	Ouvrir le dossier de données
 Open height	Hauteur (ouvert)
 Open width	Largeur (ouvert)
 Open {}	Ouvrir {}
-Opens Windows' search	Ouvre la recherche Windows
 Opens the Search tab from any app	Ouvre l'onglet Recherche depuis n'importe quelle application
 Over maximised windows	Sur les fenêtres agrandies
 PC screen only	Écran du PC uniquement
@@ -442,6 +441,39 @@ Screenshot taken	Capture effectuée
 Search	Recherche
 Search key	Touche de recherche
 Search on the dock	Recherche sur le dock
+Account settings	Paramètres du compte
+Alt+Tab shows	Alt+Tab affiche
+Apps	Applications
+Cloud storage	Stockage cloud
+Good afternoon, {}	Bon après-midi, {}
+Good evening, {}	Bonsoir, {}
+Good morning, {}	Bonjour, {}
+Hibernate	Veille prolongée
+It opens PixelPerch's Start, and Win+S its Search, where chosen above	Elle ouvre le Démarrer de PixelPerch, et Win+S sa recherche, si choisis ci-dessus
+Local account	Compte local
+Lock	Verrouiller
+Microsoft account	Compte Microsoft
+Move to front	Déplacer au début
+My Microsoft account	Mon compte Microsoft
+Pin to Start	Épingler à Démarrer
+PixelPerch's own has live windows gliding past, the chosen one large	Dans celui de PixelPerch, les fenêtres défilent en direct, la fenêtre choisie en grand
+PixelPerch's own has your pins, all apps, your account and power	Celui de PixelPerch a vos épinglés, toutes les applications, votre compte et l'alimentation
+PixelPerch's own keeps its history apart from the island's	Celle de PixelPerch garde son historique à part de celui de l'îlot
+Right-click an app to pin it here	Clic droit sur une application pour l'épingler ici
+Run as administrator	Exécuter en tant qu'administrateur
+Search opens	La recherche ouvre
+Show in folder	Afficher dans le dossier
+Shut down	Arrêter
+Sign out	Se déconnecter
+Sleep	Veille
+Start opens	Démarrer ouvre
+The button beside Start	Le bouton à côté de Démarrer
+Uninstall	Désinstaller
+Unpin from Start	Détacher de Démarrer
+View account	Voir le compte
+View my benefits	Voir mes avantages
+What you open here is kept for next time	Ce que vous ouvrez ici est gardé pour la prochaine fois
+With the Windows key too	Avec la touche Windows aussi
 Search the web for “{}”	Rechercher « {} » sur le web
 Second screen only	Deuxième écran uniquement
 Secured	Sécurisé
