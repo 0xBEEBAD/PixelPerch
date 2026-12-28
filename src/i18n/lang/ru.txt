@@ -704,6 +704,8 @@ Network speed always shown	Всегда показывать скорость с
 Down and up beside the icon, every second	Загрузка и отдача рядом со значком, каждую секунду
 Sound on the dock	Звук в доке
 Its level; a click opens the volume, the wheel over it turns it	Показывает громкость; щелчок открывает её, колёсико над значком меняет
+Battery on the dock	Батарея в доке
+Its icon and percentage	Значок и процент заряда
 Quick settings	Быстрые настройки
 Wired	Кабель
 Not connected	Нет подключения
@@ -805,5 +807,8 @@ Older days go at the next start or the next day	Старое удаляется 
 2 years	2 года
 Compact status icons	Компактные значки состояния
 Less space between the status icons, without smaller icons	Меньше места между значками состояния без уменьшения их размера
+Pin lyrics	Закрепить текст
+Pin lyrics over maximised windows	Закрепить текст песни поверх развёрнутых окон
+Keep closed-island lyrics visible instead of shrinking to a thin line	Закрытый остров продолжает показывать текст песни вместо того, чтобы сворачиваться в тонкую линию
 Stay visible on notifications	Оставлять видимой при уведомлениях
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	При включённом автоскрытии: держать панель открытой, пока у приложения есть непрочитанное уведомление или оно мигает

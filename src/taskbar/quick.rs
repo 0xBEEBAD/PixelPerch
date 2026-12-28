@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow
 use crate::controls::system::send_keys;
 
 /// Opens or closes Windows' panel.
-const WIN_A: [u16; 2] = [VK_LWIN.0, b'A' as u16];
+pub(super) const WIN_A: [u16; 2] = [VK_LWIN.0, b'A' as u16];
 /// The window Windows shows its panel in (shellhost.exe).
 const CLASS: &str = "ControlCenterWindow";
 

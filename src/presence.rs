@@ -10,7 +10,7 @@ pub enum Presence {
     Hidden,
     /// A fullscreen app is open, but `fullscreen_clock` keeps the clock pill visible.
     FullscreenClock,
-    /// A thin line at the top edge (a maximized window is under the island).
+    /// A maximised window calls for a thin line unless lyrics are pinned.
     Slim,
     Normal,
 }
@@ -39,13 +39,23 @@ pub fn presence(fullscreen: bool, maximized: bool, cfg: &IslandCfg) -> Presence 
     Presence::Normal
 }
 
+/// Only a track with synced lyrics can keep the island wide over a maximised window.
+pub fn should_pin_lyrics(presence: Presence, live: bool, has_lyrics: bool, pinned: bool, music_line: bool) -> bool {
+    presence == Presence::Slim && live && has_lyrics && pinned && !music_line
+}
+
 /// The size the island takes while closed; `live` is whether something
 /// (music) is going on, and `music_line` keeps the thin line through it.
 pub fn rest_size(presence: Presence, live: bool, idle: Idle, music_line: bool, music_title: bool) -> SizeClass {
+    rest_size_for(presence, live, idle, music_line, music_title, false)
+}
+
+pub fn rest_size_for(presence: Presence, live: bool, idle: Idle, music_line: bool, music_title: bool, pin_lyrics: bool) -> SizeClass {
     if presence == Presence::FullscreenClock {
         return SizeClass::Idle;
     }
     match (presence, live, idle) {
+        (Presence::Slim, true, _) if pin_lyrics && !music_line => SizeClass::Music,
         (Presence::Slim, _, _) | (_, false, Idle::Line | Idle::Hidden) => SizeClass::Slim,
         (_, true, _) if music_line => SizeClass::Slim,
         (_, true, _) if music_title => SizeClass::Music,
@@ -223,6 +233,37 @@ mod tests {
         assert_eq!(rest_size(Presence::Normal, true, Idle::Clock, true, true), SizeClass::Slim);
         assert_eq!(rest_size(Presence::Normal, false, Idle::Pill, false, true), SizeClass::Collapsed);
         assert_eq!(rest_size(Presence::Slim, true, Idle::Clock, false, true), SizeClass::Slim);
+    }
+
+    #[test]
+    fn only_pinned_lyrics_stay_wide_over_a_maximised_window() {
+        let slim = presence(false, true, &cfg(true, Dodge::Slim));
+        let size = |live, has_lyrics, pinned, music_line| {
+            let pin = should_pin_lyrics(slim, live, has_lyrics, pinned, music_line);
+            rest_size_for(slim, live, Idle::Clock, music_line, true, pin)
+        };
+        assert_eq!(size(true, true, false, false), SizeClass::Slim);
+        assert_eq!(size(true, true, true, false), SizeClass::Music);
+        assert_eq!(size(true, false, true, false), SizeClass::Slim);
+        assert_eq!(size(false, true, true, false), SizeClass::Slim);
+        assert_eq!(size(true, true, true, true), SizeClass::Slim);
+
+        // Even a pin passed in directly must respect pause and the thin line.
+        assert!(!should_pin_lyrics(slim, false, true, true, false));
+        assert!(!should_pin_lyrics(slim, true, true, true, true));
+        assert_eq!(rest_size_for(slim, false, Idle::Clock, false, true, true), SizeClass::Slim);
+        assert_eq!(rest_size_for(slim, true, Idle::Clock, true, true, true), SizeClass::Slim);
+        assert_eq!(rest_size_for(slim, true, Idle::Clock, false, false, true), SizeClass::Music);
+    }
+
+    #[test]
+    fn pinning_lyrics_never_overrides_fullscreen_or_changes_the_normal_island() {
+        for p in [Presence::Hidden, Presence::FullscreenClock, Presence::Normal] {
+            assert!(!should_pin_lyrics(p, true, true, true, false));
+            assert_eq!(rest_size_for(p, true, Idle::Clock, false, false, true), rest_size(p, true, Idle::Clock, false, false));
+        }
+        assert!(Presence::Hidden.blocks_island());
+        assert_eq!(rest_size_for(Presence::FullscreenClock, true, Idle::Clock, false, true, true), SizeClass::Idle);
     }
 
     #[test]

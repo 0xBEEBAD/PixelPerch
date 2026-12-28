@@ -45,6 +45,7 @@ Automatic
 Back
 Background
 Backup
+Battery on the dock
 Battery opens
 Behaviour
 Black
@@ -256,9 +257,11 @@ It is in {}
 It starts with Windows, for this account only.
 It stays on your PC. Off in Settings, Tabs.
 Items to keep
+Its icon and percentage
 Its level; a click opens the volume, the wheel over it turns it
 Its settings and history are gone too.
 Its settings are kept for the next time.
+Keep closed-island lyrics visible instead of shrinking to a thin line
 Keep on the shelf
 Keep password copies
 Keep pill
@@ -449,6 +452,8 @@ Paused
 Permission wasn't given
 Photos
 Pick an area or a window, from any app
+Pin lyrics
+Pin lyrics over maximised windows
 Pin to taskbar
 Pinned
 Pinned items are always kept

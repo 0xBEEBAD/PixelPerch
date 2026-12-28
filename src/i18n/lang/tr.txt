@@ -633,6 +633,8 @@ Network speed always shown	Ağ hızını her zaman göster
 Down and up beside the icon, every second	İndirme ve yükleme hızları simgenin yanında her saniye güncellenir
 Sound on the dock	Dock'ta ses
 Its level; a click opens the volume, the wheel over it turns it	Ses düzeyini gösterir; tıklayınca açılır, üzerinde tekerlek çevirince değişir
+Battery on the dock	Dock'ta pil
+Its icon and percentage	Simgesi ve yüzdesi
 Widgets	Pencere öğeleri
 Windows	Windows
 Windows Security	Windows Güvenliği
@@ -805,5 +807,8 @@ Older days go at the next start or the next day	Daha eski günler sonraki açıl
 2 years	2 yıl
 Compact status icons	Kompakt durum simgeleri
 Less space between the status icons, without smaller icons	Durum simgelerini küçültmeden aralarındaki boşluğu azaltır
+Pin lyrics	Sözleri sabitle
+Pin lyrics over maximised windows	Şarkı sözlerini ekranı kaplayan pencerelerin üstünde sabitle
+Keep closed-island lyrics visible instead of shrinking to a thin line	Kapalı ada ince bir çizgiye dönüşmek yerine şarkı sözlerini göstermeye devam eder
 Stay visible on notifications	Bildirimlerde görünür kal
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	Otomatik gizleme açıkken: bir uygulamanın okunmamış bildirimi varken veya yanıp sönerken görev çubuğunu görünür tutar

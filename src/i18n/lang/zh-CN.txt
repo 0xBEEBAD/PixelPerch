@@ -704,6 +704,8 @@ Network speed always shown	始终显示网速
 Down and up beside the icon, every second	在图标旁显示下载和上传速度，每秒更新
 Sound on the dock	程序坞上的声音
 Its level; a click opens the volume, the wheel over it turns it	显示音量；单击打开音量，在其上滚动滚轮可调节
+Battery on the dock	程序坞上的电池
+Its icon and percentage	图标和百分比
 Quick settings	快速设置
 Wired	有线
 Not connected	未连接
@@ -805,5 +807,8 @@ Older days go at the next start or the next day	更早的记录会在下次启�
 2 years	2 年
 Compact status icons	紧凑状态图标
 Less space between the status icons, without smaller icons	缩小状态图标之间的间距，保持图标大小不变
+Pin lyrics	固定歌词
+Pin lyrics over maximised windows	在最大化的窗口上方固定歌词
+Keep closed-island lyrics visible instead of shrinking to a thin line	灵动岛收起后仍显示歌词，不再缩成一条细线
 Stay visible on notifications	有通知时保持显示
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	开启自动隐藏时：只要应用有未读通知或正在闪烁，就保持程序坞可见

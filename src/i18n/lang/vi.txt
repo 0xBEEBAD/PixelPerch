@@ -704,6 +704,8 @@ Network speed always shown	Luôn hiện tốc độ mạng
 Down and up beside the icon, every second	Tốc độ tải xuống và tải lên cạnh biểu tượng được cập nhật mỗi giây
 Sound on the dock	Âm thanh trên thanh dock
 Its level; a click opens the volume, the wheel over it turns it	Hiện mức âm lượng; nhấp để mở, lăn chuột trên biểu tượng để chỉnh
+Battery on the dock	Pin trên dock
+Its icon and percentage	Biểu tượng và phần trăm
 Windows blue	Xanh Windows
 Wired	Có dây
 Quick settings button	Nút cài đặt nhanh
@@ -805,5 +807,8 @@ Older days go at the next start or the next day	Ngày cũ hơn bị xóa khi kh�
 2 years	2 năm
 Compact status icons	Biểu tượng trạng thái gọn hơn
 Less space between the status icons, without smaller icons	Giảm khoảng cách giữa các biểu tượng trạng thái mà không thu nhỏ chúng
+Pin lyrics	Ghim lời bài hát
+Pin lyrics over maximised windows	Ghim lời bài hát trên cửa sổ phóng to
+Keep closed-island lyrics visible instead of shrinking to a thin line	Đảo khi đóng vẫn hiển thị lời bài hát thay vì thu lại thành một đường mảnh
 Stay visible on notifications	Giữ hiển thị khi có thông báo
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	Khi bật Tự động ẩn: giữ thanh dock hiển thị trong khi một ứng dụng có thông báo chưa đọc hoặc nhấp nháy

@@ -704,6 +704,8 @@ Network speed always shown	Velocidad de red siempre visible
 Down and up beside the icon, every second	Bajada y subida junto al icono, cada segundo
 Sound on the dock	Sonido en el dock
 Its level; a click opens the volume, the wheel over it turns it	Muestra el volumen; un clic lo abre y la rueda encima lo cambia
+Battery on the dock	Batería en el dock
+Its icon and percentage	Su icono y el porcentaje
 Quick settings	Configuración rápida
 Wired	Cable
 Not connected	Sin conexión
@@ -805,5 +807,8 @@ Older days go at the next start or the next day	Pasado el plazo, se borra al rei
 2 years	2 años
 Compact status icons	Iconos de estado compactos
 Less space between the status icons, without smaller icons	Menos espacio entre los iconos de estado, sin reducir su tamaño
+Pin lyrics	Anclar la letra
+Pin lyrics over maximised windows	Anclar la letra sobre ventanas maximizadas
+Keep closed-island lyrics visible instead of shrinking to a thin line	La isla cerrada sigue mostrando la letra en vez de reducirse a una línea fina
 Stay visible on notifications	Mantener visible con notificaciones
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	Con Ocultar automáticamente activado: mantiene el dock visible mientras una aplicación tenga notificaciones sin leer o parpadee

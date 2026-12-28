@@ -35,12 +35,25 @@ const NEAR_SHARE_MY_DEVICES: u32 = 1;
 const NO_BATTERY: u8 = 128;
 const UNKNOWN_PERCENT: u8 = 255;
 
+/// Result of injecting a synthetic keyboard chord via `SendInput`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputResult {
+    pub requested: u32,
+    pub inserted: u32,
+}
+
+impl InputResult {
+    pub fn all_sent(self) -> bool {
+        self.inserted == self.requested
+    }
+}
+
 /// Presses `keys` together: down in order, up in reverse.
 pub fn key_sequence(keys: &[u16]) -> Vec<(u16, bool)> {
     keys.iter().map(|k| (*k, false)).chain(keys.iter().rev().map(|k| (*k, true))).collect()
 }
 
-pub fn send_keys(keys: &[u16]) {
+pub fn send_keys_checked(keys: &[u16]) -> InputResult {
     let inputs: Vec<INPUT> = key_sequence(keys)
         .into_iter()
         .map(|(vk, up)| INPUT {
@@ -50,9 +63,16 @@ pub fn send_keys(keys: &[u16]) {
             },
         })
         .collect();
-    unsafe {
-        SendInput(&inputs, size_of::<INPUT>() as i32);
+    let requested = inputs.len() as u32;
+    let inserted = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+    if inserted != requested {
+        crate::log::debug(&format!("input: SendInput inserted {inserted} of {requested}"));
     }
+    InputResult { requested, inserted }
+}
+
+pub fn send_keys(keys: &[u16]) {
+    let _ = send_keys_checked(keys);
 }
 
 /// Opens a Windows page or flyout (`ms-settings:…`, `ms-availablenetworks:`).
@@ -222,6 +242,14 @@ mod tests {
     #[test]
     fn shortcut_keys_go_down_in_order_and_up_in_reverse() {
         assert_eq!(key_sequence(KEYS_CAST), [(VK_LWIN, false), (b'K' as u16, false), (b'K' as u16, true), (VK_LWIN, true)]);
+    }
+
+    #[test]
+    fn input_result_reports_complete_partial_and_blocked_insertions() {
+        assert!(InputResult { requested: 4, inserted: 4 }.all_sent());
+        assert!(InputResult { requested: 0, inserted: 0 }.all_sent());
+        assert!(!InputResult { requested: 4, inserted: 2 }.all_sent());
+        assert!(!InputResult { requested: 4, inserted: 0 }.all_sent());
     }
 
     #[test]

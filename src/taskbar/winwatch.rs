@@ -380,7 +380,7 @@ fn panel_of_exe(path: &str) -> Option<ShellPanel> {
     let name = path.rsplit(['\\', '/']).next()?.to_ascii_lowercase();
     match name.as_str() {
         "startmenuexperiencehost.exe" => Some(ShellPanel::Start),
-        "searchhost.exe" => Some(ShellPanel::Search),
+        "searchhost.exe" | "searchapp.exe" | "searchui.exe" => Some(ShellPanel::Search),
         _ => None,
     }
 }
@@ -438,8 +438,9 @@ pub fn open_start() {
     }
 }
 
-/// Whether the Windows key may not get past `front`.
-fn keeps_the_key(front: HWND) -> bool {
+/// Whether `front` is a fullscreen app covering its monitor (a maximised window
+/// with a title bar is an ordinary window, not fullscreen).
+pub fn is_fullscreen_window(front: HWND) -> bool {
     if front.is_invalid() {
         return false;
     }
@@ -447,8 +448,15 @@ fn keeps_the_key(front: HWND) -> bool {
     // without a title bar is a fullscreen app all the same.
     let titled = unsafe { GetWindowLongPtrW(front, GWL_STYLE) } as u32 & WS_CAPTION.0 == WS_CAPTION.0;
     let ordinary = unsafe { IsZoomed(front) }.as_bool() && titled;
-    let fullscreen = !ordinary && crate::monitors::fills_its_screen(front);
-    fullscreen || is_administrators(front.0 as isize)
+    !ordinary && crate::monitors::fills_its_screen(front)
+}
+
+/// Whether the Windows key may not get past `front`.
+fn keeps_the_key(front: HWND) -> bool {
+    if front.is_invalid() {
+        return false;
+    }
+    is_fullscreen_window(front) || is_administrators(front.0 as isize)
 }
 
 /// The program file of a window.
@@ -713,6 +721,8 @@ mod tests {
     fn start_and_search_are_told_apart_by_their_program() {
         assert_eq!(panel_of_exe(r"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe"), Some(ShellPanel::Start));
         assert_eq!(panel_of_exe(r"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe"), Some(ShellPanel::Search));
+        assert_eq!(panel_of_exe(r"C:\Windows\SystemApps\Microsoft.Windows.Search_cw5n1h2txyewy\SearchApp.exe"), Some(ShellPanel::Search));
+        assert_eq!(panel_of_exe(r"C:\Windows\SystemApps\Microsoft.Windows.Cortana_cw5n1h2txyewy\SearchUI.exe"), Some(ShellPanel::Search));
         assert_eq!(panel_of_exe(r"C:\Windows\explorer.exe"), None);
     }
 

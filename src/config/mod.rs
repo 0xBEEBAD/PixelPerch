@@ -397,6 +397,8 @@ pub struct MusicCfg {
     pub lyrics: bool,
     /// Show the current synced lyric line on the closed island while playing.
     pub closed_lyrics: bool,
+    /// Keep lyrics visible over maximised windows.
+    pub pin_closed_lyrics: bool,
     /// The island takes on the music's colour while it plays.
     pub tint: bool,
     /// The player the island follows when several have music: its
@@ -711,6 +713,8 @@ pub struct TaskbarCfg {
     pub net_speed: bool,
     /// The speaker's button; a click opens the volume, the wheel turns it (#37).
     pub sound: bool,
+    /// The battery's icon and percentage; off, they leave the dock (#392).
+    pub show_battery: bool,
     /// The quick settings button; a click does what the battery's does.
     pub quick: QuickButton,
     /// What a click on the battery opens.
@@ -782,6 +786,7 @@ impl Default for TaskbarCfg {
             network: true,
             net_speed: false,
             sound: true,
+            show_battery: true,
             quick: QuickButton::Auto,
             battery: BatteryOpens::Island,
             language: true,
@@ -1337,6 +1342,12 @@ speed = \"quick\"
     }
 
     #[test]
+    fn the_dock_shows_the_battery_until_it_is_turned_off() {
+        assert!(parse("").unwrap().taskbar.show_battery);
+        assert!(!parse("[taskbar]\nshow_battery = false").unwrap().taskbar.show_battery);
+    }
+
+    #[test]
     fn the_battery_opens_the_island_unless_windows_is_chosen() {
         assert_eq!(parse("").unwrap().taskbar.battery, BatteryOpens::Island);
         assert_eq!(parse("[taskbar]\nbattery = \"windows\"").unwrap().taskbar.battery, BatteryOpens::Windows);
@@ -1483,6 +1494,12 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
         assert_eq!(parse("[island]\nclock_size = 135").unwrap().island.clock_scale(), 1.35);
         assert_eq!(parse("[island]\nclock_size = 50").unwrap().island.clock_scale(), 1.0);
         assert_eq!(parse("[island]\nclock_size = 250").unwrap().island.clock_scale(), 1.5);
+    }
+
+    #[test]
+    fn pin_closed_lyrics_defaults_off_and_parses() {
+        assert!(!parse("").unwrap().music.pin_closed_lyrics);
+        assert!(parse("[music]\npin_closed_lyrics = true\n").unwrap().music.pin_closed_lyrics);
     }
 
     #[test]

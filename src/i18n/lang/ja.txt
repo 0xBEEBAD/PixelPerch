@@ -704,6 +704,8 @@ Network speed always shown	ネットワーク速度を常に表示
 Down and up beside the icon, every second	アイコンの横に下りと上りを毎秒表示
 Sound on the dock	ドックのサウンド
 Its level; a click opens the volume, the wheel over it turns it	音量を表示。クリックで音量を開き、上でホイールを回すと変わります
+Battery on the dock	ドックのバッテリー
+Its icon and percentage	アイコンとパーセント表示
 Quick settings	クイック設定
 Wired	有線
 Not connected	接続されていません
@@ -805,5 +807,8 @@ Older days go at the next start or the next day	それより古い日は、次�
 2 years	2 年
 Compact status icons	コンパクトなステータスアイコン
 Less space between the status icons, without smaller icons	ステータスアイコンのサイズを変えずに間隔を狭くする
+Pin lyrics	歌詞を固定
+Pin lyrics over maximised windows	最大化したウィンドウの上に歌詞を固定
+Keep closed-island lyrics visible instead of shrinking to a thin line	閉じたアイランドを細い線に縮めず、歌詞を表示し続けます
 Stay visible on notifications	通知がある間は表示を維持
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	自動非表示がオンのとき、未読通知または点滅中のアプリがある間はドックを表示したままにします

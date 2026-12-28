@@ -704,6 +704,8 @@ Network speed always shown	네트워크 속도 항상 표시
 Down and up beside the icon, every second	아이콘 옆에 다운로드와 업로드를 매초 표시
 Sound on the dock	독에 소리 표시
 Its level; a click opens the volume, the wheel over it turns it	음량을 표시합니다. 클릭하면 음량이 열리고, 위에서 휠을 돌리면 바뀝니다
+Battery on the dock	독에 배터리 표시
+Its icon and percentage	아이콘과 퍼센트
 Quick settings	빠른 설정
 Wired	유선
 Not connected	연결되지 않음
@@ -805,5 +807,8 @@ Older days go at the next start or the next day	더 오래된 날은 다음 시�
 2 years	2년
 Compact status icons	촘촘한 상태 아이콘
 Less space between the status icons, without smaller icons	상태 아이콘의 크기는 그대로 두고 아이콘 사이 간격을 줄임
+Pin lyrics	가사 고정
+Pin lyrics over maximised windows	최대화된 창 위에 가사 고정
+Keep closed-island lyrics visible instead of shrinking to a thin line	닫힌 아일랜드를 얇은 선으로 줄이지 않고 가사를 계속 표시합니다
 Stay visible on notifications	알림 시 계속 표시
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	자동 숨기기가 켜져 있을 때 읽지 않은 알림이 있거나 깜박이는 앱이 있으면 독을 계속 표시합니다
