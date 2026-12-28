@@ -840,3 +840,6 @@ Older days go at the next start or the next day	इससे पुराने 
 2 years	2 साल
 Compact status icons	सघन स्थिति आइकन
 Less space between the status icons, without smaller icons	स्थिति आइकन का आकार बदले बिना उनके बीच कम जगह
+Pin lyrics	बोल पिन करें
+Pin lyrics over maximised windows	अधिकतम आकार की विंडो के ऊपर बोल पिन करें
+Keep closed-island lyrics visible instead of shrinking to a thin line	बंद आइलैंड को पतली लाइन में समेटने के बजाय उस पर गाने के बोल दिखाते रहें

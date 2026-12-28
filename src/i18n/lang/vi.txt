@@ -840,3 +840,6 @@ Older days go at the next start or the next day	Ngày cũ hơn bị xóa khi kh�
 2 years	2 năm
 Compact status icons	Biểu tượng trạng thái gọn hơn
 Less space between the status icons, without smaller icons	Giảm khoảng cách giữa các biểu tượng trạng thái mà không thu nhỏ chúng
+Pin lyrics	Ghim lời bài hát
+Pin lyrics over maximised windows	Ghim lời bài hát trên cửa sổ phóng to
+Keep closed-island lyrics visible instead of shrinking to a thin line	Đảo khi đóng vẫn hiển thị lời bài hát thay vì thu lại thành một đường mảnh

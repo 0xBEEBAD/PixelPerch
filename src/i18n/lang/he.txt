@@ -841,3 +841,6 @@ Older days go at the next start or the next day	ימים ישנים יותר נ�
 2 years	שנתיים
 Compact status icons	סמלי מצב קומפקטיים
 Less space between the status icons, without smaller icons	פחות רווח בין סמלי המצב בלי להקטין אותם
+Pin lyrics	הצמדת מילות השיר
+Pin lyrics over maximised windows	הצמדת מילות השיר מעל חלונות מוגדלים
+Keep closed-island lyrics visible instead of shrinking to a thin line	כשהאי סגור, הוא ממשיך להציג את מילות השיר במקום להצטמצם לקו דק

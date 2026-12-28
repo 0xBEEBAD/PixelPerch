@@ -403,6 +403,8 @@ pub struct MusicCfg {
     pub lyrics: bool,
     /// Show the current synced lyric line on the closed island while playing.
     pub closed_lyrics: bool,
+    /// Keep lyrics visible over maximised windows.
+    pub pin_closed_lyrics: bool,
     /// The island takes on the music's colour while it plays.
     pub tint: bool,
     /// The player the island follows when several have music: its
@@ -1515,6 +1517,12 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
         assert_eq!(parse("[island]\nclock_size = 135").unwrap().island.clock_scale(), 1.35);
         assert_eq!(parse("[island]\nclock_size = 50").unwrap().island.clock_scale(), 1.0);
         assert_eq!(parse("[island]\nclock_size = 250").unwrap().island.clock_scale(), 1.5);
+    }
+
+    #[test]
+    fn pin_closed_lyrics_defaults_off_and_parses() {
+        assert!(!parse("").unwrap().music.pin_closed_lyrics);
+        assert!(parse("[music]\npin_closed_lyrics = true\n").unwrap().music.pin_closed_lyrics);
     }
 
     #[test]

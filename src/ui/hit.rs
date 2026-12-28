@@ -33,6 +33,7 @@ pub enum Action {
     Listen(usize),
     /// Goes to the app the music plays in (#343).
     OpenPlayer,
+    TogglePinLyrics,
     /// The music panel's volume bar (a drag region).
     VolumeBar,
     /// Set the speaker volume (0..=1), from the volume bar.

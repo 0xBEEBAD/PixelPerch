@@ -618,6 +618,9 @@ New in 1.4.0 (2026-12-22):
   and players that are only in the Start menu, such as Spotify from its website
   (`shortcut_in` in `music/empty.rs`, #261). Since 1.4.1 `[music] clock` also puts
   the time at the end of the title and lyrics (`LiveMiddle::TitleAndClock`, #409).
+  The pin in Music (`[music] pin_closed_lyrics`, off at first, #427) keeps lyrics
+  over maximised windows while the track has synced lines. The thin line chosen
+  for music and fullscreen apps still take precedence.
 - **Search:** an open app comes forward instead of starting twice
   (`search/running.rs`, #250); editors, browsers, File Explorer and Terminal open a
   new window (more with `[search] new_window`), and open windows are listed below
