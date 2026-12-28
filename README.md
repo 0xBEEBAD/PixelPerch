@@ -197,6 +197,8 @@ one, or follow the mouse.
 | Ctrl+Shift+Space, or Alt+` | Opens and closes the island. Off at first: **Settings, Behaviour**, "Open island key" |
 | Space on a file in Explorer | Preview |
 | Win+1 to Win+9 | The dock's apps, while the dock is on |
+| Windows key, Win+S | The dock's own Start and Search, once you choose them |
+| Alt+Tab | PixelPerch's own, once you choose it: arrows move, Delete closes the window, Esc leaves everything as it was |
 
 Search and screenshots can have other keys, or none, in Settings. Alt+Space
 normally opens a window's menu; that comes back when you pick another key.
@@ -296,6 +298,16 @@ Ticked ones stay on the dock, and the others go under **^**.
 With **Tray icons** set to **Main screen**, only the date and time follow
 the apps on other docks. Choose **Every screen** for all system controls.
 
+**Its own Start and Search**, if you like: in **Settings, Taskbar**, set **Start
+opens** or **Search opens** to PixelPerch. Start shows your desktop's picture
+with the time, the song that plays, your pinned apps on tiles in their own
+colours, all apps by letter, what you opened last, your account, and Lock,
+Sleep, Hibernate, Shut down and Restart. Typing searches. Search is a bar in the
+middle of the screen that grows with what it finds, with a history of its own.
+
+**Its own Alt+Tab**, in **Settings, General**: live windows glide past, and the
+chosen one is large in the middle. Over a fullscreen game Windows' own opens.
+
 Right-click PixelPerch's tray icon to switch between the Windows taskbar
 and PixelPerch's dock.
 
@@ -376,7 +388,7 @@ the Store has a folder of its own, which **Settings, Data & about** opens.
 | Clipboard history (at most 200 items; pictures at most 200 MB) | `clipboard\` |
 | Screenshots, until you delete them | `screenshots\` |
 | Wallpapers you picked, and a copy of your own one | `wallpapers\` |
-| The last things opened from Search | `search.json` |
+| The last things opened from Search | `search.json`, and `dock-search.json` for the dock's own Start and Search |
 | Notes | `notes.json` |
 | Reminders, until a week after their time | `reminders.json` |
 | The links of the calendars you follow, always encrypted (their events are not kept) | `calendars.json` |

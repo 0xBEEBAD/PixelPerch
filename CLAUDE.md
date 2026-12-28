@@ -446,8 +446,7 @@ it.
   #286); dragging tray icons out of "^" (#287, asked again); checks made for one
   player only, such as Spotify (#290); the island on every screen (#291: one, that
   follows the mouse or is chosen); another way of drawing frames (#292); a height
-  per tab (#264); a Settings button in the island (#265); a Start menu of our own
-  (#258, #278); Bluetooth batteries on the dock (#298: Quick Controls has them);
+  per tab (#264); a Settings button in the island (#265); Bluetooth batteries on the dock (#298: Quick Controls has them);
   more kinds of glass (#300: Opacity does it); a closed island that makes way for
   the pointer (#303); a text size (#301: Windows' own display scale does it); and
   filters by type in Search (#306: equally good matches already put apps first).
@@ -457,7 +456,7 @@ it.
   for windows (#333), screenshot markup, text recognition and scrolling capture
   (#338, #339), always on top (#340), resizing, renaming and what locks a file
   (#341), plain Print Screen (#337), hiding the dock's battery (#327), tray icons in
-  the island (#327), apps in the island (#323), our own Start menu (#336), any
+  the island (#327), apps in the island (#323), any
   server on the network (#324), a chat of our own in the AI tab (#346, #348), and
   running as administrator (#281: every app opened from the dock would too).
 - **Not planned for now (closed):** calling a tucked dock when another screen lies right
@@ -726,6 +725,27 @@ New in 1.4.1 (2026-12-27):
   *and* get `DROPEFFECT_MOVE`, and the source is told `NONE` (`reported` in
   `drop.rs`): told of a move, Explorer would delete the originals for good.
   `recyclable` refuses drives, shares and what is in the bin already.
+- **Our own Start and Search** (`taskbar/launcher/`, #336, #375; wanted since
+  28 December 2026, declined before): off until chosen in Settings, Taskbar.
+  One window with several pieces of glass (`layout::Part`, `render/panes.rs`),
+  which the compositor springs; `arrange` says which show and where,
+  `host.rs` puts them there and draws only those that are marked. Search on the
+  dock is a bar in the middle of the screen; behind both is a second
+  `SearchPanel` (`Place::Dock`) with a history of its own, `dock-search.json`.
+  They move even with Windows' animations off, as the island and the dock's
+  icons do. The live parts of a Microsoft account (its storage, what is
+  subscribed) can't be read: those lines are links.
+- **Power in Start** (`launcher/power.rs`): newer laptops have no call for
+  sleep, so the PC is locked and its screen turned off. In tests `run` panics:
+  never let one turn off the PC.
+- **The Windows key by itself** (`numkeys.rs`): its letting go is taken, and
+  sent again after a key without meaning, or Windows' Start opens too. Keys
+  other programs send go to Windows' Start.
+- **Our own Alt+Tab** (`switcher/`): off until chosen in Settings, General. Its
+  hook takes Tab while Alt is held; a window that fills the screen, and one run
+  as administrator, get Windows' own. The live pictures are Windows' (DWM
+  thumbnails), so the row's places are worked out here for each frame
+  (`carousel.rs`), not by the compositor: the cards and pictures would part.
 - **Start** (`winwatch::open_start`): the Windows key, which other Start menus
   wait for (#330); Explorer is asked only with a fullscreen or administrator's
   window in front, which may keep the key (#209).

@@ -1,6 +1,6 @@
 # Privacy
 
-Last changed: 27 December 2026. This is for PixelPerch from the Microsoft Store
+Last changed: 28 December 2026. This is for PixelPerch from the Microsoft Store
 and from GitHub.
 
 **In short:** PixelPerch has no account, no advertising and no tracking. Its
@@ -15,12 +15,14 @@ PC.
 | Your notifications, if Windows gives it access | to show them in the island | not saved |
 | Which app is in front and which run behind it | screen time: names of apps and minutes | 14 days, or up to 2 years if you choose so in Settings, Tabs (on a PC used on less than three days in four weeks: as many days of use), until you delete it |
 | Wi-Fi networks nearby, when you open their list | to show and join them. Windows counts this as your location and asks you first | not saved |
-| What plays on your PC | the music tab | not saved |
+| What plays on your PC | the music tab, and the dock's own Start if you use it | not saved |
+| Your Windows account's name and picture, and the address of a Microsoft account | to show them in the dock's own Start, if you use it | not saved |
+| Your desktop's picture | for the colours of the "Wallpaper" theme, and at the top of the dock's own Start | not saved |
 | Notes and reminders you write | to show them and remind you | until you delete them; reminders until a week after their time |
 | The link of each calendar you follow | to show its events | until you remove it, always encrypted for your Windows account; the events are not saved |
 | Files you put on the shelf | to drag them out again | only where they are, not the files |
 | Screenshots you take, wallpapers you pick | to show and use them | until you delete them |
-| The last things you opened from Search | to offer them again | the last 10 |
+| The last things you opened from Search, and from the dock's own Start and Search if you use them | to offer them again | the last 10 of each |
 | On how many days you opened the island | to ask you once for a star on GitHub, or in the copy from the Microsoft Store for a rating there | the number, the last day, and that it has asked |
 
 All of it is in the app's own data folder on your PC, and so are your settings,
