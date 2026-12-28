@@ -268,6 +268,9 @@ impl Host {
         }
         self.publish_tray_rects_for(Some(i));
         let silent = self.tray.as_ref().is_some_and(|t| t.is_silent(icon.id));
+        if click != TrayClick::Right {
+            super::winwatch::expect_app(super::tray::wide_handle(icon.hwnd));
+        }
         if !post_click(icon, click, cursor()) {
             // Its app is gone without saying so.
             if let Some(t) = &self.tray {

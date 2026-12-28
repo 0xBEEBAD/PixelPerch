@@ -203,8 +203,31 @@ fn parked_at(left: i32, top: i32) -> bool {
 const GIVEN_BACK_MS: u64 = 2000;
 
 thread_local! {
-    /// The window last brought forward past Start or Search, and when.
-    static PAST_PANEL: Cell<Option<(isize, u64)>> = const { Cell::new(None) };
+    /// The app last chosen past Start or Search.
+    static PAST_PANEL: Cell<Option<Past>> = const { Cell::new(None) };
+}
+
+/// An app that is to come in front of the fullscreen one behind Start.
+#[derive(Clone, Copy)]
+struct Past {
+    /// Its window; from its tray icon, it isn't known before it comes.
+    window: Option<isize>,
+    pid: u32,
+    /// When it was chosen, or its window came.
+    at: u64,
+}
+
+fn pid_of(h: isize) -> u32 {
+    let mut p = 0u32;
+    unsafe { GetWindowThreadProcessId(HWND(h as *mut _), Some(&mut p)) };
+    p
+}
+
+/// The tray icon of `h`'s app is about to be clicked: the window it opens is
+/// kept in front like one chosen on the dock (#304).
+pub fn expect_app(h: isize) {
+    let past = shell_panel_in_front().is_some();
+    PAST_PANEL.set(past.then(|| Past { window: None, pid: pid_of(h), at: crate::clipboard::panel::tick_ms() }).filter(|p| p.pid != 0));
 }
 
 /// Brings a window forward, restoring it if minimised or left off-screen. The dock just took
@@ -212,36 +235,38 @@ thread_local! {
 pub fn activate(h: isize) {
     let past = shell_panel_in_front().is_some();
     bring_forward(h);
-    PAST_PANEL.set(past.then(|| (h, crate::clipboard::panel::tick_ms())));
+    PAST_PANEL.set(past.then(|| Past { window: Some(h), pid: pid_of(h), at: crate::clipboard::panel::tick_ms() }));
 }
 
 /// Window `front` has come to the front. As Start closes, Windows gives the
 /// front back to the fullscreen app from before, over the app the user has
 /// just chosen on the dock (#304): that one comes forward again, once.
 pub fn on_front(front: isize) {
-    let Some((wanted, at)) = PAST_PANEL.get() else { return };
+    let Some(past) = PAST_PANEL.get() else { return };
     let hwnd = HWND(front as *mut _);
     // News of a window that isn't in front any more says nothing.
     if unsafe { GetForegroundWindow() } != hwnd {
         return;
     }
-    let pid = |h: HWND| {
-        let mut p = 0u32;
-        unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
-        p
-    };
-    let same_app = front == wanted || pid(hwnd) == pid(HWND(wanted as *mut _));
-    let since = crate::clipboard::panel::tick_ms().saturating_sub(at);
+    let now = crate::clipboard::panel::tick_ms();
+    let same_app = past.window == Some(front) || pid_of(front) == past.pid;
+    let since = now.saturating_sub(past.at);
+    if same_app && past.window.is_none() && since <= GIVEN_BACK_MS {
+        PAST_PANEL.set(Some(Past { window: Some(front), at: now, ..past }));
+        return;
+    }
     // With the taskbar tucked away a maximised window is as large as the
     // screen too, but it is no fullscreen app.
     let fullscreen = !unsafe { IsZoomed(hwnd) }.as_bool() && crate::monitors::fills_its_screen(hwnd);
-    match given_back(since, same_app, fullscreen, user_is_pressing()) {
+    match given_back(since, same_app || past.window.is_none(), fullscreen, user_is_pressing()) {
         GivenBack::Wait => {}
         GivenBack::Over => PAST_PANEL.set(None),
         GivenBack::Again => {
             PAST_PANEL.set(None);
             crate::log::debug("taskbar: the fullscreen app was given the front back; again");
-            bring_forward(wanted);
+            if let Some(wanted) = past.window {
+                bring_forward(wanted);
+            }
         }
     }
 }
@@ -468,10 +493,20 @@ pub fn program_of(h: isize) -> Option<String> {
 
 /// Whether a window is of a program run as administrator: Windows takes no
 /// messages for it from an ordinary program, not even one to close (#281).
+/// So that is what is asked, too: some such programs may be ended by anybody.
 pub fn is_administrators(h: isize) -> bool {
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(HWND(h as *mut _), Some(&mut pid)) };
-    pid != 0 && crate::taskmgr::sys::needs_admin(pid)
+    let pid = pid_of(h);
+    pid != 0 && (crate::taskmgr::sys::needs_admin(pid) || refuses_messages(h))
+}
+
+/// Whether Windows keeps our messages from window `h`: tried with one of a
+/// name of our own, which means nothing to anybody.
+fn refuses_messages(h: isize) -> bool {
+    use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
+    static ASK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let msg = *ASK.get_or_init(|| unsafe { RegisterWindowMessageW(w!("PixelPerchMayI")) });
+    let sent = unsafe { PostMessageW(Some(HWND(h as *mut _)), msg, WPARAM(0), LPARAM(0)) };
+    msg != 0 && sent.is_err_and(|e| e.code() == ERROR_ACCESS_DENIED.to_hresult())
 }
 
 /// Moves Search, when it is in front, to `spot` (its new top-left, physical
@@ -613,6 +648,30 @@ mod tests {
         // The user clicked the game or pressed Alt+Tab; or it is long ago.
         assert_eq!(given_back(1000, false, true, true), GivenBack::Over);
         assert_eq!(given_back(GIVEN_BACK_MS + 1, false, true, false), GivenBack::Over);
+    }
+
+    #[test]
+    fn a_window_of_our_own_takes_messages() {
+        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP};
+        let h = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WS_POPUP, 0, 0, 10, 10, None, None, None, None) }.unwrap();
+        assert!(!refuses_messages(h.0 as isize) && !is_administrators(h.0 as isize));
+        let _ = unsafe { DestroyWindow(h) };
+        // One that is gone refuses nothing.
+        assert!(!refuses_messages(h.0 as isize));
+    }
+
+    /// Prints which programs' windows take no messages from us.
+    #[test]
+    #[ignore = "asks this PC's windows"]
+    fn live_who_refuses_messages() {
+        unsafe extern "system" fn each(h: HWND, _: LPARAM) -> BOOL {
+            let h = h.0 as isize;
+            if refuses_messages(h) {
+                println!("{:?}: may be ended {}", program_of(h), !crate::taskmgr::sys::needs_admin(pid_of(h)));
+            }
+            BOOL(1)
+        }
+        let _ = unsafe { EnumWindows(Some(each), LPARAM(0)) };
     }
 
     #[test]
