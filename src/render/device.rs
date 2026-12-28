@@ -78,6 +78,21 @@ impl RenderDevice {
         }
     }
 
+    /// The same device with surfaces of its own. Windows puts surfaces together
+    /// on large pictures, and one small surface that stays keeps all of its
+    /// picture: what comes and goes is apart from the dock and the island, and
+    /// takes its pictures with it.
+    pub fn apart(&self) -> Self {
+        let own = self.compositor.cast::<ICompositorInterop>().and_then(|c| unsafe { c.CreateGraphicsDevice(&self.d2d) });
+        match own {
+            Ok(graphics) => Self { graphics, ..self.clone() },
+            Err(e) => {
+                crate::log::debug(&format!("no surfaces apart: {e}"));
+                self.clone()
+            }
+        }
+    }
+
     /// Nothing will be drawn for a while: hands back the memory that Direct2D,
     /// the graphics driver and the heaps keep for the next time. Drawing
     /// simply takes it again.
@@ -88,6 +103,8 @@ impl RenderDevice {
             let _ = self.graphics.Trim();
             // What was let go of only goes once the driver has been told.
             if let Ok(c) = self.d3d.GetImmediateContext() {
+                // Windows asks for it first, or what was drawn with last stays.
+                c.ClearState();
                 c.Flush();
             }
             if let Ok(d) = self.d3d.cast::<IDXGIDevice3>() {

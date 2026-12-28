@@ -301,18 +301,14 @@ fn new_apps_stand_under_the_pins_and_on_top_of_all_apps() {
 }
 
 #[test]
-fn closed_for_a_while_it_keeps_only_what_the_next_opening_shows() {
+fn closed_for_a_while_it_keeps_its_icons() {
     let _queue = crate::ui_thread().unwrap();
     let dev = RenderDevice::new().unwrap();
     let mut l = sample(What::Start);
     let dot = || crate::render::image::upload_pbgra(&dev, 1, 1, &[0, 0, 255, 255]).unwrap();
     l.search.filled(Vec::new(), PROGRAMS[..2].iter().map(|p| (p.1.to_string(), dot())).collect(), &[]);
-    l.pins = vec![PROGRAMS[0].1.to_string()];
-    l.dock = l.pins.clone();
-    let has = |l: &mut Launcher, k: usize| l.search.picture(PROGRAMS[k].1).is_some();
-    assert!(has(&mut l, 0) && has(&mut l, 1));
     l.slim();
-    assert!(has(&mut l, 0) && !has(&mut l, 1), "the rest is read again when it is needed");
+    assert!((0..2).all(|k| l.search.picture(PROGRAMS[k].1).is_some()), "reading them again is work");
 }
 
 /// Halfway in: run with NP_SHOTS set to look at it.
@@ -635,14 +631,16 @@ fn live_start_opens() {
 }
 
 /// What each thing done in the real Start, with this PC's apps, leaves in
-/// memory. Prints sizes only. It shows Start for half a minute. Run:
+/// memory. Prints sizes only. Start is hidden as soon as it is open, but takes
+/// the keyboard for a moment. NP_HELPER: a built pixelperch.exe, to read the
+/// icons as the app does. Run:
 /// cargo test live_memory_step -- --ignored --nocapture
 #[test]
-#[ignore = "shows Start on screen for a while"]
+#[ignore = "measures, for half a minute"]
 fn live_memory_step_by_step() {
     use crate::render::device::tests::{graphics_mb, memory};
     use crate::taskbar::{HOST, enter, sync};
-    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostMessageW};
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetForegroundWindow, MSG, PM_REMOVE, PeekMessageW, PostMessageW, SW_HIDE, SetForegroundWindow, ShowWindow, WM_CLOSE};
     let _queue = crate::ui_thread().unwrap();
     let dev = RenderDevice::new().unwrap();
     let (tx, rx) = EventSender::new(HWND::default());
@@ -658,6 +656,10 @@ fn live_memory_step_by_step() {
         let mut m = MSG::default();
         while Instant::now() < until {
             while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                // The keyboard goes back to whoever had it: it stays open.
+                if m.message == WM_CLOSE {
+                    continue;
+                }
                 unsafe { DispatchMessageW(&m) };
             }
             for e in rx.try_iter() {
@@ -679,7 +681,15 @@ fn live_memory_step_by_step() {
             let _ = unsafe { PostMessageW(Some(w), WM_APP_FRAME, WPARAM(0), LPARAM(0)) };
         }
     };
-    let open = |what: What| enter(|slot| slot.as_mut().unwrap().toggle_launcher(0, what));
+    // Out of the way at once: whoever uses this PC isn't held up.
+    let open = |what: What| unsafe {
+        let front = GetForegroundWindow();
+        enter(|slot| slot.as_mut().unwrap().toggle_launcher(0, what));
+        if let Some(w) = HOST.with_borrow(|h| h.as_ref().and_then(|h| h.launcher_hwnd())) {
+            let _ = ShowWindow(w, SW_HIDE);
+        }
+        let _ = SetForegroundWindow(front);
+    };
     let close = || enter(|slot| slot.as_mut().unwrap().leave_launcher(true));
     let rest = || {
         for _ in 0..crate::render::device::RESTS {
@@ -746,57 +756,6 @@ fn live_memory_step_by_step() {
     dev.rest();
     pump(300);
     say("the dock gone too");
-    drop(dev);
-    pump(600);
-    println!("the graphics device closed: {}", memory());
-}
-
-/// EXPERIMENT: what many small things take.
-#[test]
-#[ignore = "measures"]
-fn live_small_things() {
-    use crate::render::device::tests::{graphics_mb, memory};
-    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
-    let _queue = crate::ui_thread().unwrap();
-    let dev = RenderDevice::new().unwrap();
-    let (text, theme) = (crate::ui::painter::TextCache::default(), crate::config::Theme::default());
-    let surface = dev.create_surface(1200.0, 900.0).unwrap();
-    let pump = || {
-        let mut m = MSG::default();
-        for _ in 0..20 {
-            while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
-                unsafe { DispatchMessageW(&m) };
-            }
-            std::thread::sleep(std::time::Duration::from_millis(4));
-        }
-    };
-    let draw = |f: &dyn Fn(&mut crate::ui::painter::Painter)| {
-        crate::ui::painter::draw_on(&surface, &dev.dwrite, &text, &theme, 1.0, f).unwrap();
-        pump();
-    };
-    let at = |i: usize| RectF { x: (i % 20) as f32 * 50.0, y: (i / 20 % 15) as f32 * 50.0, w: 40.0, h: 40.0 };
-    let say = |s: &str| println!("{s:<26} graphics {:>6.1}, {}", graphics_mb(&dev), memory());
-    draw(&|p| p.round_rect(at(0), 4.0, Rgba(1, 2, 3, 255)));
-    say("at first");
-    let icons: Vec<_> = (0..220u32).map(|k| crate::render::image::upload_pbgra(&dev, 64, 64, &[k as u8, 9, 9, 255].repeat(64 * 64)).unwrap()).collect();
-    draw(&|p| icons.iter().enumerate().for_each(|(i, b)| p.quick_image(b, at(i))));
-    say("220 icons");
-    for n in 1..=2u8 {
-        draw(&|p| (0..200).for_each(|i| p.blend_rect(at(i), 8.0, Rgba(i as u8, 90 * n, 9, 200), Rgba(i as u8, 90 * n, 9, 30))));
-        say(&format!("{} gradients", 200 * n as usize));
-    }
-    draw(&|p| (0..200).for_each(|i| p.glow(at(i).x, at(i).y, 30.0, Rgba(i as u8, 9, 99, 200))));
-    say("200 glows");
-    for size in [11.0f32, 12.0, 13.0, 14.5, 16.0, 20.0, 28.0] {
-        draw(&|p| (0..100).for_each(|i| p.text("The quick brown fox jumps 0123", RectF { w: 200.0, ..at(i * 3) }, &crate::ui::painter::TextStyle { size, ..Default::default() })));
-    }
-    say("text in 7 sizes");
-    drop(icons);
-    pump();
-    dev.rest();
-    pump();
-    dev.rest();
-    say("icons gone, rested");
 }
 
 /// How long a frame of "All apps" takes to draw while it scrolls, on a
@@ -848,6 +807,24 @@ fn live_a_scrolled_frame_is_quick() {
     l.search.typed("app");
     l.show_typed();
     measure(&mut l, "results", &|_, _| {});
+}
+
+#[test]
+fn a_list_that_glides_stops_at_whole_pixels_only() {
+    let mut l = sample(What::Start);
+    l.scale = 1.5;
+    l.animate = true;
+    l.go(View::Apps);
+    l.lines_h = 3000.0;
+    l.glide.jump(0.0);
+    l.glide.shift(500.0, 2000.0);
+    for _ in 0..40 {
+        l.last_frame = Some(Instant::now() - std::time::Duration::from_millis(7));
+        l.on_frame();
+        let px = l.scroll * 1.5;
+        assert!((px - px.round()).abs() < 1e-2, "{px}");
+    }
+    assert!(l.scroll > 100.0);
 }
 
 #[test]

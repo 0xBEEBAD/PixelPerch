@@ -126,7 +126,8 @@ impl Host {
             What::Start => start_rect(anchor, size, monitor.rect, s, side),
             What::Search => spot_rect(size, monitor.rect, s),
         };
-        match Flyout::pieces(&self.dev, &self.theme, kind_of(what), rect, anchor, s, size, PARTS) {
+        let dev = self.launcher_dev.get_or_insert_with(|| self.dev.apart());
+        match Flyout::pieces(dev, &self.theme, kind_of(what), rect, anchor, s, size, PARTS) {
             Ok(f) => {
                 let hwnd = f.hwnd;
                 l.opened(size, s, side == Side::Top);
@@ -169,6 +170,7 @@ impl Host {
         l.forget_absent(&wanted);
         let what = l.what();
         let Some(panes) = f.flyout.glass() else { return };
+        let dev = self.launcher_dev.as_ref().unwrap_or(&self.dev);
         let mut failed = None;
         for part in Part::ALL {
             let i = part.index();
@@ -178,7 +180,7 @@ impl Host {
                     // Whole pixels, or the words in it blur.
                     let px = RectF { x: (shown.x * s).round(), y: (shown.y * s).round(), w: (shown.w * s).round(), h: (shown.h * s).round() };
                     let new = !panes.is_here(i);
-                    let placed = panes.place(i, &self.dev, px, radius * s);
+                    let placed = panes.place(i, dev, px, radius * s);
                     if new || matches!(placed, Ok(true)) {
                         l.mark(part);
                     }
@@ -355,6 +357,7 @@ impl Host {
         if let Some(l) = &mut self.launcher {
             l.slim();
         }
+        self.launcher_dev = None;
         self.dev.rest();
         self.rests_left -= 1;
         self.rest_in(NEXT_REST_MS);

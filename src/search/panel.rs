@@ -402,13 +402,9 @@ impl SearchPanel {
         }
     }
 
-    /// Lets go of all pictures but these: the rest come again when asked for.
-    pub fn keep_pictures(&mut self, of: impl Fn(&str) -> bool) {
-        let recent: HashSet<String> = self.recent.list().iter().filter_map(|f| icon_of(&f.target)).collect();
-        let keep = |k: &String| of(k) || recent.contains(k);
-        self.icons.retain(|k, _| keep(k));
-        self.sheets.tidy();
-        self.icons_asked.retain(|k| keep(k));
+    /// How far the list is scrolled.
+    pub fn scrolled(&self) -> f32 {
+        self.scroll
     }
 
     /// Asks which apps came lately (`News::Added`).

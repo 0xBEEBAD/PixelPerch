@@ -46,7 +46,7 @@ use crate::render::device::RenderDevice;
 use crate::music::{MediaSnapshot, MusicAction};
 use crate::search::panel::{Only, SearchAction, SearchPanel, open_app};
 use crate::search::{AppItem, Found, News, Target};
-use crate::ui::glide::{Frames, Glide};
+use crate::ui::glide::{Frames, Glide, on_pixel};
 use crate::ui::hit::{Action, HitRegion, hit_test};
 use crate::ui::scroll::ScrollInfo;
 
@@ -514,11 +514,9 @@ impl Launcher {
         self.art = None;
     }
 
-    /// It has been closed for a while: only what the next opening shows at
-    /// once stays.
+    /// It has been closed for a while. The icons stay: together they are small,
+    /// and reading them again is work.
     pub fn slim(&mut self) {
-        let shown: Vec<String> = self.pins.iter().chain(&self.dock).cloned().chain(self.new_entries()).chain(draw::FOLDERS.map(String::from)).collect();
-        self.search.keep_pictures(|k| shown.iter().any(|s| s == k));
         self.grown = Vec::new();
         self.spots = HashMap::new();
     }
@@ -1125,7 +1123,12 @@ impl Launcher {
         }
     }
 
+    fn scroll_now(&self) -> f32 {
+        if self.is_listing() { self.search.scrolled() } else { self.scroll }
+    }
+
     fn set_scroll(&mut self, at: f32) {
+        let at = on_pixel(at, self.scale);
         if self.is_listing() {
             self.search.set_scroll(at);
         } else {
@@ -1373,9 +1376,13 @@ impl Launcher {
         let dt = self.last_frame.map_or(0.016, |t| now.duration_since(t).as_secs_f32()).min(0.1);
         self.last_frame = Some(now);
         if self.glide.moving() {
+            let was = self.scroll_now();
             let at = self.glide.step(dt);
             self.set_scroll(at);
-            self.mark(Part::Main);
+            // Less than a pixel further nothing looks different.
+            if self.scroll_now() != was {
+                self.mark(Part::Main);
+            }
         }
         if self.came.elapsed().as_secs_f32() < draw::ENTRANCE_S * self.pace + 0.1 {
             self.mark(Part::Main);

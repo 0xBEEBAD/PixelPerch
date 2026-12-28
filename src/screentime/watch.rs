@@ -18,7 +18,7 @@ use super::{App, Icon, Log, News, RECENT, too_old};
 use crate::calendar::dates::Day;
 use crate::config::KeepTime;
 use crate::events::{AppEvent, EventSender};
-use crate::taskbar::icons::icon_pixels;
+use crate::taskbar::icon_helper::icon_pixels_aside;
 use crate::taskbar::winwatch::{class_of, process_of};
 use crate::taskmgr::calc::display_fallback;
 use crate::taskmgr::sys::{ProcReader, exe_path, file_description};
@@ -361,7 +361,7 @@ pub fn read_icons(apps: Vec<(String, String)>, tx: EventSender) {
                 tx.send(AppEvent::ScreenTime(News::Icons(std::mem::take(&mut icons))));
                 sent = Instant::now();
             }
-            if let Ok((w, h, pixels)) = icon_pixels(&exe, ICON_PX) {
+            if let Some((w, h, pixels)) = icon_pixels_aside(&exe, ICON_PX) {
                 icons.push(Icon { name, size: (w, h), pixels });
             }
         }

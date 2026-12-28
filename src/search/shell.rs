@@ -14,7 +14,8 @@ use super::running::{app_keys, open_windows, windows_of};
 use super::{AppItem, News, Tell};
 use crate::events::EventSender;
 use crate::log;
-use crate::taskbar::icons::{icon_pixels, shell_name};
+use crate::taskbar::icon_helper::icon_pixels_aside;
+use crate::taskbar::icons::shell_name;
 use crate::taskbar::pins::valid_app_id;
 use crate::taskbar::winwatch::enum_tasks;
 
@@ -91,7 +92,7 @@ fn run(asked: &Receiver<Ask>, tx: &EventSender, tell: Tell) {
             Ask::Added(of) => tx.send(tell(News::Added(crate::taskbar::launcher::added::read(&of)))),
             // Without an icon the row keeps its plain glyph.
             Ask::Icon { of, px } => {
-                if let Ok((w, h, pixels)) = icon_pixels(&of, px) {
+                if let Some((w, h, pixels)) = icon_pixels_aside(&of, px) {
                     tx.send(tell(News::Icon { of, size: (w, h), pixels }));
                 }
             }

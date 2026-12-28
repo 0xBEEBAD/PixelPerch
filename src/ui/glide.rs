@@ -48,6 +48,14 @@ pub enum Request {
     Stop,
 }
 
+/// `at` (DIP) on a whole pixel of a screen with `scale` pixels in a DIP. A
+/// text that glides is drawn there: for each fraction of a pixel Windows
+/// draws all its letters anew, and keeps them. A few turns of the wheel took
+/// 50 MB.
+pub fn on_pixel(at: f32, scale: f32) -> f32 {
+    if scale > 0.0 { (at * scale).round() / scale } else { at }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Glide {
     /// Where it is going, and where it is now (DIP along the scroll axis).
@@ -209,6 +217,20 @@ mod tests {
     /// Runs it for `secs` at `fps`; the positions it passes.
     fn run(g: &mut Glide, secs: f32, fps: f32) -> Vec<f32> {
         (0..(secs * fps) as usize).map(|_| g.step(1.0 / fps)).collect()
+    }
+
+    #[test]
+    fn what_glides_is_drawn_on_whole_pixels() {
+        let mut g = Glide::default();
+        g.wheel(-120, 90.0, 1000.0);
+        let mut drawn = Vec::new();
+        while g.moving() {
+            drawn.push(on_pixel(g.step(1.0 / 144.0), 1.5));
+        }
+        assert!(drawn.len() > 10);
+        assert!(drawn.iter().all(|y| ((y * 1.5) - (y * 1.5).round()).abs() < 1e-3), "{drawn:?}");
+        assert_eq!(*drawn.last().unwrap(), 90.0);
+        assert_eq!((on_pixel(10.3, 1.0), on_pixel(10.3, 0.0)), (10.0, 10.3));
     }
 
     #[test]

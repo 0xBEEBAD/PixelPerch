@@ -89,6 +89,10 @@ impl Sheets {
         let (x, y) = (bit % ACROSS * step, bit / ACROSS * step);
         let to = D2D_RECT_U { left: x, top: y, right: x + step, bottom: y + step };
         unsafe { sheet.bitmap.CopyFromMemory(Some(&to), framed(px, w, h, step).as_ptr().cast(), step * 4)? };
+        // Passed on at once: until then the driver keeps a buffer for each.
+        if let Ok(c) = unsafe { dev.d3d.GetImmediateContext() } {
+            unsafe { c.Flush() };
+        }
         sheet.places.set(sheet.places.get() | 1 << bit);
         let at = RectF { x: (x + EDGE) as f32, y: (y + EDGE) as f32, w: w as f32, h: h as f32 };
         Ok(Picture { on: sheet.bitmap.clone(), at: Some(at), _place: Some(Rc::new(Taken { places: sheet.places.clone(), bit })) })

@@ -34,7 +34,7 @@ use windows::core::{PCWSTR, Result, w};
 use self::carousel::{Row, Spot, card_size, distance, picture, spot};
 use self::face::{Face, Look, Tools, near};
 use self::keys::{Keys, Says};
-use crate::config::{Config, Opens, Rgba, Theme};
+use crate::config::{Config, Opens, Theme};
 use crate::events::{WM_APP_FRAME, WM_APP_SWITCH};
 use crate::layout::RectF;
 use crate::log;
@@ -43,6 +43,7 @@ use crate::render::device::{NEXT_REST_MS, RESTS, RenderDevice};
 use crate::render::image::upload_pbgra;
 use crate::render::cards::Cards;
 use crate::taskbar::launcher::scenery::shade_of;
+use crate::taskbar::icon_helper::icon_pixels_aside;
 use crate::taskbar::peek::{Thumb, fitted};
 use crate::taskbar::{icons, pins, winwatch};
 use crate::ui::glide::Frames;
@@ -100,6 +101,8 @@ struct Show {
     /// Dropped before the window they are on.
     items: Vec<Item>,
     cards: Cards,
+    /// With surfaces of its own: they go with it.
+    dev: RenderDevice,
     monitor: MonitorInfo,
     frames: Option<Frames>,
     last_frame: Instant,
@@ -417,7 +420,7 @@ impl Switcher {
                 let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             }
             for source in missing {
-                let read = icons::icon_pixels(&source, ICON_PX).ok();
+                let read = icon_pixels_aside(&source, ICON_PX);
                 if tx.send((source, read)).is_err() {
                     return;
                 }
@@ -468,7 +471,8 @@ impl Switcher {
         if home.is_some() {
             return;
         }
-        let tools = Tools { dev: &self.dev, text: &self.text, theme: &self.theme, scale: s.monitor.scale };
+        let dev = s.dev.clone();
+        let tools = Tools { dev: &dev, text: &self.text, theme: &self.theme, scale: s.monitor.scale };
         if let Err(e) = s.place_cards(&tools, &spots, &self.icons, still) {
             log::debug(&format!("alt+tab draw failed: {e}"));
         }
@@ -567,7 +571,8 @@ impl Show {
         let r = monitor.rect;
         let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP;
         let hwnd = unsafe { CreateWindowExW(ex, CLASS, w!("PixelPerch Alt+Tab"), WS_POPUP, r.left, r.top, r.width(), r.height(), None, None, Some(GetModuleHandleW(None)?.into()), None)? };
-        let cards = match Cards::new(dev, hwnd, theme) {
+        let dev = dev.apart();
+        let cards = match Cards::new(&dev, hwnd, theme) {
             Ok(c) => c,
             Err(e) => {
                 unsafe {
@@ -586,7 +591,7 @@ impl Show {
             })
             .collect();
         let now = Instant::now();
-        Ok(Show { hwnd, items, cards, monitor, frames: None, last_frame: now, since: now, home: None })
+        Ok(Show { hwnd, items, cards, dev, monitor, frames: None, last_frame: now, since: now, home: None })
     }
 
     fn screen(&self) -> (f32, f32) {
@@ -657,6 +662,7 @@ impl Show {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Rgba;
 
     /// Run with NP_SHOTS set to look at it.
     #[test]

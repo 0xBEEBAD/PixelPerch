@@ -14,7 +14,8 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
 use crate::events::{AppEvent, EventSender};
 use crate::log;
-use crate::taskbar::icons::{icon_pixels, thumbnail_pixels};
+use crate::taskbar::icon_helper::icon_pixels_aside;
+use crate::taskbar::icons::thumbnail_pixels;
 
 pub const MOST: usize = 60;
 /// Pictures are kept at this size (px) and drawn smaller.
@@ -99,9 +100,9 @@ fn look(all: Vec<String>, bare: Vec<String>, wait: Duration, tx: EventSender) {
         let looked = all.into_iter().map(|p| (is_there(&p), p)).map(|(there, p)| (p, there)).collect();
         tx.send(AppEvent::Shelf(News::Looked(looked)));
         for of in bare {
-            match thumbnail_pixels(&of, PICTURE_PX).or_else(|_| icon_pixels(&of, PICTURE_PX)) {
-                Ok((w, h, pixels)) => tx.send(AppEvent::Shelf(News::Picture { of, size: (w, h), pixels })),
-                Err(e) => log::debug(&format!("shelf: no picture: {e}")),
+            match thumbnail_pixels(&of, PICTURE_PX).ok().or_else(|| icon_pixels_aside(&of, PICTURE_PX)) {
+                Some((w, h, pixels)) => tx.send(AppEvent::Shelf(News::Picture { of, size: (w, h), pixels })),
+                None => log::debug("shelf: no picture"),
             }
         }
     });

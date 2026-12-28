@@ -1481,7 +1481,7 @@ impl App {
             return;
         }
         self.glide_drawn = at;
-        self.panels[self.active].set_scroll(at);
+        self.panels[self.active].set_scroll(crate::ui::glide::on_pixel(at, self.monitor.scale));
         self.redraw();
         match &self.frames {
             Some(f) if self.glide.moving() => f.done(),
@@ -1505,7 +1505,7 @@ impl App {
     /// The thumb follows the pointer, and so does the tab.
     fn drag_bar(&mut self, x: f32, y: f32) {
         let (Some(info), Some(into)) = (self.scroll, self.bar_drag) else { return };
-        let to = info.offset_for(info.along(x, y) - into);
+        let to = crate::ui::glide::on_pixel(info.offset_for(info.along(x, y) - into), self.monitor.scale);
         self.panels[self.active].set_scroll(to);
         self.glide.jump(to);
         self.redraw();

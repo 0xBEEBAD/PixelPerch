@@ -86,6 +86,11 @@ fn run() -> Result<()> {
         taskbar::watchdog::run(pid);
         return Ok(());
     }
+    // `pixelperch.exe --icons` reads icons for the app that started it.
+    if taskbar::icon_helper::is_helper(&args) {
+        taskbar::icon_helper::run();
+        return Ok(());
+    }
     // The words' language, for the setup window too.
     i18n::apply(&app::load_startup_config().0.general.language);
     // Installing, updating, removing.

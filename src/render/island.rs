@@ -739,7 +739,6 @@ mod tests {
     #[ignore = "measures memory, for a minute"]
     fn live_memory_of_scrolling() {
         use crate::render::device::tests::{graphics_mb, memory};
-        let how = std::env::var("NP_HOW").unwrap_or_default();
         use crate::ui::painter::{TextCache, TextStyle, draw_on};
         println!("at first: {}", memory());
         let (stage, mut v) = Stage::new();
@@ -761,12 +760,6 @@ mod tests {
                     }
                 })
                 .unwrap();
-                if how.contains("flush") {
-                    unsafe { stage.dev.d3d.GetImmediateContext().unwrap().Flush() };
-                }
-                if how.contains("clear") && f % 60 == 0 {
-                    unsafe { stage.dev.d2d.ClearResources(0) };
-                }
                 wait(4);
             }
         };

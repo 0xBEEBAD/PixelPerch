@@ -13,7 +13,7 @@ use crate::events::{AppEvent, EventSender};
 use crate::log;
 use crate::render::device::RenderDevice;
 use crate::render::image::upload_pbgra;
-use crate::taskbar::icons::icon_pixels;
+use crate::taskbar::icon_helper::icon_pixels_aside;
 use crate::taskbar::pins::valid_app_id;
 
 /// Pictures are read at this size (px) and drawn smaller.
@@ -48,7 +48,7 @@ pub fn start(tx: EventSender) {
         }
         while let Ok(aumid) = asked.recv() {
             let Some(source) = icon_source(&aumid) else { continue };
-            if let Ok((w, h, pixels)) = icon_pixels(&source, PX) {
+            if let Some((w, h, pixels)) = icon_pixels_aside(&source, PX) {
                 tx.send(AppEvent::AppIcon { aumid, size: (w, h), pixels });
             }
         }

@@ -37,6 +37,7 @@ use crate::i18n::Lang;
 use crate::layout::RectF;
 use crate::render::sheet::Picture;
 use crate::ui::blends::Blends;
+use crate::ui::glide::on_pixel;
 use crate::ui::hover::Shape;
 
 /// Drawings are this many units wide and high.
@@ -401,7 +402,9 @@ impl Painter<'_> {
         unsafe {
             let mut was = Matrix3x2::default();
             self.ctx.GetTransform(&mut was);
-            let own = Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: by.0, m32: by.1 };
+            // Letters on their way would be drawn anew for each part of a pixel.
+            let whole = |v: f32| on_pixel(v, was.m22);
+            let own = Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: whole(by.0), m32: whole(by.1) };
             self.ctx.SetTransform(&(own * was));
             f(self);
             self.ctx.SetTransform(&was);

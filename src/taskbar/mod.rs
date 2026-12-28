@@ -26,6 +26,7 @@ pub mod explorer;
 pub mod flyout;
 pub mod geometry;
 pub mod hide;
+pub mod icon_helper;
 pub mod icons;
 pub mod jumplist;
 pub mod launcher;
@@ -395,6 +396,8 @@ struct Host {
     whole: Config,
     /// Our own Start and Search, from their first opening on.
     launcher: Option<Box<launcher::Launcher>>,
+    /// What Start and Search are drawn on, while they were open lately.
+    launcher_dev: Option<RenderDevice>,
     /// The window that had the keyboard before they opened.
     before_launcher: Option<isize>,
     /// How often its memory is still to be given back (`RenderDevice::rest`).
@@ -749,6 +752,7 @@ impl Host {
             handoff: shortcuts::FocusHandoff::default(),
             whole: cfg.clone(),
             launcher: None,
+            launcher_dev: None,
             before_launcher: None,
             rests_left: 0,
         };
