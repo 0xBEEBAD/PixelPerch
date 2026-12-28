@@ -1073,6 +1073,7 @@ impl Host {
 
     /// Puts `open` up in place of any flyout showing (which fades away).
     pub(super) fn replace_flyout(&mut self, open: OpenFlyout) {
+        self.launcher_closes();
         if let Some(old) = self.flyout.replace(open) {
             self.tip.hide();
             self.fade(old.flyout);
@@ -1082,6 +1083,7 @@ impl Host {
     /// Closes the flyout, remembering it so a click on its button right
     /// after doesn't reopen it.
     pub(super) fn close_flyout(&mut self) {
+        self.launcher_closes();
         if let Some(f) = self.flyout.take() {
             let was_tray = f.is_overflow();
             let bar = f.bar;

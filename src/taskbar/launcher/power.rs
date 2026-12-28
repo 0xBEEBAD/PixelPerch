@@ -127,7 +127,10 @@ mod really {
     }
 
     fn leave(how: EXIT_WINDOWS_FLAGS) -> Result<()> {
-        may_shut_down()?;
+        // Signing out needs no permission.
+        if how != EWX_LOGOFF {
+            may_shut_down()?;
+        }
         unsafe { ExitWindowsEx(how, SHTDN_REASON_FLAG_PLANNED) }
     }
 

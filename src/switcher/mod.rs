@@ -170,6 +170,13 @@ pub fn sync(cfg: &Config, dev: &RenderDevice) {
 /// Another window came to the front: over one that fills the screen (a game)
 /// Alt+Tab stays Windows'.
 pub fn on_foreground() {
+    // Off, it costs nothing. Busy, the next change says the same.
+    if SWITCHER.with(|s| s.try_borrow().map_or(true, |s| s.is_some())) {
+        allow_here();
+    }
+}
+
+fn allow_here() {
     let front = winwatch::foreground().map(|h| HWND(h as *mut _)).unwrap_or_default();
     keys::allow(!winwatch::is_fullscreen_window(front) && !monitors::game_holds_screen());
 }
@@ -224,6 +231,14 @@ fn faint(c: Rgba, a: f32) -> Rgba {
     Rgba(c.0, c.1, c.2, (a.clamp(0.0, 1.0) * 255.0) as u8)
 }
 
+/// Puts the window in front first: one that is always on top comes before it
+/// in Windows' order. False when it isn't in the list (the desktop).
+fn front_first(list: &mut [(isize, String, String)], front: Option<isize>) -> bool {
+    let Some(i) = front.and_then(|f| list.iter().position(|(h, ..)| *h == f)) else { return false };
+    list[..=i].rotate_right(1);
+    true
+}
+
 fn between(a: RectF, b: RectF, t: f32) -> RectF {
     let m = |a: f32, b: f32| a + (b - a) * t;
     RectF { x: m(a.x, b.x), y: m(a.y, b.y), w: m(a.w, b.w), h: m(a.h, b.h) }
@@ -238,7 +253,7 @@ impl Switcher {
         .map_err(|e| e.to_string())?;
         let mut s = Switcher { keys: None, inbox, dev: dev.clone(), theme: cfg.active_theme().clone(), text: TextCache::default(), icons: HashMap::new(), news: channel(), list: Vec::new(), row: Row::default(), show: None };
         s.keys = Some(Keys::start(inbox)?);
-        on_foreground();
+        allow_here();
         Ok(s)
     }
 
@@ -315,8 +330,10 @@ impl Switcher {
             return;
         }
         self.read_icons();
+        let in_list = front_first(&mut self.list, winwatch::foreground());
         self.row = Row::default();
-        self.row.go(by, self.list.len());
+        // From the desktop the first window is the one before.
+        self.row.go(if in_list || by < 0 { by } else { 0 }, self.list.len());
         unsafe {
             SetTimer(Some(self.inbox), TIMER_SHOW, SHOW_AFTER_MS, None);
             SetTimer(Some(self.inbox), TIMER_WATCH, WATCH_MS, None);
@@ -487,6 +504,10 @@ impl Switcher {
 
     /// Everything stays as it was.
     fn leave(&mut self) {
+        // A click has chosen already, and Alt is only now let go.
+        if self.list.is_empty() && self.show.as_ref().is_some_and(|s| s.home.is_some()) {
+            return;
+        }
         self.end();
         self.show = None;
     }
@@ -734,6 +755,17 @@ mod tests {
         assert!(SWITCHER.with(|w| w.borrow().as_ref().unwrap().show.is_none()));
         assert_eq!(winwatch::foreground(), front, "Esc leaves everything as it was");
         SWITCHER.with(|s| *s.borrow_mut() = None);
+    }
+
+    #[test]
+    fn the_window_in_front_comes_first_also_under_one_always_on_top() {
+        let w = |h: isize| (h, String::new(), String::new());
+        let mut list = vec![w(9), w(1), w(2)];
+        assert!(front_first(&mut list, Some(1)));
+        assert_eq!(list.iter().map(|x| x.0).collect::<Vec<_>>(), [1, 9, 2]);
+        assert!(!front_first(&mut list, Some(77)), "the desktop");
+        assert!(!front_first(&mut list, None));
+        assert_eq!(list[0].0, 1);
     }
 
     #[test]

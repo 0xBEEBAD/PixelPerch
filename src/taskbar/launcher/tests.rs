@@ -93,6 +93,8 @@ fn shot_with(name: &str, l: &mut Launcher, ready: impl Fn(&mut Launcher)) {
         }
         for _ in 0..2 {
             ready(l);
+            let shown = l.arrange();
+            l.forget_absent(&shown);
             p.image(&desktop, RectF { x: 0.0, y: 0.0, w: size.0, h: size.1 }, 0.0);
             for (part, (r, radius)) in l.arrange() {
                 let t = p.theme.tint;
@@ -296,12 +298,61 @@ fn a_dragged_pin_changes_places_with_the_others() {
     let a = l.pins[0].clone();
     let r = l.rect_of(&(Part::Main, Action::Start(StartAction::Pin(a.clone())))).unwrap();
     let from = (r.x + 40.0, r.y + 40.0);
-    l.drag = Some(Drag { entry: a.clone(), from, at: from, moving: false });
+    l.drag = Some(Drag { entry: a.clone(), place: Some(0), from, at: from, moving: false });
     assert!(l.on_move((from.0 + 3.0, from.1)).todo.is_none());
     assert_eq!(l.pins[0], a, "a shaky click is no drag");
     l.on_move((from.0 + 210.0, from.1));
     assert_eq!(l.pins[2], a);
     shot("start-drag", &mut l);
+}
+
+#[test]
+fn what_doesnt_show_cant_be_clicked() {
+    let mut l = sample(What::Start);
+    shot("start-absent", &mut l);
+    let recent = l.place_of(Part::Recent).unwrap();
+    let at = (recent.x + 60.0, recent.y + 60.0);
+    assert!(matches!(l.under(at.0, at.1), Some((Part::Recent, _))));
+    l.go(View::Apps);
+    shot("start-absent", &mut l);
+    assert!(!matches!(l.under(at.0, at.1), Some((Part::Recent, _))), "\"All apps\" lies there now");
+    // A menu leaves nothing behind.
+    l.open_card(Card::App { entry: "x".into(), name: "x".into(), cmds: vec![AppCmd::Open], at: (300.0, 300.0) });
+    shot("start-absent", &mut l);
+    l.close_card();
+    shot("start-absent", &mut l);
+    assert!(!matches!(l.under(310.0, 340.0), Some((Part::Menu, _))));
+    // The bar of Search grows over its round buttons.
+    let mut l = sample(What::Search);
+    shot("start-absent", &mut l);
+    let b = l.place_of(Part::Files).unwrap();
+    l.search.typed("cal");
+    l.show_typed();
+    shot("start-absent", &mut l);
+    assert_eq!(l.under(b.x + 10.0, b.y + 10.0).map(|u| u.0), Some(Part::Field));
+}
+
+/// Needs a graphics device, but no window.
+#[test]
+fn one_press_of_enter_or_esc_does_one_thing() {
+    let _queue = crate::ui_thread().unwrap();
+    let dev = RenderDevice::new().unwrap();
+    let none = HWND::default();
+    let mut l = sample(What::Search);
+    shot("start-once", &mut l);
+    // Enter on a round button chooses that kind; it opens nothing.
+    l.focus = Some((Part::Files, Action::Start(StartAction::Only(Only::Files))));
+    l.on_key(&dev, none, VK_RETURN, false);
+    assert_eq!(l.search.only(), Some(Only::Files));
+    assert!(!l.on_char('\r', &dev, none), "the same press");
+    assert_eq!(l.search.recent()[0].name, "Holiday plan.docx", "nothing was opened");
+    // Esc closes a menu, and what is typed stays.
+    l.search.typed("cal");
+    l.show_typed();
+    l.open_card(Card::App { entry: "x".into(), name: "x".into(), cmds: vec![AppCmd::Open], at: (100.0, 100.0) });
+    l.on_key(&dev, none, VK_ESCAPE, false);
+    assert!(!l.on_char('\u{1b}', &dev, none));
+    assert!(l.card.is_none() && l.search.is_typed());
 }
 
 #[test]
@@ -424,6 +475,7 @@ fn live_start_opens() {
     pump(500);
     open(What::Search);
     pump(1000);
+    picture("live-search");
     enter(|slot| slot.as_mut().unwrap().leave_launcher(true));
     pump(400);
     crate::taskbar::shutdown();

@@ -163,6 +163,7 @@ impl Host {
         let (s, wide) = (f.flyout.scale(), f.flyout.size.0);
         let rtl = crate::i18n::rtl();
         let wanted = l.arrange();
+        l.forget_absent(&wanted);
         let what = l.what();
         let Some(panes) = f.flyout.glass() else { return };
         let mut failed = None;
@@ -309,14 +310,20 @@ impl Host {
     pub(in crate::taskbar) fn leave_launcher(&mut self, back: bool) {
         let Some(hwnd) = self.launcher_hwnd() else { return };
         let ours = unsafe { GetForegroundWindow() } == hwnd;
-        if let Some(l) = &mut self.launcher {
-            l.closed(&self.dev, hwnd);
-        }
         self.close_flyout();
         if let Some(h) = self.before_launcher.take().filter(|h| back && ours && winwatch::is_open(*h)) {
             unsafe {
                 let _ = SetForegroundWindow(HWND(h as *mut _));
             }
+        }
+    }
+
+    /// Its window is about to go, whatever for (a click on the dock, a menu in
+    /// its place, another screen): what was typed goes too, or the next time
+    /// a click would open something else than it shows.
+    pub(in crate::taskbar) fn launcher_closes(&mut self) {
+        if let (Some(hwnd), Some(l)) = (self.launcher_hwnd(), &mut self.launcher) {
+            l.closed(&self.dev, hwnd);
         }
     }
 

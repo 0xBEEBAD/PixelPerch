@@ -206,6 +206,8 @@ impl Reply {
 /// A pin held down, or dragged to another place.
 struct Drag {
     entry: String,
+    /// The place it had.
+    place: Option<usize>,
     /// Where it was pressed, and where the pointer is.
     from: (f32, f32),
     at: (f32, f32),
@@ -283,6 +285,8 @@ pub struct Launcher {
     last_frame: Option<Instant>,
     cursor: crate::ui::ime::Cursor,
     half: Option<u16>,
+    /// Enter or Esc did something as a key: its character does nothing more.
+    done_as_key: bool,
     composed: String,
     /// What everything else has stepped back for.
     pub stepped_back: Option<Part>,
@@ -381,6 +385,7 @@ impl Launcher {
             last_frame: None,
             cursor: crate::ui::ime::Cursor::default(),
             half: None,
+            done_as_key: false,
             composed: String::new(),
             stepped_back: None,
         }
@@ -541,6 +546,15 @@ impl Launcher {
             }
         }
         all
+    }
+
+    /// Pieces that don't show can't be clicked, or reached with the keys.
+    pub fn forget_absent(&mut self, shown: &[(Part, Place)]) {
+        for part in Part::ALL {
+            if !shown.iter().any(|(p, _)| *p == part) {
+                self.hits[part.index()].clear();
+            }
+        }
     }
 
     fn card_place(&self, card: &Card) -> Place {
@@ -721,6 +735,9 @@ impl Launcher {
         const PASTE: char = '\u{16}';
         const BACK: char = '\u{8}';
         const ESC: char = '\u{1b}';
+        if std::mem::take(&mut self.done_as_key) && matches!(c, ESC | '\r' | '\n') {
+            return false;
+        }
         if !self.typed && c == BACK && self.search.only().is_some() {
             self.search.set_only(None);
             self.enter();
@@ -756,6 +773,7 @@ impl Launcher {
     }
 
     fn on_key(&mut self, dev: &RenderDevice, hwnd: HWND, key: VIRTUAL_KEY, alt: bool) -> Reply {
+        self.done_as_key = false;
         if alt && key != VK_F10 {
             // Alt+F4 and the like stay Windows'.
             return Reply::default();
@@ -765,6 +783,7 @@ impl Launcher {
             let changed = self.with_search(dev, hwnd, |s, ctx| s.on_key(key, ctx));
             return Reply::done(changed);
         }
+        self.done_as_key = matches!(key, VK_ESCAPE | VK_RETURN);
         match key {
             VK_ESCAPE => self.back(),
             VK_RETURN => match self.focus.clone() {
@@ -935,7 +954,7 @@ impl Launcher {
         self.pressed = self.hover.clone();
         match &self.pressed {
             Some((Part::Main, Action::Start(StartAction::Pin(entry)))) if self.what == What::Start => {
-                self.drag = Some(Drag { entry: entry.clone(), from: at, at, moving: false });
+                self.drag = Some(Drag { entry: entry.clone(), place: self.pins.iter().position(|p| p == entry), from: at, at, moving: false });
             }
             Some((_, Action::Start(StartAction::Letter(_)))) => {
                 self.on_rail = true;
@@ -954,15 +973,17 @@ impl Launcher {
         if self.bar_drag.take().is_some() {
             return Reply::done(true);
         }
-        let dragged = self.drag.take().is_some_and(|d| d.moving);
+        let drag = self.drag.take().filter(|d| d.moving);
         let pressed = self.pressed.take();
         self.find_hover();
         if std::mem::take(&mut self.on_rail) {
             return Reply::done(true);
         }
-        if dragged {
-            // The end of a drag isn't a click.
-            return Reply::asks(Todo::SavePins(self.pins.clone()));
+        if let Some(d) = drag {
+            // The end of a drag isn't a click; dropped where it was, the pins
+            // go on being the dock's.
+            let stays = self.pins.iter().position(|p| *p == d.entry) == d.place;
+            return if stays { Reply::done(true) } else { Reply::asks(Todo::SavePins(self.pins.clone())) };
         }
         match self.hover.clone() {
             Some(u) if pressed.as_ref() == Some(&u) => self.act(&u.1, dev, hwnd),

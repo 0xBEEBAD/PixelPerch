@@ -1207,6 +1207,7 @@ impl Host {
         self.hover = None;
         // New scales need new icons, and a flyout may hang from a gone bar.
         self.icons.clear();
+        self.launcher_closes();
         self.flyout = None;
         self.peek = None;
         self.min_bar = None;

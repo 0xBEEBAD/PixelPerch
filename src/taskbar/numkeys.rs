@@ -217,9 +217,11 @@ unsafe extern "system" fn hook_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESUL
                     HELD.store(0, Ordering::Relaxed);
                     return LRESULT(1);
                 }
-            } else if held {
+            } else if held && mods().win {
                 return LRESULT(1);
             } else {
+                // One held as the PC was locked was never let go here.
+                HELD.store(0, Ordering::Relaxed);
                 let m = mods();
                 if let Some(n) = number(k.vkCode, m) {
                     HELD.store(k.vkCode, Ordering::Relaxed);

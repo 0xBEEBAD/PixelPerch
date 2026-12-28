@@ -12,7 +12,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
+    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
@@ -85,6 +85,9 @@ impl State {
         self.open &= held.alt || alt;
         if !self.open {
             if !(is(VK_TAB) && held.alt && !held.other && allowed) {
+                // It arrives, so its letting go must too: one taken before the
+                // lock screen may never have been let go here.
+                self.down.retain(|d| *d != vk);
                 return Does::Pass;
             }
             self.open = true;
@@ -100,7 +103,7 @@ impl State {
         } else if is(VK_ESCAPE) {
             self.open = false;
             Some(Says::Cancel)
-        } else if alt || [VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LWIN, VK_RWIN].into_iter().any(is) {
+        } else if alt || [VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LCONTROL, VK_RCONTROL, VK_LWIN, VK_RWIN].into_iter().any(is) {
             return Does::Pass;
         } else {
             // A letter with Alt would open a menu of the window behind.
@@ -271,10 +274,12 @@ mod tests {
         s.on_key(vk(VK_TAB), false, ALT, true);
         assert_eq!(s.on_key(u32::from(b'F'), false, ALT, true), Does::Take(None));
         assert_eq!(s.on_key(vk(VK_SHIFT), false, ALT, true), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_LCONTROL), false, ALT, true), Does::Pass);
         assert_eq!(s.on_key(vk(VK_DELETE), false, ALT, true), Does::Take(Some(Says::CloseIt)));
         // After the lock screen Alt is up, though nobody said so.
-        s.down.clear();
+        s.on_key(vk(VK_TAB), false, ALT, true);
         assert_eq!(s.on_key(vk(VK_TAB), false, NONE, true), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_TAB), true, NONE, true), Does::Pass, "a Tab that arrived is let go too");
         assert!(!s.open);
     }
 
