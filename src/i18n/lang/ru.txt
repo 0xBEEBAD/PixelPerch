@@ -704,6 +704,8 @@ Network speed always shown	Всегда показывать скорость с
 Down and up beside the icon, every second	Загрузка и отдача рядом со значком, каждую секунду
 Sound on the dock	Звук в доке
 Its level; a click opens the volume, the wheel over it turns it	Показывает громкость; щелчок открывает её, колёсико над значком меняет
+Battery on the dock	Батарея в доке
+Its icon and percentage	Значок и процент заряда
 Quick settings	Быстрые настройки
 Wired	Кабель
 Not connected	Нет подключения

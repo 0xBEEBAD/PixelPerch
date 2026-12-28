@@ -704,6 +704,8 @@ Network speed always shown	Velocidade da rede sempre visível
 Down and up beside the icon, every second	Download e upload ao lado do ícone, a cada segundo
 Sound on the dock	Som no dock
 Its level; a click opens the volume, the wheel over it turns it	Mostra o volume; um clique o abre e a roda sobre ele o ajusta
+Battery on the dock	Bateria no dock
+Its icon and percentage	O ícone e a porcentagem
 Quick settings	Configurações rápidas
 Wired	Cabo
 Not connected	Não conectado

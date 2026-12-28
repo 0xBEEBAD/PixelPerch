@@ -704,6 +704,8 @@ Network speed always shown	Netzwerkgeschwindigkeit immer anzeigen
 Down and up beside the icon, every second	Download und Upload neben dem Symbol, jede Sekunde
 Sound on the dock	Lautsprecher im Dock
 Its level; a click opens the volume, the wheel over it turns it	Zeigt die Lautstärke; ein Klick öffnet sie, das Mausrad darüber ändert sie
+Battery on the dock	Akku im Dock
+Its icon and percentage	Symbol und Prozentanzeige
 Quick settings	Schnelleinstellungen
 Wired	Kabel
 Not connected	Nicht verbunden
