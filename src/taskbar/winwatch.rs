@@ -4,11 +4,13 @@
 //! polls.
 
 use std::cell::Cell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, PROPERTYKEY, RECT, WPARAM};
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_LWIN, VK_MENU, VK_TAB};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
@@ -236,6 +238,52 @@ pub fn activate(h: isize) {
     let past = shell_panel_in_front().is_some();
     bring_forward(h);
     PAST_PANEL.set(past.then(|| Past { window: Some(h), pid: pid_of(h), at: crate::clipboard::panel::tick_ms() }));
+}
+
+/// The same without waiting for it: a slow program holds up nothing here.
+/// True once it is done.
+pub fn activate_aside(h: isize) -> Arc<AtomicBool> {
+    let came = Arc::new(AtomicBool::new(false));
+    let done = came.clone();
+    // Past Start or Search it is watched from this thread (see `on_front`).
+    let aside = shell_panel_in_front().is_none()
+        && std::thread::Builder::new()
+            .name("front".into())
+            .spawn(move || {
+                bring_forward(h);
+                done.store(true, Ordering::Release);
+            })
+            .is_ok();
+    if aside {
+        PAST_PANEL.set(None);
+    } else {
+        activate(h);
+        came.store(true, Ordering::Release);
+    }
+    came
+}
+
+/// Where window `h` shows, unless it is minimised. Windows counts its edges to
+/// catch with the mouse, which can't be seen, as part of it: of the two sizes
+/// the one nearest to its picture's, `size` (px).
+pub fn seen_rect(h: HWND, size: (f32, f32)) -> Option<RectI> {
+    if unsafe { IsIconic(h) }.as_bool() {
+        return None;
+    }
+    let (mut whole, mut seen) = (RECT::default(), RECT::default());
+    unsafe {
+        GetWindowRect(h, &mut whole).ok()?;
+        if DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut seen).cast(), size_of::<RECT>() as u32).is_err() {
+            seen = whole;
+        }
+    }
+    let rect = |r: RECT| RectI { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    Some(nearest_size(rect(whole), rect(seen), size))
+}
+
+fn nearest_size(a: RectI, b: RectI, (w, h): (f32, f32)) -> RectI {
+    let off = |r: &RectI| (r.width() as f32 - w).abs() + (r.height() as f32 - h).abs();
+    if off(&a) <= off(&b) { a } else { b }
 }
 
 /// Window `front` has come to the front. As Start closes, Windows gives the

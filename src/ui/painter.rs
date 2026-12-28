@@ -9,7 +9,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::mem::ManuallyDrop;
 use std::sync::OnceLock;
 
 use windows::Foundation::Numerics::{Matrix3x2, Vector2};
@@ -17,7 +16,7 @@ use windows::UI::Composition::CompositionDrawingSurface;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR,
     D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, ID2D1GradientStopCollection, D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT,
     D2D1_STROKE_STYLE_PROPERTIES, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1DeviceContext5, ID2D1SvgDocument, ID2D1LinearGradientBrush, ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush,
     D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
@@ -110,6 +109,8 @@ pub struct Painter<'a> {
     mirror: Option<f32>,
     /// Where typing goes, if a box that has the keyboard was drawn.
     cursor: Option<RectF>,
+    /// How much of each colour is drawn (see `moved`).
+    shows: f32,
 }
 
 /// Sets `ctx` up for DIPs at `scale`. The surface may be an atlas: `offset`
@@ -151,7 +152,7 @@ fn draw_once<F: FnOnce(&mut Painter)>(
         place(&ctx, scale, offset);
         ctx.Clear(Some(&D2D1_COLOR_F::default()));
         let brush = ctx.CreateSolidColorBrush(&d2d_color(theme.text), None)?;
-        let mut p = Painter { ctx, theme, dwrite, cache, brush, shapes: None, mirror: None, cursor: None };
+        let mut p = Painter { ctx, theme, dwrite, cache, brush, shapes: None, mirror: None, cursor: None, shows: 1.0 };
         f(&mut p);
         interop.EndDraw()
     }
@@ -244,7 +245,9 @@ impl Painter<'_> {
     }
 
     fn set(&self, c: Rgba) {
-        unsafe { self.brush.SetColor(&d2d_color(c)) }
+        let mut c = d2d_color(c);
+        c.a *= self.shows;
+        unsafe { self.brush.SetColor(&c) }
     }
 
     fn has(&self, font: &NewFont) -> bool {
@@ -343,6 +346,7 @@ impl Painter<'_> {
         unsafe {
             let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { x: from.0, y: from.1 }, endPoint: Vector2 { x: to.0, y: to.1 } };
             let Ok(brush) = self.ctx.CreateLinearGradientBrush(&props, None, &stops) else { return };
+            brush.SetOpacity(self.shows);
             let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r), radiusX: radius, radiusY: radius };
             self.ctx.FillRoundedRectangle(&rr, &brush);
         }
@@ -396,36 +400,28 @@ impl Painter<'_> {
         unsafe { self.ctx.PopAxisAlignedClip() }
     }
 
-    /// Draws what `f` draws within `bounds` as one picture: `alpha` of it, `by`
-    /// out of its place. For things that come in or leave. Windows keeps a
-    /// picture as large as `bounds` for it, and many until all is drawn: with
-    /// all of Start as the bounds of each tile that was 50 MB.
-    pub fn moved(&mut self, bounds: RectF, alpha: f32, by: (f32, f32), f: impl FnOnce(&mut Self)) {
+    /// Draws what `f` draws `by` out of its place, and only `alpha` of it: for
+    /// things that come in or leave. Each colour is that much fainter, so
+    /// Windows needs no picture of its own for each thing on its way: for all
+    /// of Start those took 50 MB.
+    pub fn moved(&mut self, alpha: f32, by: (f32, f32), f: impl FnOnce(&mut Self)) {
         if alpha <= 0.0 {
             return;
         }
         if alpha >= 1.0 && by == (0.0, 0.0) {
             return f(self);
         }
-        let layer = D2D1_LAYER_PARAMETERS1 {
-            contentBounds: d2d_rect(bounds),
-            maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-            maskTransform: Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: 0.0, m32: 0.0 },
-            opacity: alpha.min(1.0),
-            layerOptions: D2D1_LAYER_OPTIONS1_NONE,
-            geometricMask: ManuallyDrop::new(None),
-            opacityBrush: ManuallyDrop::new(None),
-        };
+        let shows = self.shows;
+        self.shows = shows * alpha.min(1.0);
         unsafe {
             let mut was = Matrix3x2::default();
             self.ctx.GetTransform(&mut was);
             let own = Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: by.0, m32: by.1 };
             self.ctx.SetTransform(&(own * was));
-            self.ctx.PushLayer(&layer, None);
             f(self);
-            self.ctx.PopLayer();
             self.ctx.SetTransform(&was);
         }
+        self.shows = shows;
     }
 
     pub fn circle(&mut self, cx: f32, cy: f32, radius: f32, c: Rgba) {
@@ -512,14 +508,14 @@ impl Painter<'_> {
             p.ctx.GetTransform(&mut t);
             let px = bmp.GetPixelSize();
             let r = r.centred_pixels(px.width, px.height, t.m11);
-            let _ = p.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), 1.0, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
+            let _ = p.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), p.shows, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
         });
     }
 
     /// Draws a bitmap scaled to exactly `r`.
     pub fn scaled_image(&mut self, bmp: &ID2D1Bitmap1, r: RectF) {
         self.upright(r, |p, r| unsafe {
-            let _ = p.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), 1.0, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
+            let _ = p.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), p.shows, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
         });
     }
 
@@ -527,7 +523,7 @@ impl Painter<'_> {
     /// fine, and several times as quick.
     pub fn quick_image(&mut self, bmp: &ID2D1Bitmap1, r: RectF) {
         self.upright(r, |p, r| unsafe {
-            let _ = p.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), 1.0, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR, None, None);
+            let _ = p.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), p.shows, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR, None, None);
         });
     }
 
@@ -539,6 +535,7 @@ impl Painter<'_> {
                 return;
             }
             let Ok(brush) = p.ctx.CreateBitmapBrush(bmp, None, None) else { return };
+            brush.SetOpacity(p.shows);
             // Cover: scale evenly to fill `r`, centred, cropping the overflow.
             let s = (r.w / size.width).max(r.h / size.height);
             let (dx, dy) = ((r.w - size.width * s) / 2.0, (r.h - size.height * s) / 2.0);
@@ -643,7 +640,7 @@ impl Painter<'_> {
         let stops = self.blend(Rgba(c.0, c.1, c.2, alpha), Rgba(c.0, c.1, c.2, 0))?;
         unsafe {
             let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: from, endPoint: to };
-            self.ctx.CreateLinearGradientBrush(&props, None, &stops).ok()
+            self.ctx.CreateLinearGradientBrush(&props, None, &stops).ok().inspect(|b| b.SetOpacity(self.shows))
         }
     }
 
@@ -666,6 +663,7 @@ impl Painter<'_> {
                 radiusY: radius,
             };
             if let Ok(b) = self.ctx.CreateRadialGradientBrush(&props, None, &stops) {
+                b.SetOpacity(self.shows);
                 let e = D2D1_ELLIPSE { point: Vector2 { x: cx, y: cy }, radiusX: radius, radiusY: radius };
                 self.ctx.FillEllipse(&e, &b);
             }
@@ -787,7 +785,7 @@ pub mod shot {
             let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).unwrap();
             let (theme, cache) = (Theme::default(), TextCache::default());
             let brush = ctx.CreateSolidColorBrush(&d2d_color(theme.text), None).unwrap();
-            f(&mut Painter { ctx: ctx.clone(), theme: &theme, dwrite: &dwrite, cache: &cache, brush, shapes: None, mirror: None, cursor: None });
+            f(&mut Painter { ctx: ctx.clone(), theme: &theme, dwrite: &dwrite, cache: &cache, brush, shapes: None, mirror: None, cursor: None, shows: 1.0 });
             ctx.EndDraw(None, None).unwrap();
             read.CopyFromBitmap(None, &target, None).unwrap();
             let map = read.Map(D2D1_MAP_OPTIONS_READ).unwrap();
@@ -949,6 +947,25 @@ mod tests {
             assert!(all.len() <= 3, "{scale}");
         }
         assert!(moved.is_empty(), "{} of 350 differ: {:?}", moved.len(), &moved[..moved.len().min(12)]);
+    }
+
+    #[test]
+    fn something_on_its_way_in_is_fainter_and_out_of_its_place() {
+        let red = Rgba(0xFF, 0, 0, 0xFF);
+        let dev = shot::device();
+        let px = shot::drawn(&dev, (40, 20), 1.0, (0, 0), Rgba(0, 0, 0, 0xFF), |p| {
+            p.moved(0.5, (10.0, 0.0), |p| {
+                p.round_rect(RectF { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }, 0.0, red);
+                p.moved(0.5, (0.0, 10.0), |p| p.blend_rect(RectF { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }, 0.0, red, red));
+            });
+            p.moved(0.0, (0.0, 0.0), |_| panic!("nothing of it shows"));
+            p.round_rect(RectF { x: 30.0, y: 0.0, w: 10.0, h: 10.0 }, 0.0, red);
+        });
+        let red_at = |x: usize, y: usize| px[(y * 40 + x) * 4 + 2];
+        assert_eq!(red_at(5, 5), 0, "not in its place yet");
+        assert!((126..=129).contains(&red_at(15, 5)), "half of it: {}", red_at(15, 5));
+        assert!((62..=66).contains(&red_at(15, 15)), "half of the half: {}", red_at(15, 15));
+        assert_eq!(red_at(35, 5), 255, "what comes after it is all there");
     }
 
     #[test]

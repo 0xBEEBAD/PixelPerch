@@ -634,6 +634,197 @@ fn live_start_opens() {
     crate::taskbar::shutdown();
 }
 
+/// What each thing done in the real Start, with this PC's apps, leaves in
+/// memory. Prints sizes only. It shows Start for half a minute. Run:
+/// cargo test live_memory_step -- --ignored --nocapture
+#[test]
+#[ignore = "shows Start on screen for a while"]
+fn live_memory_step_by_step() {
+    use crate::render::device::tests::{graphics_mb, memory};
+    use crate::taskbar::{HOST, enter, sync};
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostMessageW};
+    let _queue = crate::ui_thread().unwrap();
+    let dev = RenderDevice::new().unwrap();
+    let (tx, rx) = EventSender::new(HWND::default());
+    let mut cfg = Config::default();
+    cfg.taskbar.preview = true;
+    cfg.taskbar.start_opens = crate::config::Opens::PixelPerch;
+    cfg.taskbar.search_opens = crate::config::Opens::PixelPerch;
+    cfg.taskbar.pinned = Some(PROGRAMS.iter().map(|p| p.1.to_string()).collect());
+    cfg.taskbar.windows_pins = Some(Vec::new());
+    cfg.taskbar.start_pinned = cfg.taskbar.pinned.clone();
+    let pump = |ms: u64| {
+        let until = Instant::now() + std::time::Duration::from_millis(ms);
+        let mut m = MSG::default();
+        while Instant::now() < until {
+            while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&m) };
+            }
+            for e in rx.try_iter() {
+                if let AppEvent::DockSearch(n) = e {
+                    crate::taskbar::on_launcher_news(n);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    };
+    let say = |s: &str| println!("{s:<34} graphics {:>6.1} MB, {}", graphics_mb(&dev), memory());
+    let ask = |f: &dyn Fn(&mut Launcher)| {
+        enter(|slot| {
+            let h = slot.as_mut().unwrap();
+            f(h.launcher.as_mut().unwrap());
+            h.refresh_launcher();
+        });
+        if let Some(w) = HOST.with_borrow(|h| h.as_ref().and_then(|h| h.launcher_hwnd())) {
+            let _ = unsafe { PostMessageW(Some(w), WM_APP_FRAME, WPARAM(0), LPARAM(0)) };
+        }
+    };
+    let open = |what: What| enter(|slot| slot.as_mut().unwrap().toggle_launcher(0, what));
+    let close = || enter(|slot| slot.as_mut().unwrap().leave_launcher(true));
+    let rest = || {
+        for _ in 0..crate::render::device::RESTS {
+            enter(|slot| slot.as_mut().unwrap().on_rest_timer());
+            pump(500);
+        }
+    };
+    sync(&cfg, &dev, &tx);
+    pump(900);
+    say("the dock alone");
+    for k in 0..3 {
+        open(What::Start);
+        pump(700);
+        if k == 0 {
+            say("Start open");
+        }
+        close();
+        pump(400);
+    }
+    say("Start opened 3 times");
+    rest();
+    say("  rested");
+    for k in 0..3 {
+        open(What::Start);
+        pump(500);
+        ask(&|l| l.go(View::Apps));
+        pump(1500);
+        if k == 0 {
+            say("All apps, icons read");
+        }
+        for by in [1500.0, 3000.0, -4500.0] {
+            ask(&|l| {
+                l.scroll_by(by);
+            });
+            pump(700);
+        }
+        if k == 0 {
+            say("All apps scrolled");
+        }
+        close();
+        pump(400);
+    }
+    say("All apps 3 times");
+    rest();
+    say("  rested");
+    for _ in 0..2 {
+        open(What::Search);
+        pump(400);
+        for t in ["c", "ca", "cal", "m", "mu", "s", "set"] {
+            ask(&|l| {
+                l.search.typed(t);
+                l.show_typed();
+            });
+            pump(150);
+        }
+        close();
+        pump(400);
+    }
+    say("Search typed in twice");
+    rest();
+    say("  rested");
+    crate::taskbar::shutdown();
+    pump(300);
+    dev.rest();
+    pump(300);
+    say("the dock gone too");
+    drop(dev);
+    pump(600);
+    println!("the graphics device closed: {}", memory());
+}
+
+/// EXPERIMENT: what 300 frames of one kind of drawing leave in memory.
+#[test]
+#[ignore = "measures"]
+fn live_scroll_parts() {
+    use crate::render::device::tests::{graphics_mb, memory};
+    use crate::ui::painter::TextStyle;
+    let kind = std::env::var("NP_PART").unwrap_or_default();
+    let _queue = crate::ui_thread().unwrap();
+    let dev = RenderDevice::new().unwrap();
+    let mut l = sample(What::Start);
+    let apps: Vec<AppItem> = (0..220u8).map(|i| AppItem { name: format!("{}{} application", (b'A' + i % 26) as char, i), id: format!("app{i}") }).collect();
+    let icons: Vec<_> = apps.iter().enumerate().map(|(k, a)| {
+        let px: Vec<u8> = [k as u8, 140, 220, 255].repeat(64 * 64);
+        (entry_of(a), crate::render::image::upload_pbgra(&dev, 64, 64, &px).unwrap())
+    }).collect();
+    let bmps: Vec<_> = icons.iter().map(|i| i.1.clone()).collect();
+    for a in &apps {
+        l.shades.insert(entry_of(a), Rgba(220, 140, 60, 255));
+    }
+    l.search.filled(apps, icons, &[]);
+    l.sections = apps::sections(l.search.apps());
+    (l.lines, l.lines_h) = apps::lines(&l.sections);
+    l.go(View::Apps);
+    l.came = Instant::now() - std::time::Duration::from_secs(5);
+    let scale = 1.5;
+    let (text, theme) = (crate::ui::painter::TextCache::default(), crate::config::Theme::default());
+    let place = l.arrange().into_iter().find(|(p, _)| *p == Part::Main).unwrap().1;
+    let surface = dev.create_surface(place.0.w * scale, place.0.h * scale).unwrap();
+    let r = place.0;
+    let frame = |l: &mut Launcher, k: usize| {
+        crate::ui::painter::draw_on(&surface, &dev.dwrite, &text, &theme, scale, |p| {
+            p.look_at(r.x, r.y);
+            let dy = (k as f32 * 13.7) % 48.0;
+            let cells = (0..30).map(|i| RectF { x: r.x + (i % 3) as f32 * 180.0, y: r.y + (i / 3) as f32 * 48.0 + dy, w: 36.0, h: 36.0 });
+            match kind.as_str() {
+                "clear" => {}
+                "text" => cells.enumerate().for_each(|(i, c)| p.text(&format!("Application {}", (i + k / 4 * 3) % 220), RectF { w: 130.0, ..c }, &TextStyle { size: 13.0, color: theme.text, ..TextStyle::default() })),
+                "icons" => cells.enumerate().for_each(|(i, c)| p.quick_image(&bmps[(i + k / 4 * 3) % 220], c)),
+                "plates" => cells.for_each(|c| p.round_rect(c, 10.0, Rgba(200, 90, 40, 90))),
+                _ => {
+                    l.scroll = (k as f32 * 13.7) % (l.lines_h - 400.0);
+                    l.glide.jump(l.scroll);
+                    l.draw_part(p, Part::Main, place);
+                }
+            }
+        })
+        .unwrap();
+        let how = std::env::var("NP_HOW").unwrap_or_default();
+        if how.contains("flush") {
+            unsafe { dev.d3d.GetImmediateContext().unwrap().Flush() };
+        }
+        if how.contains("pump") {
+            use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
+            let mut m = MSG::default();
+            while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&m) };
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    frame(&mut l, 0);
+    let first = (graphics_mb(&dev), memory());
+    for k in 1..300 {
+        frame(&mut l, k);
+    }
+    println!("{kind:<7} first: graphics {:.1}, {}", first.0, first.1);
+    println!("{kind:<7} after: graphics {:.1}, {}", graphics_mb(&dev), memory());
+    for _ in 0..3 {
+        dev.rest();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    println!("{kind:<7} rest:  graphics {:.1}, {}", graphics_mb(&dev), memory());
+}
+
 /// How long a frame of "All apps" takes to draw while it scrolls, on a
 /// surface no window shows. Run: cargo test live_a_scrolled_frame -- --ignored --nocapture
 #[test]
@@ -744,14 +935,6 @@ fn live_start_gives_its_memory_back() {
         let px: Vec<u8> = [90, 60, 30, 255].repeat(1280 * 400);
         l.wall = crate::render::image::upload_pbgra(&dev, 1280, 400, &px).ok();
         let r = crate::layout::RectI { left: 0, top: 0, right: (l.size.0 * scale) as i32, bottom: (l.size.1 * scale) as i32 };
-        // Alt+Tab once in between, as large as the screen.
-        let band = RectF { x: 0.0, y: 300.0, w: 2560.0, h: 880.0 };
-        let window = Flyout::pieces(&dev, &theme, FlyoutKind::Search, crate::layout::RectI { left: 0, top: 0, right: 2560, bottom: 1600 }, r, scale, l.size, 1).unwrap();
-        let canvas = crate::render::panes::Canvas::new(&dev, window.hwnd, band, &theme).unwrap();
-        crate::ui::painter::draw_on(canvas.surface(), &dev.dwrite, &text, &theme, scale, |p| p.round_rect(RectF { x: 0.0, y: 0.0, w: 900.0, h: 500.0 }, 20.0, Rgba(9, 99, 9, 255))).unwrap();
-        pump(30);
-        drop(canvas);
-        drop(window);
         let mut f = Flyout::pieces(&dev, &theme, FlyoutKind::Start, r, r, scale, l.size, PARTS).unwrap();
         let draw = |l: &mut Launcher, f: &mut Flyout| {
             for (part, (r, radius)) in l.arrange() {

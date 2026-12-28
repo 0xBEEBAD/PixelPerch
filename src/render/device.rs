@@ -143,4 +143,16 @@ pub mod tests {
         let mb = |b: usize| b as f64 / 1048576.0;
         format!("private {:.1} MB, heaps use {:.1} of {:.1}", mb(c.1[8]), mb(used), mb(held))
     }
+
+    /// What the graphics card's memory manager counts for this process (MB).
+    pub fn graphics_mb(dev: &super::RenderDevice) -> f64 {
+        use windows::Win32::Graphics::Dxgi::{DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter3, IDXGIDevice};
+        use windows::core::Interface;
+        let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        let asked = dev.d3d.cast::<IDXGIDevice>().and_then(|d| unsafe { d.GetAdapter() }).and_then(|a| a.cast::<IDXGIAdapter3>());
+        if let Ok(a) = asked {
+            let _ = unsafe { a.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info) };
+        }
+        info.CurrentUsage as f64 / 1048576.0
+    }
 }

@@ -7,7 +7,7 @@ use crate::layout::RectF;
 /// the first, from the same side. With fewer that would show them jumping.
 const RING: usize = 6;
 /// How large the ones beside the chosen are, next to it.
-const ASIDE: f32 = 0.62;
+pub const ASIDE: f32 = 0.62;
 /// ...and those further away.
 const FAR: f32 = 0.54;
 const GAP: f32 = 30.0;

@@ -4,47 +4,49 @@
 //!
 //! `keys` takes the keys on a thread of its own and tells a hidden window of
 //! ours. The windows are shown on a second one over the whole screen, made
-//! anew each time: the cards are drawn on it, and Windows itself draws the
-//! live pictures (DWM thumbnails) over them. It never takes the focus.
+//! anew each time: the cards are pieces the compositor moves (`face`), and
+//! Windows itself draws the live pictures (DWM thumbnails) over them. It never
+//! takes the focus.
 
 mod carousel;
+mod face;
 mod keys;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::Once;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Once};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowRect, HWND_MESSAGE, HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW, RegisterClassExW, SWP_NOACTIVATE, SWP_NOMOVE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW, RegisterClassExW, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOSIZE, SWP_SHOWWINDOW, SetTimer, SetWindowPos, WINDOW_EX_STYLE, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{PCWSTR, Result, w};
 
 use self::carousel::{Row, Spot, card_size, distance, picture, spot};
+use self::face::{Face, Look, Tools, near};
 use self::keys::{Keys, Says};
 use crate::config::{Config, Opens, Rgba, Theme};
 use crate::events::{WM_APP_FRAME, WM_APP_SWITCH};
-use crate::i18n::tr;
 use crate::layout::RectF;
 use crate::log;
 use crate::monitors::{self, MonitorInfo};
 use crate::render::device::{NEXT_REST_MS, RESTS, RenderDevice};
 use crate::render::image::upload_pbgra;
-use crate::render::panes::Canvas;
+use crate::render::cards::Cards;
 use crate::taskbar::launcher::scenery::shade_of;
 use crate::taskbar::peek::{Thumb, fitted};
 use crate::taskbar::{icons, pins, winwatch};
 use crate::ui::glide::Frames;
-use crate::ui::painter::{Painter, TextCache, TextStyle, draw_on};
+use crate::ui::painter::TextCache;
 
 const CLASS: PCWSTR = w!("PixelPerchSwitcher");
 /// A quick Alt+Tab only changes windows: nothing shows before this (ms).
@@ -58,19 +60,15 @@ const TIMER_REST: usize = 3;
 const REST_AFTER_MS: u32 = 8_000;
 /// How long the row takes to spread out, and the picture to fly home (s).
 const OPEN_S: f32 = 0.22;
-const HOME_S: f32 = 0.17;
+const HOME_S: f32 = 0.12;
+/// A window that takes long to come is waited for this long, its picture in
+/// its place (s).
+const HOME_MOST_S: f32 = 0.45;
 const ICON_PX: i32 = 64;
-const APP_GLYPH: char = '\u{ECAA}';
 /// A picture smaller than this (px) is of a minimised window's title only.
 const LEAST_PICTURE: f32 = 170.0;
-/// The titles beside the chosen one stay readable.
-const LEAST_TITLE: f32 = 11.5;
-/// Room over and under the cards for their light (DIP).
-const LIGHT: f32 = 60.0;
 
-/// An app's icon, and its own colour.
-type Look = (Option<ID2D1Bitmap1>, Option<Rgba>);
-/// The same as read: whose, how large, and its pixels.
+/// A `Look` as read: whose, how large, and its pixels.
 type Read = (String, Option<(u32, u32, Vec<u8>)>);
 /// `WM_APP_SWITCH`'s wParam for icons that were read.
 const ICONS_READ: usize = 100;
@@ -83,6 +81,8 @@ struct Item {
     thumb: Option<Thumb>,
     /// Its picture's own size (px).
     size: (f32, f32),
+    /// Its card, while it is in sight.
+    face: Option<Face>,
 }
 
 /// The chosen picture on its way to its window.
@@ -90,6 +90,8 @@ struct Home {
     since: Instant,
     from: RectF,
     to: RectF,
+    /// The window is in front.
+    came: Arc<AtomicBool>,
 }
 
 /// The windows as they show.
@@ -97,8 +99,7 @@ struct Show {
     hwnd: HWND,
     /// Dropped before the window they are on.
     items: Vec<Item>,
-    canvas: Canvas,
-    band: RectF,
+    cards: Cards,
     monitor: MonitorInfo,
     frames: Option<Frames>,
     last_frame: Instant,
@@ -218,16 +219,18 @@ fn ease(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
 
-fn faint(c: Rgba, a: f32) -> Rgba {
-    Rgba(c.0, c.1, c.2, (a.clamp(0.0, 1.0) * 255.0) as u8)
-}
-
 /// Puts the window in front first: one that is always on top comes before it
 /// in Windows' order. False when it isn't in the list (the desktop).
 fn front_first(list: &mut [(isize, String, String)], front: Option<isize>) -> bool {
     let Some(i) = front.and_then(|f| list.iter().position(|(h, ..)| *h == f)) else { return false };
     list[..=i].rotate_right(1);
     true
+}
+
+/// Whether the picture that left `since` seconds ago can go: it is there, and
+/// so is its window, or that takes too long.
+fn is_home(since: f32, came: bool) -> bool {
+    since >= HOME_MOST_S || (came && since >= HOME_S)
 }
 
 fn between(a: RectF, b: RectF, t: f32) -> RectF {
@@ -356,12 +359,12 @@ impl Switcher {
             }
             Err(e) => return log::debug(&format!("alt+tab: {e}")),
         }
-        self.draw();
+        self.draw(false);
         if let Some(s) = &self.show {
             unsafe {
                 let _ = SetWindowPos(s.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
-            if let Err(e) = s.canvas.show(true) {
+            if let Err(e) = s.cards.come() {
                 log::debug(&format!("alt+tab: {e}"));
             }
         }
@@ -379,13 +382,14 @@ impl Switcher {
         let Some(s) = self.show.as_mut() else { return };
         let dt = s.last_frame.elapsed().as_secs_f32();
         s.last_frame = Instant::now();
-        if s.home.as_ref().is_some_and(|h| h.since.elapsed().as_secs_f32() >= HOME_S) {
+        if s.home.as_ref().is_some_and(|h| is_home(h.since.elapsed().as_secs_f32(), h.came.load(Ordering::Acquire))) {
+            // Its window is where the picture is now.
             self.show = None;
             return;
         }
         self.row.step(dt);
         let moving = self.row.is_moving() || s.home.is_some() || s.since.elapsed().as_secs_f32() < OPEN_S;
-        self.draw();
+        self.draw(!moving);
         if let Some(s) = self.show.as_mut() {
             match &s.frames {
                 Some(f) if moving => f.done(),
@@ -428,11 +432,13 @@ impl Switcher {
         let read: Vec<Read> = self.news.1.try_iter().collect();
         for (source, icon) in read {
             let look = icon.map(|(w, h, px)| (upload_pbgra(&self.dev, w, h, &px).ok(), shade_of(&px))).unwrap_or_default();
+            // Its cards are drawn anew, with it.
+            for item in self.show.iter_mut().flat_map(|s| &mut s.items).filter(|i| i.icon == source) {
+                item.face = None;
+            }
             self.icons.insert(source, Some(look));
         }
-        if self.show.is_some() {
-            self.draw();
-        }
+        self.draw(false);
     }
 
     /// Where the cards are now, those furthest away first.
@@ -452,26 +458,18 @@ impl Switcher {
         out
     }
 
-    fn draw(&mut self) {
+    /// Puts everything where it is now; `still` once nothing moves any more.
+    fn draw(&mut self, still: bool) {
         let spots = self.spots();
-        let sources: Vec<String> = self.show.as_ref().map(|s| spots.iter().map(|(i, ..)| s.items[*i].icon.clone()).collect()).unwrap_or_default();
-        let looks: Vec<Look> = sources.iter().map(|s| self.icons.get(s).cloned().flatten().unwrap_or_default()).collect();
         let Some(s) = self.show.as_mut() else { return };
         let home = s.home.as_ref().map(|h| ease(h.since.elapsed().as_secs_f32() / HOME_S));
-        let chosen = self.row.chosen(s.items.len());
-        s.place_pictures(&spots, chosen, home);
-        let (scale, band, theme) = (s.monitor.scale, s.band, &self.theme);
-        let items = &s.items;
-        let res = draw_on(s.canvas.surface(), &self.dev.dwrite, &self.text, theme, scale, |p| {
-            p.look_at(band.x, band.y);
-            // Its picture is on its way: the cards are gone.
-            if home.is_none() {
-                for ((i, d, c), look) in spots.iter().zip(&looks) {
-                    draw_card(p, &items[*i], *d, *c, look);
-                }
-            }
-        });
-        if let Err(e) = res {
+        s.place_pictures(&spots, self.row.chosen(s.items.len()), home);
+        // On the way home the cards only fade, with all the rest.
+        if home.is_some() {
+            return;
+        }
+        let tools = Tools { dev: &self.dev, text: &self.text, theme: &self.theme, scale: s.monitor.scale };
+        if let Err(e) = s.place_cards(&tools, &spots, &self.icons, still) {
             log::debug(&format!("alt+tab draw failed: {e}"));
         }
     }
@@ -483,28 +481,29 @@ impl Switcher {
         let Some((hwnd, ..)) = self.list.get(chosen).cloned() else { return self.leave() };
         let from = self.spots().into_iter().find(|(i, ..)| *i == chosen).map(|(.., c)| c);
         self.end();
+        let window = HWND(hwnd as *mut _);
         // A game that takes the whole screen must find nothing of ours on it, or
         // it minimises itself again: no flight there.
-        if winwatch::is_fullscreen_window(HWND(hwnd as *mut _)) || winwatch::comes_back_fullscreen(HWND(hwnd as *mut _)) {
+        if winwatch::is_fullscreen_window(window) || winwatch::comes_back_fullscreen(window) {
             self.show = None;
         }
-        winwatch::activate(hwnd);
-        let Some(s) = self.show.as_mut() else { return };
-        let mut r = RECT::default();
-        let there = unsafe { GetWindowRect(HWND(hwnd as *mut _), &mut r) }.is_ok();
-        let (Some(card), Some(item), true) = (from, s.items.get(chosen), there) else {
+        let Some(s) = self.show.as_mut() else { return winwatch::activate(hwnd) };
+        let (Some(card), Some(item)) = (from, s.items.get(chosen)) else {
             self.show = None;
-            return;
+            return winwatch::activate(hwnd);
         };
         let k = s.monitor.scale;
         let from = fitted((item.size.0 / k, item.size.1 / k), picture(card));
         let (x, y) = (s.monitor.rect.left as f32, s.monitor.rect.top as f32);
-        let to = RectF { x: (r.left as f32 - x) / k, y: (r.top as f32 - y) / k, w: (r.right - r.left) as f32 / k, h: (r.bottom - r.top) as f32 / k };
-        s.home = Some(Home { since: Instant::now(), from, to });
-        if let Err(e) = s.canvas.show(false) {
+        // A minimised window is nowhere yet: its picture waits where it is.
+        let to = winwatch::seen_rect(window, item.size).map_or(from, |r| RectF { x: (r.left as f32 - x) / k, y: (r.top as f32 - y) / k, w: r.width() as f32 / k, h: r.height() as f32 / k });
+        // The window comes meanwhile: some take long, and nothing here waits.
+        let came = winwatch::activate_aside(hwnd);
+        s.home = Some(Home { since: Instant::now(), from, to, came });
+        if let Err(e) = s.cards.go(HOME_S * 1000.0) {
             log::debug(&format!("alt+tab: {e}"));
         }
-        self.draw();
+        self.draw(false);
         self.beat();
     }
 
@@ -558,7 +557,7 @@ impl Switcher {
         self.row = Row::default();
         self.row.go_to(now, n);
         self.row.arrive();
-        self.draw();
+        self.draw(false);
         self.beat();
     }
 }
@@ -566,15 +565,9 @@ impl Switcher {
 impl Show {
     fn new(dev: &RenderDevice, theme: &Theme, monitor: MonitorInfo, list: &[(isize, String, String)]) -> Result<Show> {
         let r = monitor.rect;
-        let k = monitor.scale;
         let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP;
         let hwnd = unsafe { CreateWindowExW(ex, CLASS, w!("PixelPerch Alt+Tab"), WS_POPUP, r.left, r.top, r.width(), r.height(), None, None, Some(GetModuleHandleW(None)?.into()), None)? };
-        let screen = (r.width() as f32 / k, r.height() as f32 / k);
-        let h = (card_size(screen).1 + 2.0 * LIGHT).min(screen.1);
-        // Whole pixels, or the words blur.
-        let band = RectF { x: 0.0, y: ((screen.1 - h) / 2.0 * k).round() / k, w: screen.0, h };
-        let canvas = Canvas::new(dev, hwnd, RectF { x: 0.0, y: band.y * k, w: r.width() as f32, h: (band.h * k).round() }, theme);
-        let canvas = match canvas {
+        let cards = match Cards::new(dev, hwnd, theme) {
             Ok(c) => c,
             Err(e) => {
                 unsafe {
@@ -589,11 +582,11 @@ impl Show {
                 let thumb = Thumb::new(hwnd, HWND(*h as *mut _));
                 let size = thumb.as_ref().and_then(Thumb::source_size).unwrap_or_default();
                 let enough = size.0 >= LEAST_PICTURE && size.1 >= LEAST_PICTURE / 2.0;
-                Item { hwnd: *h, title: title.clone(), icon: icon.clone(), thumb: thumb.filter(|_| enough), size }
+                Item { hwnd: *h, title: title.clone(), icon: icon.clone(), thumb: thumb.filter(|_| enough), size, face: None }
             })
             .collect();
         let now = Instant::now();
-        Ok(Show { hwnd, items, canvas, band, monitor, frames: None, last_frame: now, since: now, home: None })
+        Ok(Show { hwnd, items, cards, monitor, frames: None, last_frame: now, since: now, home: None })
     }
 
     fn screen(&self) -> (f32, f32) {
@@ -610,6 +603,33 @@ impl Show {
         (s.0 / 2.0, s.1 / 2.0)
     }
 
+    /// Puts the cards where they are now: those that come into sight are
+    /// drawn, and those that leave it are let go of.
+    fn place_cards(&mut self, tools: &Tools, spots: &[(usize, f32, Spot)], looks: &HashMap<String, Option<Look>>, still: bool) -> Result<()> {
+        let (k, size) = (self.monitor.scale, self.card());
+        for (i, item) in self.items.iter_mut().enumerate() {
+            if !spots.iter().any(|(n, ..)| *n == i) {
+                item.face = None;
+            }
+        }
+        // The nearest is made last, and so is in front.
+        for (i, d, c) in spots {
+            let item = &mut self.items[*i];
+            let face = match item.face.take() {
+                Some(f) => f,
+                None => {
+                    let look = looks.get(&item.icon).cloned().flatten().unwrap_or_default();
+                    Face::new(&self.cards, tools, size, &item.title, item.thumb.is_some(), &look)?
+                }
+            };
+            // At rest on whole pixels, or the words blur.
+            let px = |v: f32| if still { (v * k).round() } else { v * k };
+            face.place((px(c.rect.x), px(c.rect.y)), c.scale, c.shows, near(*d))?;
+            item.face = Some(face);
+        }
+        Ok(())
+    }
+
     /// Puts the live pictures into their cards, or the chosen one on its way
     /// `home` (0 to 1).
     fn place_pictures(&self, spots: &[(usize, f32, Spot)], chosen: usize, home: Option<f32>) {
@@ -618,7 +638,7 @@ impl Show {
         for (i, item) in self.items.iter().enumerate() {
             let Some(t) = &item.thumb else { continue };
             let at = match (home, &self.home) {
-                (Some(part), Some(h)) if i == chosen => Some((between(h.from, h.to, part), 1.0 - ((part - 0.8) / 0.2).clamp(0.0, 1.0))),
+                (Some(part), Some(h)) if i == chosen => Some((between(h.from, h.to, part), 1.0)),
                 (Some(_), _) => None,
                 _ => spots.iter().find(|(n, ..)| *n == i).map(|(.., c)| (fitted((item.size.0 / k, item.size.1 / k), picture(*c)), c.shows)),
             };
@@ -634,51 +654,6 @@ impl Show {
     }
 }
 
-/// A window's card, `d` from the middle: lit in its app's colour as it is
-/// chosen, with its icon and title over the picture.
-fn draw_card(p: &mut Painter, item: &Item, d: f32, c: Spot, (icon, shade): &Look) {
-    let theme = p.theme.clone();
-    let (r, s) = (c.rect, c.scale);
-    let near = (1.0 - d.abs()).clamp(0.0, 1.0);
-    let own = shade.unwrap_or(theme.accent);
-    let radius = 22.0 * s;
-    p.moved(r.inset(-LIGHT), c.shows, (0.0, 0.0), |p| {
-        if near > 0.0 {
-            // Many thin sheets, so no edge of one shows.
-            const SHEETS: usize = 14;
-            for k in 1..=SHEETS {
-                let g = 40.0 * near * s * (k as f32 / SHEETS as f32).powf(1.4);
-                p.round_rect(RectF { x: r.x - g, y: r.y - g, w: r.w + 2.0 * g, h: r.h + 2.0 * g }, radius + g, faint(own, 0.026 * near));
-            }
-        }
-        p.round_rect(r, radius, Rgba(theme.tint.0, theme.tint.1, theme.tint.2, 0xF4));
-        p.blend_rect(r, radius, faint(own, 0.10 + 0.22 * near), faint(own, 0.03 + 0.05 * near));
-        p.round_rect_stroke(r, radius, (1.0 + 1.5 * near).max(1.0), faint(if near > 0.5 { own } else { theme.text }, 0.18 + 0.62 * near));
-        let head = carousel::HEAD * s;
-        let side = 24.0 * s;
-        let at = RectF { x: r.x + carousel::PAD * s + 2.0, y: r.y + (head - side) / 2.0, w: side, h: side };
-        match icon {
-            Some(b) => p.quick_image(b, at),
-            None => p.icon(APP_GLYPH, at, side * 0.8, theme.text),
-        }
-        let x = at.x + side + 10.0 * s;
-        let st = TextStyle { size: (14.5 * s).max(LEAST_TITLE), weight: if near > 0.5 { 600 } else { 400 }, color: theme.text, ..TextStyle::default() };
-        let title = if item.title.is_empty() { tr("Untitled window") } else { &item.title };
-        p.text(title, RectF { x, y: r.y, w: r.x + r.w - x - 16.0 * s, h: head }, &st);
-        if item.thumb.is_none() {
-            // Minimised, and Windows has no picture of it.
-            let room = picture(c);
-            p.round_rect(room, 12.0 * s, faint(own, 0.10));
-            let side = 84.0 * s;
-            let at = RectF { x: room.x + (room.w - side) / 2.0, y: room.y + (room.h - side) / 2.0, w: side, h: side };
-            match icon {
-                Some(b) => p.quick_image(b, at),
-                None => p.icon(APP_GLYPH, at, side * 0.7, theme.subtext),
-            }
-        }
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -688,17 +663,16 @@ mod tests {
     fn the_cards_glide_past_with_the_chosen_one_lit() {
         let titles = ["Holiday plan - Notepad", "Pictures", "Song of the evening", "Budget 2026", "Settings", "Terminal", "Mail"];
         let shades = [Rgba(0x4A, 0xB7, 0xC9, 0xFF), Rgba(0xF2, 0xB9, 0x3B, 0xFF), Rgba(0x3D, 0xD6, 0x72, 0xFF), Rgba(0x2F, 0xA8, 0x5B, 0xFF), Rgba(0x5B, 0x8D, 0xEF, 0xFF), Rgba(0x9A, 0x6B, 0xE8, 0xFF), Rgba(0xE8, 0x5B, 0x6B, 0xFF)];
-        let items: Vec<Item> = titles.iter().map(|t| Item { hwnd: 1, title: t.to_string(), icon: String::new(), thumb: None, size: (1600.0, 1000.0) }).collect();
         let screen = (1600.0, 1000.0);
         for (name, pos) in [("switch-rest", 1.0), ("switch-moving", 1.45)] {
             crate::ui::painter::shot::take(name, 1600, 1000, |p| {
                 let desktop = crate::ui::painter::shot::landscape(p, 1600, 1000, 0);
                 p.image(&desktop, RectF { x: 0.0, y: 0.0, w: 1600.0, h: 1000.0 }, 0.0);
                 p.round_rect(RectF { x: 0.0, y: 0.0, w: 1600.0, h: 1000.0 }, 0.0, Rgba(0, 0, 0, 0x78));
-                let mut all: Vec<(usize, f32, Spot)> = (0..items.len()).map(|i| (i, distance(i, pos, items.len()))).map(|(i, d)| (i, d, spot(d, card_size(screen), (800.0, 500.0), 1.0))).filter(|(.., c)| c.shows > 0.01).collect();
+                let mut all: Vec<(usize, f32, Spot)> = (0..titles.len()).map(|i| (i, distance(i, pos, titles.len()))).map(|(i, d)| (i, d, spot(d, card_size(screen), (800.0, 500.0), 1.0))).filter(|(.., c)| c.shows > 0.01).collect();
                 all.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
                 for (i, d, c) in all {
-                    draw_card(p, &items[i], d, c, &(None, Some(shades[i])));
+                    face::paint_card(p, card_size(screen), titles[i], d, c, &(None, Some(shades[i])));
                     let view = crate::ui::painter::shot::landscape(p, 480, 300, i % 3);
                     p.image(&view, fitted((1600.0, 1000.0), picture(c)), 0.0);
                 }
@@ -724,8 +698,7 @@ mod tests {
             let views: Vec<_> = [1, 0, 2].map(|k| shot::landscape(p, 960, 600, k)).into();
             for (i, d, c) in all {
                 let (title, _, own) = looks[i];
-                let item = Item { hwnd: 1, title: title.into(), icon: String::new(), thumb: None, size: (1600.0, 1000.0) };
-                draw_card(p, &item, d, c, &(Some(icons[i].clone()), Some(own)));
+                face::paint_card(p, card, title, d, c, &(Some(icons[i].clone()), Some(own)));
                 p.image(&views[i], fitted((1600.0, 1000.0), picture(c)), 4.0);
             }
         });
@@ -737,6 +710,7 @@ mod tests {
     #[test]
     #[ignore = "shows Alt+Tab on screen for a while"]
     fn live_the_windows_glide_past() {
+        use crate::render::device::tests::{graphics_mb, memory};
         use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage};
         let _queue = crate::ui_thread().unwrap();
         let dev = RenderDevice::new().unwrap();
@@ -746,6 +720,7 @@ mod tests {
             let until = Instant::now() + std::time::Duration::from_millis(ms);
             let mut m = MSG::default();
             let (mut frames, mut longest, mut sum) = (0, 0.0f32, 0.0f32);
+            let mut opened = None;
             while Instant::now() < until {
                 while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
                     // Alt isn't really held: the watch would end it.
@@ -757,6 +732,9 @@ mod tests {
                         let _ = TranslateMessage(&m);
                         DispatchMessageW(&m);
                     }
+                    if m.message == WM_TIMER && m.wParam.0 == TIMER_SHOW {
+                        opened = Some(t.elapsed().as_secs_f32() * 1000.0);
+                    }
                     if m.message == WM_APP_FRAME {
                         frames += 1;
                         let ms = t.elapsed().as_secs_f32() * 1000.0;
@@ -765,8 +743,9 @@ mod tests {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
-            println!("{ms} ms: {frames} frames, {:.1} ms each, the longest {longest:.1} ms", sum / frames.max(1) as f32);
+            println!("{ms} ms: {frames} frames, {:.1} ms each, the longest {longest:.1} ms; opening took {opened:?} ms", sum / frames.max(1) as f32);
         };
+        println!("before: graphics {:.1} MB, {}", graphics_mb(&dev), memory());
         let front = winwatch::foreground();
         let say = |s: Says| SWITCHER.with(|w| w.borrow_mut().as_mut().unwrap().on_key(s));
         let t = Instant::now();
@@ -788,10 +767,16 @@ mod tests {
             pump(160);
         }
         pump(500);
+        println!("open: graphics {:.1} MB, {}", graphics_mb(&dev), memory());
         say(Says::Cancel);
         pump(200);
         assert!(SWITCHER.with(|w| w.borrow().as_ref().unwrap().show.is_none()));
         assert_eq!(winwatch::foreground(), front, "Esc leaves everything as it was");
+        println!("closed: graphics {:.1} MB, {}", graphics_mb(&dev), memory());
+        dev.rest();
+        pump(300);
+        dev.rest();
+        println!("rested: graphics {:.1} MB, {}", graphics_mb(&dev), memory());
         SWITCHER.with(|s| *s.borrow_mut() = None);
     }
 
@@ -804,6 +789,14 @@ mod tests {
         assert!(!front_first(&mut list, Some(77)), "the desktop");
         assert!(!front_first(&mut list, None));
         assert_eq!(list[0].0, 1);
+    }
+
+    #[test]
+    fn the_picture_stays_until_its_window_is_there_but_not_for_ever() {
+        assert!(!is_home(0.05, true), "still on its way");
+        assert!(is_home(HOME_S, true));
+        assert!(!is_home(HOME_S + 0.1, false), "the window takes a little longer");
+        assert!(is_home(HOME_MOST_S, false), "it may never come");
     }
 
     #[test]
