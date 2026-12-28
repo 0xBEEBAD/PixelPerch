@@ -2,7 +2,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_UP};
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 
@@ -20,7 +19,7 @@ use crate::layout::RectF;
 use crate::log;
 use crate::net::url_encode;
 use crate::panels::{Ctx, Panel, PanelId};
-use crate::render::image::upload_pbgra;
+use crate::render::sheet::{Picture, Sheets};
 use crate::taskbar::{pins, winwatch};
 use crate::ui::field::Field;
 use crate::ui::hit::{Action, HitRegion};
@@ -201,7 +200,8 @@ pub struct SearchPanel {
     room: f32,
     seen: usize,
     rows: usize,
-    icons: HashMap<String, ID2D1Bitmap1>,
+    icons: HashMap<String, Picture>,
+    sheets: Sheets,
     icons_asked: HashSet<String>,
     /// The open windows of the apps found, by app id, while Search is open.
     windows: HashMap<String, Open>,
@@ -363,7 +363,7 @@ impl SearchPanel {
 
     /// The picture of an app or a file; asked for the first time, it comes
     /// a moment later as news.
-    pub fn picture(&mut self, of: &str) -> Option<ID2D1Bitmap1> {
+    pub fn picture(&mut self, of: &str) -> Option<Picture> {
         if let Some(b) = self.icons.get(of) {
             return Some(b.clone());
         }
@@ -377,9 +377,9 @@ impl SearchPanel {
 
     /// For pictures of the dock's Start: what the background would say.
     #[cfg(test)]
-    pub fn filled(&mut self, apps: Vec<AppItem>, icons: Vec<(String, ID2D1Bitmap1)>, opened: &[Found]) {
+    pub fn filled(&mut self, apps: Vec<AppItem>, icons: Vec<(String, impl Into<Picture>)>, opened: &[Found]) {
         self.apps = apps;
-        self.icons.extend(icons);
+        self.icons.extend(icons.into_iter().map(|(of, p)| (of, p.into())));
         opened.iter().rev().for_each(|f| self.recent.add(f));
         self.refresh();
     }
@@ -391,7 +391,7 @@ impl SearchPanel {
     }
 
     /// The picture of something opened before.
-    pub fn picture_of(&mut self, f: &Found) -> Option<ID2D1Bitmap1> {
+    pub fn picture_of(&mut self, f: &Found) -> Option<Picture> {
         icon_of(&f.target).and_then(|of| self.picture(&of))
     }
 
@@ -407,6 +407,7 @@ impl SearchPanel {
         let recent: HashSet<String> = self.recent.list().iter().filter_map(|f| icon_of(&f.target)).collect();
         let keep = |k: &String| of(k) || recent.contains(k);
         self.icons.retain(|k, _| keep(k));
+        self.sheets.tidy();
         self.icons_asked.retain(|k| keep(k));
     }
 
@@ -522,7 +523,7 @@ impl SearchPanel {
         let inner = if matches!(f.target, Target::Window(_)) { RectF { x: r.x + WINDOW_IN, w: r.w - WINDOW_IN, ..r } } else { r };
         let icon = RectF { x: inner.x + 11.0, y: r.y + (r.h - DOCK_ROW_ICON) / 2.0, w: DOCK_ROW_ICON, h: DOCK_ROW_ICON };
         match icon_of(&f.target).and_then(|of| self.icons.get(&of)) {
-            Some(bmp) => p.quick_image(bmp, icon),
+            Some(pic) => p.picture(pic, icon, true),
             None => p.icon(glyph_of(&f.target), icon, 15.0, ink),
         }
         let x = icon.x + icon.w + 13.0;
@@ -677,6 +678,7 @@ impl SearchPanel {
         let Some(shell) = &self.shell else { return };
         if self.icons.len() > self.place.most_icons() {
             self.icons.clear();
+            self.sheets.tidy();
             self.icons_asked.clear();
         }
         for of in self.found.iter().filter_map(|f| icon_of(&f.target)) {
@@ -797,7 +799,7 @@ impl SearchPanel {
         let icon = RectF { x: r.x + 9.0, y: r.y + (r.h - ICON) / 2.0, w: ICON, h: ICON };
         let color = p.theme.subtext;
         match icon_of(&f.target).and_then(|of| self.icons.get(&of)) {
-            Some(bmp) => p.scaled_image(bmp, icon),
+            Some(pic) => p.picture(pic, icon, false),
             None => p.icon(glyph_of(&f.target), icon, 14.0, color),
         }
         icon.x + ICON + 10.0
@@ -967,9 +969,9 @@ impl Panel for SearchPanel {
             }
             // For Start, which asked.
             News::Names(_) | News::Added(_) | News::Account { .. } | News::Scenery { .. } => return false,
-            News::Icon { of, size, pixels } => match upload_pbgra(ctx.dev, size.0, size.1, pixels) {
-                Ok(bmp) => {
-                    self.icons.insert(of.clone(), bmp);
+            News::Icon { of, size, pixels } => match self.sheets.add(ctx.dev, self.place.icon_px() as u32, size.0, size.1, pixels) {
+                Ok(pic) => {
+                    self.icons.insert(of.clone(), pic);
                 }
                 Err(e) => log::debug(&format!("search icon failed: {e}")),
             },

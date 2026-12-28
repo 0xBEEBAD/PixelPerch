@@ -135,7 +135,7 @@ fn sample(what: What) -> Launcher {
     let apps = more.iter().map(|n| AppItem { name: n.to_string(), id: n.to_lowercase() }).chain(own).collect();
     let file = |n: &str, d: &str| Found { name: n.into(), detail: d.into(), target: Target::File(format!("D:\\{n}")) };
     let app = |k: usize| Found { name: PROGRAMS[k].0.into(), detail: "App".into(), target: Target::App(PROGRAMS[k].1.into()) };
-    l.search.filled(apps, Vec::new(), &[file("Holiday plan.docx", "D:\\Documents"), app(5), file("Budget.xlsx", "D:\\Documents\\2026"), app(4), file("Evening.mp3", "D:\\Music"), app(9), file("Slides.pptx", "D:\\Work")]);
+    l.search.filled(apps, Vec::<(String, ID2D1Bitmap1)>::new(), &[file("Holiday plan.docx", "D:\\Documents"), app(5), file("Budget.xlsx", "D:\\Documents\\2026"), app(4), file("Evening.mp3", "D:\\Music"), app(9), file("Slides.pptx", "D:\\Work")]);
     l.sort_apps();
     l.account = Account { name: "Ada Lovelace".into(), mail: Some("ada@example.com".into()) };
     l.scale = 1.0;
@@ -500,7 +500,7 @@ fn made_up(what: What) -> Launcher {
     let mut s = SearchPanel::on_the_dock();
     let app = |n: &str| Found { name: n.into(), detail: "App".into(), target: Target::App(n.into()) };
     let file = |n: &str, d: &str| Found { name: n.into(), detail: d.into(), target: Target::File(format!("D:\\{n}")) };
-    s.filled(apps, Vec::new(), &[file("Holiday plan.docx", "D:\\Documents"), app("Photos"), file("Budget.xlsx", "D:\\Documents"), app("Music"), file("Slides.pptx", "D:\\Work"), app("Calendar"), app("Notes")]);
+    s.filled(apps, Vec::<(String, ID2D1Bitmap1)>::new(), &[file("Holiday plan.docx", "D:\\Documents"), app("Photos"), file("Budget.xlsx", "D:\\Documents"), app("Music"), file("Slides.pptx", "D:\\Work"), app("Calendar"), app("Notes")]);
     l.search = s;
     l.pins.truncate(10);
     l.new = MADE_UP[10..].iter().map(|a| a.0.to_string()).collect();

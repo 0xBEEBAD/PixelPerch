@@ -365,7 +365,7 @@ impl Launcher {
         let i = t.plate * PLATE_ICON * (1.0 + (GROWTH + 0.05) * t.grown);
         let icon = RectF { x: cx - i / 2.0, y: cy - i / 2.0, w: i, h: i };
         match t.of.and_then(|of| self.search.picture(of)) {
-            Some(b) => p.quick_image(&b, icon),
+            Some(b) => p.picture(&b, icon, true),
             None => p.icon(t.glyph, icon, 0.41 * side, theme.text),
         }
         let small = t.plate < PLATE;
@@ -423,7 +423,7 @@ impl Launcher {
         self.draw_plate(p, plate, 28.0, own, 0.35);
         let icon = plate.inset(18.0);
         match of.and_then(|o| self.search.picture(&o)) {
-            Some(b) => p.quick_image(&b, icon),
+            Some(b) => p.picture(&b, icon, true),
             None => p.icon(glyph_for(&f.target), icon, 38.0, theme.text),
         }
         let mid = TextStyle { size: 16.0, weight: 600, color: theme.text, align: Align::Center, ellipsis: false, ..TextStyle::default() };
@@ -664,7 +664,7 @@ impl Launcher {
             p.round_rect(plate, 11.0, faint(own.unwrap_or(theme.text), if own.is_some() { 0x48 } else { 0x1E }));
         }
         match self.search.picture(&of) {
-            Some(b) => p.quick_image(&b, plate.inset(6.0)),
+            Some(b) => p.picture(&b, plate.inset(6.0), true),
             None => p.icon(GLYPH_APP, plate, 16.0, theme.subtext),
         }
         let st = TextStyle { size: 13.0, weight: if lit { 600 } else { 400 }, color: theme.text, ..TextStyle::default() };
@@ -720,7 +720,7 @@ impl Launcher {
             let own = of.as_ref().and_then(|o| self.shades.get(o).copied());
             self.draw_plate(p, plate, 10.0, own, if on { 0.6 } else { 0.0 });
             match of.and_then(|o| self.search.picture(&o)) {
-                Some(b) => p.quick_image(&b, plate.inset(5.0)),
+                Some(b) => p.picture(&b, plate.inset(5.0), true),
                 None => p.icon(glyph_for(&f.target), plate, 15.0, theme.text),
             }
             let x = plate.x + 42.0;
@@ -746,7 +746,7 @@ impl Launcher {
             let side = 28.0 * (1.0 + 0.16 * self.growth(Part::Recent, &Action::Start(a.clone())));
             let icon = RectF { x: cell.x + (cell.w - side) / 2.0, y: cell.y + (cell.h - side) / 2.0, w: side, h: side };
             match self.search.picture(entry) {
-                Some(b) => p.quick_image(&b, icon),
+                Some(b) => p.picture(&b, icon, true),
                 None => p.icon('\u{E8B7}', icon, 20.0, p.theme.text),
             }
             self.hit(Part::Recent, cell, a);

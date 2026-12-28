@@ -35,6 +35,7 @@ use windows::core::{HSTRING, Interface, PCWSTR, Result, w};
 use crate::config::{Rgba, Theme};
 use crate::i18n::Lang;
 use crate::layout::RectF;
+use crate::render::sheet::Picture;
 use crate::ui::blends::Blends;
 use crate::ui::hover::Shape;
 
@@ -508,6 +509,16 @@ impl Painter<'_> {
     pub fn quick_image(&mut self, bmp: &ID2D1Bitmap1, r: RectF) {
         self.upright(r, |p, r| unsafe {
             let _ = p.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), p.shows, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR, None, None);
+        });
+    }
+
+    /// A small picture that may be on a sheet with others, scaled to `r`:
+    /// `quick` as in `quick_image`, or as fine as `scaled_image`.
+    pub fn picture(&mut self, pic: &Picture, r: RectF, quick: bool) {
+        let how = if quick { D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR } else { D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC };
+        let from = pic.at.map(d2d_rect);
+        self.upright(r, |p, r| unsafe {
+            let _ = p.ctx.DrawBitmap(&pic.on, Some(&d2d_rect(r)), p.shows, how, from.as_ref().map(std::ptr::from_ref), None);
         });
     }
 
