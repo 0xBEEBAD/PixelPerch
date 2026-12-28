@@ -2,6 +2,7 @@
 // app icon).
 fn main() {
     pack_languages();
+    pack_changelog();
     println!("cargo:rerun-if-changed=res/app.rc");
     println!("cargo:rerun-if-changed=res/app.manifest");
     println!("cargo:rerun-if-changed=res/pixelperch.ico");
@@ -33,6 +34,14 @@ fn other_resources(store: bool, arm: bool) -> std::path::PathBuf {
     let rc = format!("1 24 \"{}\"\n1 ICON \"{}\"\n", path(out.join("other.manifest")), path(here.join("res/pixelperch.ico")));
     std::fs::write(out.join("other.rc"), rc).expect("other.rc");
     out.join("other.rc")
+}
+
+/// The notes of every version, which Settings shows (src/settings/notes.rs).
+fn pack_changelog() {
+    println!("cargo:rerun-if-changed=CHANGELOG.md");
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    let text = std::fs::read("CHANGELOG.md").expect("CHANGELOG.md");
+    std::fs::write(out.join("changelog.packed"), pack(&text)).expect("the packed notes");
 }
 
 /// Packs the translations with Windows' own compression; src/i18n/pack.rs

@@ -2,8 +2,12 @@
 //! from `CHANGELOG.md` (built in, so nothing is fetched). Settings shows
 //! them one version at a time.
 
-/// Built in: the release script adds each version's notes on top.
-const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
+/// Built in, packed (build.rs): the release script adds each version's notes
+/// on top.
+fn changelog() -> String {
+    let packed = include_bytes!(concat!(env!("OUT_DIR"), "/changelog.packed"));
+    crate::i18n::pack::unpack(packed).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default()
+}
 
 /// A section of a release page that is only links to download, not news.
 const DOWNLOADS: &str = "Which file do I need?";
@@ -31,7 +35,7 @@ pub struct Release {
 
 /// The versions up to this one, newest first.
 pub fn releases() -> Vec<Release> {
-    up_to(parse(CHANGELOG), env!("CARGO_PKG_VERSION"))
+    up_to(parse(&changelog()), env!("CARGO_PKG_VERSION"))
 }
 
 /// Only those not newer than `version`: a build of the coming version's
@@ -171,7 +175,7 @@ mod tests {
 
     #[test]
     fn the_built_in_changelog_has_every_release_with_notes() {
-        let all = parse(CHANGELOG);
+        let all = parse(&changelog());
         assert!(all.len() >= 16, "{}", all.len());
         assert_eq!(all.last().map(|r| r.version.as_str()), Some("1.0.0"));
         assert!(all.iter().all(|r| !r.blocks.is_empty()), "a version without notes");

@@ -36,7 +36,7 @@ pub fn fold(text: &str) -> String {
 
 #[cfg(test)]
 mod keys;
-mod pack;
+pub mod pack;
 
 use std::collections::HashMap;
 use std::fmt::Display;
