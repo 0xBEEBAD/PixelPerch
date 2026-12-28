@@ -53,7 +53,8 @@ New in 1.4.2: **[Start, Search and Alt+Tab](#its-own-start-search-and-alttab)**.
 > **The only official downloads are here on GitHub and in the Microsoft Store.**
 > Other websites aren't ours.
 >
-> **Still on 1.4.0 or older?** Please update: 1.4.1 fixed two security problems.
+> **On an older version?** Please update to 1.4.2. Versions before 1.4.1 have two
+> security problems that are fixed since.
 >
 > **Updates come about once a week.** Issues and pull requests are looked at every
 > 7 days. The [latest release](https://github.com/Rover1218/PixelPerch/releases/latest)
@@ -144,10 +145,10 @@ settings stay in a `data` folder beside it, and updates replace it where it is.
 ## The island
 
 Point at the pill to open it. Right-click PixelPerch's icon near the clock for
-Settings. Every tab can be switched on or off there. PixelPerch speaks 13
+Settings. Every tab can be switched on or off there. PixelPerch speaks 14
 languages: English, Deutsch, Español, Français, हिन्दी, 日本語, 한국어, Português
-(Brasil), Русский, Türkçe, Tiếng Việt, 简体中文 and עברית. It follows Windows, or pick one
-in **Settings, General**.
+(Brasil), Русский, Türkçe, Tiếng Việt, 简体中文, 繁體中文 and עברית. It follows
+Windows, or pick one in **Settings, General**.
 
 | | |
 |---|---|
@@ -160,6 +161,8 @@ in **Settings, General**.
 | **Notifications**: the same ones as in Windows' notification centre. A small count on the closed island says how many are new; click one to open its app, or swipe it aside. A button turns Windows' Do Not Disturb on and off; while it is on, nothing pops up.<br>![Notifications](docs/pictures/notifications.png) | **Quick Controls**: volume, brightness, Wi-Fi, Bluetooth, night light and more.<br>![Quick Controls](docs/pictures/controls.png) |
 
 **Todo**: tasks to tick off. Write "pay rent friday" and it gets that day; overdue ones turn red, and done ones fold away under "3 done".
+
+<img src="docs/pictures/todo.png" width="480" alt="Todo">
 
 **Popups**: volume, brightness, microphone, Caps Lock, Bluetooth devices,
 reminders and new notifications show in the island for a moment. A Wi-Fi
