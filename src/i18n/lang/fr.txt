@@ -807,3 +807,6 @@ Older days go at the next start or the next day	Le reste est supprimé au redém
 2 years	2 ans
 Compact status icons	Icônes d’état compactes
 Less space between the status icons, without smaller icons	Moins d’espace entre les icônes d’état, sans réduire leur taille
+Pin lyrics	Épingler les paroles
+Pin lyrics over maximised windows	Épingler les paroles au-dessus des fenêtres agrandies
+Keep closed-island lyrics visible instead of shrinking to a thin line	L’îlot fermé continue d’afficher les paroles au lieu de se réduire à une ligne fine
