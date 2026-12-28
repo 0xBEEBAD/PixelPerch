@@ -1,7 +1,7 @@
 """The README's pictures, drawn by the app's own code with made-up content.
 
     python scripts/pictures.py        (needs Pillow)
-    python scripts/pictures.py store  (the Store's, into dist/store-pictures)
+    python scripts/pictures.py store  (the Store's, into dist/store-pictures or a folder named after it)
     python scripts/pictures.py start  (only Start, the dock's Search and Alt+Tab)
 
 Tests called `picture_...` draw the tabs and the dock without a background
@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "pictures")
 TINT = (0x1C, 0x1C, 0x1E, 0x80)  # the glass theme
 S = 2  # pixels to a DIP
-STORE = ["music", "search", "controls", "calendar", "clipboard", "widgets", "tools", "screentime"]
+STORE = ["start", "alt-tab", "dock-search", "music", "search", "controls", "calendar", "clipboard", "widgets", "tools", "screentime"]
 
 
 def wallpaper(w, h):
@@ -76,8 +76,10 @@ def put(img, drawn, shape, at):
 
 
 def drawings(*tests):
+    """The language is one for all tests that run: those in others are left
+    out, and the rest run one after another."""
     with tempfile.TemporaryDirectory() as d:
-        subprocess.run(["cargo", "test", "--quiet", "--", *tests, "--include-ignored"], cwd=ROOT, env={**os.environ, "NP_SHOTS": d}, check=True)
+        subprocess.run(["cargo", "test", "--quiet", "--", *tests, "--include-ignored", "--test-threads=1", "--skip", "hebrew", "--skip", "language"], cwd=ROOT, env={**os.environ, "NP_SHOTS": d}, check=True)
         found = {}
         for f in glob.glob(os.path.join(d, "*.raw")):
             name, w, h = re.fullmatch(r"(.+)-(\d+)x(\d+)\.raw", os.path.basename(f)).groups()
@@ -96,18 +98,30 @@ def bottom(img, d):
 
 
 def store():
-    """Whole screens: the Store wants at least 1366 x 768. The dock is off at
-    first, so it is only in the first one."""
-    out = os.path.join(ROOT, "dist", "store-pictures")
+    """Whole screens: the Store wants at least 1366 x 768. What belongs to the
+    dock is shown with it; it is off at first, so the others are without."""
+    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "dist", "store-pictures")
     os.makedirs(out, exist_ok=True)
     made = drawings("picture_")
     back = wallpaper(960 * S, 540 * S)
     for i, name in enumerate(STORE, 1):
         img = back.copy()
-        island(img, made["tab-" + name])
-        if i == 1:
+        if name in ("start", "dock-search"):
             bottom(img, made["dock"])
-        img.save(os.path.join(out, f"{i}-{name}.png"), optimize=True)
+            k = 0.76 if name == "start" else 1.15
+            d, shape = [m.resize((round(m.width * k), round(m.height * k)), Image.LANCZOS) for m in (made[name], made[name + "-shape"].getchannel("A"))]
+            put(img, d, shape, ((img.width - d.width) // 2, 24 if name == "start" else 150))
+        elif name == "alt-tab":
+            bottom(img, made["dock"])
+            img = Image.blend(img, Image.new("RGB", img.size), 0.56)
+            d = made[name]
+            d = d.resize((img.width, round(d.height * img.width / d.width)), Image.LANCZOS)
+            img.paste(d, (0, (img.height - d.height) // 2), d)
+        else:
+            island(img, made["tab-" + name])
+            if name == "music":
+                bottom(img, made["dock"])
+        img.save(os.path.join(out, f"{i:02}-{name}.png"), optimize=True)
 
 
 def main():
@@ -167,4 +181,4 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["start"]:
         start(drawings("picture_start", "picture_alt_tab"), wallpaper(1100 * S, 560 * S))
     else:
-        store() if sys.argv[1:] == ["store"] else main()
+        store() if sys.argv[1:2] == ["store"] else main()

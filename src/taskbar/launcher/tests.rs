@@ -519,6 +519,28 @@ fn picture_start_and_search() {
     picture("dock-search", &mut l);
 }
 
+/// Start and Search for scripts/film.py: the pointer goes over three pins, and
+/// a word is typed.
+#[test]
+#[ignore = "pictures for the README's film"]
+fn film_start_and_search() {
+    let mut l = made_up(What::Start);
+    for (i, pin) in [None, Some(1), Some(3), Some(4)].into_iter().enumerate() {
+        l.hover = pin.map(|k: usize| (Part::Main, Action::Start(StartAction::Pin(MADE_UP[k].0.into()))));
+        for (k, up) in [0.5, 1.0].into_iter().enumerate() {
+            l.grown = l.hover.clone().map(|u| (u, up)).into_iter().collect();
+            picture(&format!("film-start-{:03}", 2 * i + k), &mut l);
+        }
+    }
+    let mut l = made_up(What::Search);
+    let word = "cale";
+    for i in 0..=word.len() {
+        l.search.typed(&word[..i]);
+        l.show_typed();
+        picture(&format!("film-spot-{i:03}"), &mut l);
+    }
+}
+
 /// Opens the real thing over a preview dock for a few seconds, and keeps
 /// pictures of it from the screen (NP_SHOTS). Run:
 /// cargo test live_start_opens -- --ignored --nocapture

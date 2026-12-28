@@ -1289,7 +1289,7 @@ mod tests {
         if let Some(s) = m.snap.as_mut() {
             (s.app_id, s.player, s.players, s.playing) = ("Spotify.exe".into(), 1, 3, false);
         }
-        shot::tab(PanelId::Music, |p, area, hits| {
+        shot::tab_as("tab-music-players", PanelId::Music, |p, area, hits| {
             m.art = Some(shot::landscape(p, 320, 320, 0));
             m.draw(p, area, hits);
         });
