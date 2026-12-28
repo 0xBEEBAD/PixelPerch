@@ -751,8 +751,9 @@ New in 1.4.1 (2026-12-27):
   hooks while we listen for Caps Lock (raw input) and one of our windows has the
   keyboard, so that stops meanwhile (`listens_for_caps` in `app.rs`).
 - **Our own Alt+Tab** (`switcher/`): off until chosen in Settings, General. Its
-  hook takes Tab while Alt is held; a window that fills the screen, and one run
-  as administrator, get Windows' own. The live pictures are Windows' (DWM
+  hook takes Tab while Alt is held, over games too; a window run as administrator
+  gets Windows' own. Nothing of ours may be left on the screen as a fullscreen
+  game comes back, or it minimises itself (`finish`). The live pictures are Windows' (DWM
   thumbnails), so the row's places are worked out here for each frame
   (`carousel.rs`), not by the compositor: the cards and pictures would part.
 - **Start** (`winwatch::open_start`): the Windows key, which other Start menus

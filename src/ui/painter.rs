@@ -396,19 +396,19 @@ impl Painter<'_> {
         unsafe { self.ctx.PopAxisAlignedClip() }
     }
 
-    /// Draws what `f` draws as one picture: `alpha` of it, `by` out of its
-    /// place, and `scale` times as large around `centre`. For things that come
-    /// in or leave.
-    pub fn moved(&mut self, alpha: f32, by: (f32, f32), scale: f32, centre: (f32, f32), f: impl FnOnce(&mut Self)) {
+    /// Draws what `f` draws within `bounds` as one picture: `alpha` of it, `by`
+    /// out of its place. For things that come in or leave. Windows keeps a
+    /// picture as large as `bounds` for it, and many until all is drawn: with
+    /// all of Start as the bounds of each tile that was 50 MB.
+    pub fn moved(&mut self, bounds: RectF, alpha: f32, by: (f32, f32), f: impl FnOnce(&mut Self)) {
         if alpha <= 0.0 {
             return;
         }
-        if alpha >= 1.0 && by == (0.0, 0.0) && scale == 1.0 {
+        if alpha >= 1.0 && by == (0.0, 0.0) {
             return f(self);
         }
-        let all = D2D_RECT_F { left: f32::MIN, top: f32::MIN, right: f32::MAX, bottom: f32::MAX };
         let layer = D2D1_LAYER_PARAMETERS1 {
-            contentBounds: all,
+            contentBounds: d2d_rect(bounds),
             maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
             maskTransform: Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: 0.0, m32: 0.0 },
             opacity: alpha.min(1.0),
@@ -419,7 +419,7 @@ impl Painter<'_> {
         unsafe {
             let mut was = Matrix3x2::default();
             self.ctx.GetTransform(&mut was);
-            let own = Matrix3x2 { m11: scale, m12: 0.0, m21: 0.0, m22: scale, m31: centre.0 * (1.0 - scale) + by.0, m32: centre.1 * (1.0 - scale) + by.1 };
+            let own = Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: by.0, m32: by.1 };
             self.ctx.SetTransform(&(own * was));
             self.ctx.PushLayer(&layer, None);
             f(self);

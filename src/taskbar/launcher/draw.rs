@@ -172,10 +172,12 @@ impl Launcher {
         ease((self.came.elapsed().as_secs_f32() / self.pace - k.min(MOST_STEPS) as f32 * STEP_S) / RISE_S)
     }
 
-    /// Draws part `k` on its way in.
-    fn part(&mut self, p: &mut Painter, k: usize, f: impl FnOnce(&mut Self, &mut Painter)) {
+    /// Draws part `k`, all of it within `r`, on its way in.
+    fn part(&mut self, p: &mut Painter, k: usize, r: RectF, f: impl FnOnce(&mut Self, &mut Painter)) {
+        /// A tile's light reaches a little out of it.
+        const LIGHT: f32 = 10.0;
         let t = self.came_in(k);
-        p.moved(t, (0.0, RISE * (1.0 - t)), 1.0, (0.0, 0.0), |p| f(self, p));
+        p.moved(r.inset(-LIGHT), t, (0.0, RISE * (1.0 - t)), |p| f(self, p));
     }
 
     fn hit(&mut self, part: Part, rect: RectF, a: StartAction) {
@@ -404,7 +406,7 @@ impl Launcher {
     }
 
     fn draw_found(&mut self, p: &mut Painter, list: RectF) {
-        self.part(p, 0, |s, p| {
+        self.part(p, 0, list, |s, p| {
             let mut hits = Vec::new();
             s.search.draw_list(p, list, &mut hits);
             s.hits[Part::Main.index()].append(&mut hits);
@@ -465,13 +467,13 @@ impl Launcher {
             p.round_rect(RectF { x, y: row.y + 12.0, w: 1.0, h: SMALL_PLATE - 8.0 }, 0.0, faint(p.theme.text, 0x22));
         }
         for (i, entry) in pins.into_iter().enumerate() {
-            self.part(p, n + i, |s, p| s.draw_pin(p, place(n + i), &entry, Part::Main, SMALL_PLATE));
+            self.part(p, n + i, place(n + i), |s, p| s.draw_pin(p, place(n + i), &entry, Part::Main, SMALL_PLATE));
         }
         for (i, f) in recent.into_iter().enumerate() {
             let cell = place(i);
             let a = Action::Search(SearchAction::Open(i));
             let on = matches!(&self.hover, Some((Part::Main, Action::Search(SearchAction::Open(h) | SearchAction::Forget(h)))) if *h == i);
-            self.part(p, i, |s, p| {
+            self.part(p, i, cell, |s, p| {
                 let of = source_of(&f);
                 let grown = s.growth(Part::Main, &a);
                 s.draw_tile(p, cell, &Tile { of: of.as_deref(), glyph: glyph_for(&f.target), name: f.shown_name(), grown, plate: SMALL_PLATE });
@@ -560,7 +562,9 @@ impl Launcher {
         for row in first..(first + rows + 1) {
             let pins: Vec<(usize, String)> = self.pins.iter().cloned().enumerate().skip(row * COLS).take(COLS).collect();
             for (i, entry) in pins {
-                self.part(p, row - first + i % COLS, |s, p| s.draw_placed_pin(p, grid, i, &entry, held.as_deref()));
+                let at = self.spots.get(&entry).copied().unwrap_or_else(|| { let r = layout::tile(grid, i, COLS); (r.x, r.y) });
+                let r = RectF { x: at.0, y: at.1 - self.scroll, ..layout::tile(grid, i, COLS) };
+                self.part(p, row - first + i % COLS, r, |s, p| s.draw_placed_pin(p, grid, i, &entry, held.as_deref()));
             }
         }
         if scrolls {
@@ -581,12 +585,13 @@ impl Launcher {
         let new = self.new_entries();
         let Some((head, row)) = layout::new_row(r, self.pins.len()).filter(|_| !new.is_empty()) else { return };
         let k = self.pins.len().div_ceil(COLS) + 1;
-        self.part(p, k, |_, p| {
+        self.part(p, k, head, |_, p| {
             let st = TextStyle { size: 12.5, weight: 600, color: p.theme.subtext, ..TextStyle::default() };
             p.text(tr("Recently added"), RectF { x: r.x + 22.0, ..head }, &st);
         });
         for (i, entry) in new.into_iter().enumerate() {
-            self.part(p, k + i, |s, p| s.draw_pin(p, layout::tile(row, i, COLS), &entry, Part::Main, PLATE));
+            let r = layout::tile(row, i, COLS);
+            self.part(p, k + i, r, |s, p| s.draw_pin(p, r, &entry, Part::Main, PLATE));
         }
     }
 
@@ -621,7 +626,7 @@ impl Launcher {
         let shown: Vec<(Line, f32)> = self.lines[first..].iter().take_while(|(_, y)| *y < self.scroll + list.h).copied().collect();
         for (k, (line, y)) in shown.into_iter().enumerate() {
             let at = RectF { y: list.y + y - self.scroll, h: apps::height(line), ..list };
-            self.part(p, k, |s, p| s.draw_line(p, at, line, list));
+            self.part(p, k, at, |s, p| s.draw_line(p, at, line, list));
         }
         p.pop_clip();
         self.draw_rail(p);

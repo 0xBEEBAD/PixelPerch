@@ -744,6 +744,14 @@ fn live_start_gives_its_memory_back() {
         let px: Vec<u8> = [90, 60, 30, 255].repeat(1280 * 400);
         l.wall = crate::render::image::upload_pbgra(&dev, 1280, 400, &px).ok();
         let r = crate::layout::RectI { left: 0, top: 0, right: (l.size.0 * scale) as i32, bottom: (l.size.1 * scale) as i32 };
+        // Alt+Tab once in between, as large as the screen.
+        let band = RectF { x: 0.0, y: 300.0, w: 2560.0, h: 880.0 };
+        let window = Flyout::pieces(&dev, &theme, FlyoutKind::Search, crate::layout::RectI { left: 0, top: 0, right: 2560, bottom: 1600 }, r, scale, l.size, 1).unwrap();
+        let canvas = crate::render::panes::Canvas::new(&dev, window.hwnd, band, &theme).unwrap();
+        crate::ui::painter::draw_on(canvas.surface(), &dev.dwrite, &text, &theme, scale, |p| p.round_rect(RectF { x: 0.0, y: 0.0, w: 900.0, h: 500.0 }, 20.0, Rgba(9, 99, 9, 255))).unwrap();
+        pump(30);
+        drop(canvas);
+        drop(window);
         let mut f = Flyout::pieces(&dev, &theme, FlyoutKind::Start, r, r, scale, l.size, PARTS).unwrap();
         let draw = |l: &mut Launcher, f: &mut Flyout| {
             for (part, (r, radius)) in l.arrange() {
@@ -754,6 +762,15 @@ fn live_start_gives_its_memory_back() {
         };
         let say = |s: &str| if std::env::var_os("NP_STEPS").is_some() { println!("    {what:?} {s}: {}", memory()) };
         say("made");
+        // As it comes in: each part on its way, a little fainter.
+        l.animate = std::env::var_os("NP_STILL").is_none();
+        for ms in (0..400).step_by(20) {
+            l.came = Instant::now() - std::time::Duration::from_millis(ms);
+            draw(&mut l, &mut f);
+            pump(8);
+        }
+        l.animate = false;
+        say("came in");
         draw(&mut l, &mut f);
         say("drawn once");
         if what == What::Start {
@@ -762,12 +779,14 @@ fn live_start_gives_its_memory_back() {
                 l.scroll = k as f32 * 20.0;
                 l.glide.jump(l.scroll);
                 draw(&mut l, &mut f);
+                pump(8);
             }
         } else {
             for t in ["c", "ca", "cal", "calc", "p", "pa", "s", "se", "m", "ma"] {
                 l.search.typed(t);
                 l.show_typed();
                 draw(&mut l, &mut f);
+                pump(8);
             }
         }
         say("used");
@@ -777,9 +796,21 @@ fn live_start_gives_its_memory_back() {
         say("closed");
     };
     pump(100);
+    // The dock and the island, which stay, and are drawn anew at times.
+    let stays: std::cell::RefCell<Vec<_>> = Default::default();
+    let neighbour = |k: usize| {
+        let mut s = stays.borrow_mut();
+        if s.len() == 4 {
+            s.remove(0);
+        }
+        let new = dev.create_surface(1500.0 - 40.0 * k as f32, 100.0 + 60.0 * (k % 4) as f32).unwrap();
+        crate::ui::painter::draw_on(&new, &dev.dwrite, &text, &theme, scale, |p| p.round_rect(RectF { x: 0.0, y: 0.0, w: 400.0, h: 60.0 }, 8.0, Rgba(9, 9, 9, 255))).unwrap();
+        s.push(new);
+    };
     println!("at first: {}", memory());
     for k in 1..=12 {
         round(if k % 2 == 1 { What::Start } else { What::Search });
+        neighbour(k);
         if k % 4 == 0 {
             println!("after {k} openings: {}", memory());
         }

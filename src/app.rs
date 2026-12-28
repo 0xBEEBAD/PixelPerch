@@ -2443,7 +2443,6 @@ impl App {
                 self.stay_on_top();
                 self.on_foreground();
                 taskbar::on_foreground();
-                crate::switcher::on_foreground();
                 Some(LRESULT(0))
             }
             WM_LBUTTONDOWN if self.size == SizeClass::Expanded && self.grab_bar(lparam) => Some(LRESULT(0)),
@@ -2596,7 +2595,6 @@ impl App {
                 foreground::refresh_hook();
                 self.on_foreground();
                 taskbar::on_foreground();
-                crate::switcher::on_foreground();
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == TIMER_DAILY => {

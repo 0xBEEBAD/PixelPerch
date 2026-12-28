@@ -4,13 +4,13 @@
 //! front keeps its keys from us: Windows' own Alt+Tab opens then.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
 };
@@ -68,7 +68,7 @@ struct State {
 }
 
 impl State {
-    fn on_key(&mut self, vk: u32, up: bool, held: Held, allowed: bool) -> Does {
+    fn on_key(&mut self, vk: u32, up: bool, held: Held) -> Does {
         let is = |k: VIRTUAL_KEY| vk == u32::from(k.0);
         let alt = is(VK_LMENU) || is(VK_RMENU) || is(VK_MENU);
         if up {
@@ -84,7 +84,7 @@ impl State {
         // Alt was let go without a word (the lock screen, a prompt).
         self.open &= held.alt || alt;
         if !self.open {
-            if !(is(VK_TAB) && held.alt && !held.other && allowed) {
+            if !(is(VK_TAB) && held.alt && !held.other) {
                 // It arrives, so its letting go must too: one taken before the
                 // lock screen may never have been let go here.
                 self.down.retain(|d| *d != vk);
@@ -118,13 +118,6 @@ impl State {
 
 /// The window that is told.
 static TARGET: AtomicIsize = AtomicIsize::new(0);
-/// Not while something fills the screen: there Windows' own is safer.
-static ALLOWED: AtomicBool = AtomicBool::new(true);
-
-pub fn allow(on: bool) {
-    ALLOWED.store(on, Ordering::Relaxed);
-}
-
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
 }
@@ -164,6 +157,9 @@ fn run(ready: &Sender<Result<u32, String>>) {
     let id = unsafe {
         // Give the thread its message queue before anyone posts to it.
         let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
+        // A game can take all of the processor, and Windows waits only a
+        // moment for the answer: a late one would give the key to it.
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         GetCurrentThreadId()
     };
     let hook = match unsafe { GetModuleHandleW(None).and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), Some(m.into()), 0)) } {
@@ -201,7 +197,7 @@ unsafe extern "system" fn hook_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESUL
             let held = Held { alt: k.flags.0 & LLKHF_ALTDOWN.0 != 0, shift: is_down(VK_SHIFT), other: is_down(VK_CONTROL) || is_down(VK_LWIN) || is_down(VK_RWIN) };
             let (does, opened) = STATE.with_borrow_mut(|s| {
                 let was = s.open;
-                let d = s.on_key(k.vkCode, up, held, ALLOWED.load(Ordering::Relaxed));
+                let d = s.on_key(k.vkCode, up, held);
                 (d, s.open && !was)
             });
             if opened {
@@ -238,48 +234,47 @@ mod tests {
     #[test]
     fn alt_and_tab_go_through_the_windows_and_letting_go_chooses() {
         let mut s = State::default();
-        assert_eq!(s.on_key(vk(VK_LMENU), false, NONE, true), Does::Pass, "Alt always arrives");
-        assert_eq!(s.on_key(vk(VK_TAB), false, ALT, true), Does::Take(Some(Says::Next)));
-        assert_eq!(s.on_key(vk(VK_TAB), true, ALT, true), Does::Take(None), "nor does its letting go arrive");
-        assert_eq!(s.on_key(vk(VK_TAB), false, Held { shift: true, ..ALT }, true), Does::Take(Some(Says::Back)));
-        assert_eq!(s.on_key(vk(VK_TAB), true, ALT, true), Does::Take(None));
-        assert_eq!(s.on_key(vk(VK_LMENU), true, ALT, true), Does::PassAnd(Says::Done));
-        assert_eq!(s.on_key(vk(VK_LMENU), true, ALT, true), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_LMENU), false, NONE), Does::Pass, "Alt always arrives");
+        assert_eq!(s.on_key(vk(VK_TAB), false, ALT), Does::Take(Some(Says::Next)));
+        assert_eq!(s.on_key(vk(VK_TAB), true, ALT), Does::Take(None), "nor does its letting go arrive");
+        assert_eq!(s.on_key(vk(VK_TAB), false, Held { shift: true, ..ALT }), Does::Take(Some(Says::Back)));
+        assert_eq!(s.on_key(vk(VK_TAB), true, ALT), Does::Take(None));
+        assert_eq!(s.on_key(vk(VK_LMENU), true, ALT), Does::PassAnd(Says::Done));
+        assert_eq!(s.on_key(vk(VK_LMENU), true, ALT), Does::Pass);
     }
 
     #[test]
     fn tab_by_itself_and_other_shortcuts_are_left_alone() {
         let mut s = State::default();
-        assert_eq!(s.on_key(vk(VK_TAB), false, NONE, true), Does::Pass);
-        assert_eq!(s.on_key(vk(VK_TAB), true, NONE, true), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_TAB), false, NONE), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_TAB), true, NONE), Does::Pass);
         // Ctrl+Alt+Tab and Win+Tab stay Windows'.
-        assert_eq!(s.on_key(vk(VK_TAB), false, Held { other: true, ..ALT }, true), Does::Pass);
-        assert_eq!(s.on_key(vk(VK_ESCAPE), false, ALT, true), Does::Pass, "Alt+Esc is Windows' too");
-        assert_eq!(s.on_key(vk(VK_TAB), false, ALT, false), Does::Pass, "over a game Windows' own opens");
+        assert_eq!(s.on_key(vk(VK_TAB), false, Held { other: true, ..ALT }), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_ESCAPE), false, ALT), Does::Pass, "Alt+Esc is Windows' too");
         assert!(!s.open);
     }
 
     #[test]
     fn esc_leaves_everything_as_it_was() {
         let mut s = State::default();
-        s.on_key(vk(VK_TAB), false, ALT, true);
-        assert_eq!(s.on_key(vk(VK_ESCAPE), false, ALT, true), Does::Take(Some(Says::Cancel)));
-        assert_eq!(s.on_key(vk(VK_ESCAPE), true, ALT, true), Does::Take(None));
-        assert_eq!(s.on_key(vk(VK_LMENU), true, ALT, true), Does::Pass, "Alt chooses nothing any more");
+        s.on_key(vk(VK_TAB), false, ALT);
+        assert_eq!(s.on_key(vk(VK_ESCAPE), false, ALT), Does::Take(Some(Says::Cancel)));
+        assert_eq!(s.on_key(vk(VK_ESCAPE), true, ALT), Does::Take(None));
+        assert_eq!(s.on_key(vk(VK_LMENU), true, ALT), Does::Pass, "Alt chooses nothing any more");
     }
 
     #[test]
     fn letters_dont_reach_the_window_behind_and_a_lost_alt_ends_it() {
         let mut s = State::default();
-        s.on_key(vk(VK_TAB), false, ALT, true);
-        assert_eq!(s.on_key(u32::from(b'F'), false, ALT, true), Does::Take(None));
-        assert_eq!(s.on_key(vk(VK_SHIFT), false, ALT, true), Does::Pass);
-        assert_eq!(s.on_key(vk(VK_LCONTROL), false, ALT, true), Does::Pass);
-        assert_eq!(s.on_key(vk(VK_DELETE), false, ALT, true), Does::Take(Some(Says::CloseIt)));
+        s.on_key(vk(VK_TAB), false, ALT);
+        assert_eq!(s.on_key(u32::from(b'F'), false, ALT), Does::Take(None));
+        assert_eq!(s.on_key(vk(VK_SHIFT), false, ALT), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_LCONTROL), false, ALT), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_DELETE), false, ALT), Does::Take(Some(Says::CloseIt)));
         // After the lock screen Alt is up, though nobody said so.
-        s.on_key(vk(VK_TAB), false, ALT, true);
-        assert_eq!(s.on_key(vk(VK_TAB), false, NONE, true), Does::Pass);
-        assert_eq!(s.on_key(vk(VK_TAB), true, NONE, true), Does::Pass, "a Tab that arrived is let go too");
+        s.on_key(vk(VK_TAB), false, ALT);
+        assert_eq!(s.on_key(vk(VK_TAB), false, NONE), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_TAB), true, NONE), Does::Pass, "a Tab that arrived is let go too");
         assert!(!s.open);
     }
 

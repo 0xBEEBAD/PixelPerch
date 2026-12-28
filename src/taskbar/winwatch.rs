@@ -301,7 +301,7 @@ fn covers(size: (i32, i32), screen: (i32, i32), maximised: bool) -> bool {
 
 /// Whether `hwnd` is minimised and fills its whole screen once it is back: a
 /// fullscreen game that minimised itself.
-fn comes_back_fullscreen(hwnd: HWND) -> bool {
+pub fn comes_back_fullscreen(hwnd: HWND) -> bool {
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
     use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED};
     let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };

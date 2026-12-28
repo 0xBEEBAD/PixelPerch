@@ -172,20 +172,6 @@ pub fn sync(cfg: &Config, dev: &RenderDevice) {
     }
 }
 
-/// Another window came to the front: over one that fills the screen (a game)
-/// Alt+Tab stays Windows'.
-pub fn on_foreground() {
-    // Off, it costs nothing. Busy, the next change says the same.
-    if SWITCHER.with(|s| s.try_borrow().map_or(true, |s| s.is_some())) {
-        allow_here();
-    }
-}
-
-fn allow_here() {
-    let front = winwatch::foreground().map(|h| HWND(h as *mut _)).unwrap_or_default();
-    keys::allow(!winwatch::is_fullscreen_window(front) && !monitors::game_holds_screen());
-}
-
 fn register_class() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| unsafe {
@@ -258,7 +244,6 @@ impl Switcher {
         .map_err(|e| e.to_string())?;
         let mut s = Switcher { keys: None, inbox, dev: dev.clone(), theme: cfg.active_theme().clone(), text: TextCache::default(), icons: HashMap::new(), news: channel(), list: Vec::new(), row: Row::default(), show: None, rests_left: 0 };
         s.keys = Some(Keys::start(inbox)?);
-        allow_here();
         Ok(s)
     }
 
@@ -498,6 +483,11 @@ impl Switcher {
         let Some((hwnd, ..)) = self.list.get(chosen).cloned() else { return self.leave() };
         let from = self.spots().into_iter().find(|(i, ..)| *i == chosen).map(|(.., c)| c);
         self.end();
+        // A game that takes the whole screen must find nothing of ours on it, or
+        // it minimises itself again: no flight there.
+        if winwatch::is_fullscreen_window(HWND(hwnd as *mut _)) || winwatch::comes_back_fullscreen(HWND(hwnd as *mut _)) {
+            self.show = None;
+        }
         winwatch::activate(hwnd);
         let Some(s) = self.show.as_mut() else { return };
         let mut r = RECT::default();
@@ -652,7 +642,7 @@ fn draw_card(p: &mut Painter, item: &Item, d: f32, c: Spot, (icon, shade): &Look
     let near = (1.0 - d.abs()).clamp(0.0, 1.0);
     let own = shade.unwrap_or(theme.accent);
     let radius = 22.0 * s;
-    p.moved(c.shows, (0.0, 0.0), 1.0, (0.0, 0.0), |p| {
+    p.moved(r.inset(-LIGHT), c.shows, (0.0, 0.0), |p| {
         if near > 0.0 {
             // Many thin sheets, so no edge of one shows.
             const SHEETS: usize = 14;
