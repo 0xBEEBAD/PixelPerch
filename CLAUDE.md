@@ -72,6 +72,29 @@ that read a lot wait a moment after opening (`OPEN_FIRST` in `wallpaper/mod.rs`,
 temperature comes from Windows (`gpu_temperature` in `taskmgr/sys.rs`):
 NVIDIA's library leaves 20 MB behind when it is unloaded.
 
+Less memory and less CPU come first here. What was found to cost a lot
+(28 December 2026: Start had grown the app to 300 MB):
+
+- **A gradient of Direct2D's own takes 256 KB** of graphics memory. All colours
+  that go over into each other come from one small picture (`ui/blends.rs`).
+- **A layer** (`PushLayer`) is a picture as large as its bounds. To fade
+  something use `Painter::moved`: it only draws fainter.
+- **A small picture takes 64 KB at least.** Icons that arrive together go on one
+  sheet, made once (`render/sheet.rs`): changing one that is drawn from makes
+  the driver copy all of it.
+- **Windows' shell keeps each icon it reads**, 256 px large, in the process that
+  asked, for ever. `icon_helper.rs` reads them in a process that ends soon
+  after (`pixelperch.exe --icons`). In a background thread use
+  `icon_pixels_aside`, never `icon_pixels`.
+- **Surfaces share large pictures**, and a small one that stays keeps all of
+  its picture. What comes and goes is made on `RenderDevice::apart`.
+- **Text that moves by parts of a pixel** is drawn anew for each part. What
+  scrolls stops at whole pixels (`glide::on_pixel`).
+- The driver keeps what it once needed, so the peak counts, not only the rest.
+
+`live_memory_step` prints what each thing done in Start leaves behind. A number
+from a test is not the app's: measure the installed one after real use.
+
 **A lost graphics device** (`render/lost.rs`): after a driver restart everything
 made with the old device is dead, so the app starts again by itself once there
 is one that works (#189).
@@ -740,8 +763,8 @@ New in 1.4.1 (2026-12-27):
   folders (`added.rs`): Windows doesn't say, and dates packages anew with each
   update. Closed for 8 seconds, Start hands its memory back (`on_rest_timer`,
   `RenderDevice::rest`, three times: Windows lets go in steps). In what scrolls
-  use `quick_image`: `scaled_image` took 20 ms a frame, and Direct2D kept up to
-  128 MB of scaled icons. `live_a_scrolled_frame` and `live_start_gives` measure.
+  draw pictures `quick`: the finer way took 20 ms a frame, and Direct2D kept up
+  to 128 MB of scaled icons. `live_a_scrolled_frame` measures it.
   They move even with Windows' animations off, as the island and the dock's
   icons do. The live parts of a Microsoft account (its storage, what is
   subscribed) can't be read: those lines are links.
@@ -759,6 +782,10 @@ New in 1.4.1 (2026-12-27):
   game comes back, or it minimises itself (`finish`). The live pictures are Windows' (DWM
   thumbnails), so the row's places are worked out here for each frame
   (`carousel.rs`), not by the compositor: the cards and pictures would part.
+  Nothing is drawn for a frame, though: each card's pieces are drawn once
+  (`face.rs`), and the compositor puts them elsewhere (`render/cards.rs`). The
+  window comes to the front on a thread of its own (`activate_aside`), so a slow
+  program doesn't hold up the picture that flies there.
 - **Start** (`winwatch::open_start`): the Windows key, which other Start menus
   wait for (#330); Explorer is asked only with a fullscreen or administrator's
   window in front, which may keep the key (#209).
