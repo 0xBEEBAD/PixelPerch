@@ -51,6 +51,8 @@ pub const WM_APP_BIN_FULL: u32 = WM_APP + 18;
 pub const WM_APP_LAUNCHER: u32 = WM_APP + 19;
 /// For our own Alt+Tab: a `switcher::keys::Says` in wParam.
 pub const WM_APP_SWITCH: u32 = WM_APP + 20;
+/// Another program's window came to the front, or one of ours did.
+pub const WM_APP_FRONT: u32 = WM_APP + 21;
 
 #[derive(Debug)]
 pub enum AppEvent {

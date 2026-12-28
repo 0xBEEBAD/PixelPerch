@@ -27,7 +27,7 @@ use crate::calendar::dates::Day;
 use crate::i18n::{tr, trf};
 use crate::config::{self, ClockDate, Config, ConfigHolder, Dodge, FollowMode};
 use crate::events::{
-    AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_EVENT, WM_APP_FOREGROUND, WM_APP_FRAME, WM_APP_GPU_LOST, WM_APP_PICKER, WM_APP_PREVIEW, WM_APP_QUIT, WM_APP_SHOW, WM_APP_TRAY,
+    AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_EVENT, WM_APP_FOREGROUND, WM_APP_FRAME, WM_APP_FRONT, WM_APP_GPU_LOST, WM_APP_PICKER, WM_APP_PREVIEW, WM_APP_QUIT, WM_APP_SHOW, WM_APP_TRAY,
 };
 use crate::ui::painter::mirror_x;
 use crate::layout::{RectF, RectI, SizeClass, corner_radius, frame_rect, island_rect, island_size_dip};
@@ -327,9 +327,11 @@ fn live_title_area(full: RectF) -> RectF {
 /// Whether to listen for Caps Lock at `size`. Not on the open island, which
 /// shows no popups: Windows doesn't call a program's own keyboard hooks while
 /// it listens like this and has the keyboard, so Win+1 to Win+9 would go to
-/// the hidden taskbar.
-fn listens_for_caps(popup: bool, size: SizeClass) -> bool {
-    popup && size != SizeClass::Expanded
+/// the hidden taskbar. The same goes for our other windows (`ours_in_front`:
+/// the dock's Start and Search, Settings) while we take keys at all: the
+/// Windows key pressed twice would close our Start and open Windows'.
+fn listens_for_caps(popup: bool, size: SizeClass, ours_in_front: bool) -> bool {
+    popup && size != SizeClass::Expanded && !ours_in_front
 }
 
 /// The subtitle line on the wider closed music island: the active lyric when
@@ -690,7 +692,9 @@ impl App {
 
     /// Listens for Caps Lock only while its popup can show.
     fn update_caps_lock(&mut self) {
-        let want = listens_for_caps(self.cfg.current.popups.caps_lock, self.size);
+        let takes_keys = taskbar::enabled() || self.cfg.current.general.alt_tab == crate::config::Opens::PixelPerch;
+        let ours_in_front = takes_keys && taskbar::winwatch::foreground().is_some_and(taskbar::winwatch::is_this_program);
+        let want = listens_for_caps(self.cfg.current.popups.caps_lock, self.size, ours_in_front);
         if want == self.caps_registered {
             return;
         }
@@ -2422,6 +2426,10 @@ impl App {
                 self.finish_shrink();
                 Some(LRESULT(0))
             }
+            WM_APP_FRONT => {
+                self.update_caps_lock();
+                Some(LRESULT(0))
+            }
             WM_APP_FOREGROUND => {
                 // Once more in a moment: some change after they have said so.
                 self.recheck_looks = RECHECK_LOOKS;
@@ -3397,8 +3405,10 @@ mod tests {
     #[test]
     fn caps_lock_is_not_listened_for_while_the_island_is_open() {
         for size in SizeClass::ALL {
-            assert_eq!(listens_for_caps(true, size), size != SizeClass::Expanded, "{size:?}");
-            assert!(!listens_for_caps(false, size), "{size:?}");
+            assert_eq!(listens_for_caps(true, size, false), size != SizeClass::Expanded, "{size:?}");
+            assert!(!listens_for_caps(false, size, false), "{size:?}");
+            // Nor while the dock's Start or Settings has the keyboard.
+            assert!(!listens_for_caps(true, size, true), "{size:?}");
         }
     }
 

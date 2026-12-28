@@ -556,3 +556,60 @@ mod wifi_tests {
         assert!(d.should_popup(0.72, false, true, true, true));
     }
 }
+
+#[cfg(test)]
+mod caps_lock_tests {
+    use super::*;
+
+    /// Windows doesn't call our keyboard hooks while we listen for Caps Lock
+    /// and have the keyboard: why Start, opened with the Windows key, gave the
+    /// next press to Windows. Run:
+    /// cargo test live_our_hooks -- --ignored --nocapture
+    #[test]
+    #[ignore = "a small window takes the keyboard for a second"]
+    fn live_our_hooks_are_called_once_caps_lock_isnt_listened_for() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+        use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CallNextHookEx, CreateWindowExW, DestroyWindow, DispatchMessageW, GetForegroundWindow, MSG, PM_REMOVE, PeekMessageW, SetForegroundWindow, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WS_EX_TOPMOST,
+            WS_POPUP, WS_VISIBLE,
+        };
+        static CALLS: AtomicU32 = AtomicU32::new(0);
+        unsafe extern "system" fn count(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+            CALLS.fetch_add(1, Ordering::Relaxed);
+            unsafe { CallNextHookEx(None, code, wp, lp) }
+        }
+        let press = || {
+            CALLS.store(0, Ordering::Relaxed);
+            crate::taskbar::numkeys::press_nothing();
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(250);
+            let mut m = MSG::default();
+            while std::time::Instant::now() < until {
+                while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                    unsafe { DispatchMessageW(&m) };
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            CALLS.load(Ordering::Relaxed)
+        };
+        unsafe {
+            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(count), None, 0).unwrap();
+            let before = GetForegroundWindow();
+            let w = CreateWindowExW(WS_EX_TOPMOST, windows::core::w!("STATIC"), windows::core::w!("test"), WS_POPUP | WS_VISIBLE, 40, 40, 160, 40, None, None, None, None).unwrap();
+            SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+            let _ = SetForegroundWindow(w);
+            assert_eq!(GetForegroundWindow(), w, "it needs the keyboard for this");
+            let without = press();
+            register_caps_lock(w).unwrap();
+            let listening = press();
+            unregister_caps_lock().unwrap();
+            let again = press();
+            let _ = SetForegroundWindow(before);
+            let _ = DestroyWindow(w);
+            let _ = UnhookWindowsHookEx(hook);
+            println!("called {without} times, {listening} while listening, {again} after");
+            assert!(without >= 2 && listening == 0 && again >= 2);
+        }
+    }
+}

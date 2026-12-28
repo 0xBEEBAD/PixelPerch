@@ -11,14 +11,14 @@ use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, GWLP_USERDATA, GetWindowLongPtrW, IDC_ARROW, LoadCursorW,
-    DestroyWindow, ENDSESSION_CLOSEAPP, MA_NOACTIVATE, PostQuitMessage, RegisterClassExW, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_MOUSEACTIVATE, WNDCLASSEXW,
+    DestroyWindow, ENDSESSION_CLOSEAPP, MA_NOACTIVATE, PostMessageW, PostQuitMessage, RegisterClassExW, SetWindowLongPtrW, WM_ACTIVATEAPP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_MOUSEACTIVATE, WNDCLASSEXW,
     WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_EX_LAYERED, WS_EX_TRANSPARENT,
     GWL_EXSTYLE, LWA_ALPHA, SetLayeredWindowAttributes,
 };
 use windows::core::{PCWSTR, Result, w};
 
 use crate::app::App;
-use crate::events::{WM_APP_ANIM_DONE, WM_APP_EVENT, WM_APP_QUIT};
+use crate::events::{WM_APP_ANIM_DONE, WM_APP_EVENT, WM_APP_FRONT, WM_APP_QUIT};
 
 pub const CLASS_NAME: PCWSTR = w!("PixelPerchOverlay");
 
@@ -107,6 +107,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         if msg == WM_MOUSEACTIVATE {
             return LRESULT(MA_NOACTIVATE as isize);
+        }
+        // Sent in the middle of things (one of our windows being shown), so
+        // it is looked at right after them.
+        if msg == WM_ACTIVATEAPP {
+            let _ = PostMessageW(Some(hwnd), WM_APP_FRONT, WPARAM(0), LPARAM(0));
         }
 
         if msg == WM_APP_QUIT || is_being_closed(msg, wparam, lparam) {
