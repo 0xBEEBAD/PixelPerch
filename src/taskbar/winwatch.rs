@@ -11,11 +11,11 @@ use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, PROPE
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_LWIN, VK_MENU, VK_TAB};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, INPUT, INPUT_MOUSE, SendInput, VK_ESCAPE, VK_LBUTTON, VK_LWIN, VK_MENU, VK_TAB};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ChangeWindowMessageFilterEx, DeregisterShellHookWindow, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, EnumWindows, FindWindowExW, GA_ROOT,
+    WS_EX_TOPMOST, ChangeWindowMessageFilterEx, DeregisterShellHookWindow, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, EnumWindows, FindWindowExW, GA_ROOT,
     GW_OWNER, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, GetAncestor, GetClassNameW, GetForegroundWindow, GetPropW, GetWindow, GetWindowLongPtrW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible, MSGFLT_ALLOW, OBJID_WINDOW, PostMessageW,
     IsIconic, IsZoomed, RegisterShellHookWindow, RegisterWindowMessageW, SC_RESTORE, SC_TASKLIST, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, ShowWindow,
@@ -626,6 +626,32 @@ pub fn close(h: isize) {
     unsafe {
         let _ = PostMessageW(Some(HWND(h as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0));
     }
+}
+
+/// Brings our own window `hwnd` to the front. Windows lets a program come
+/// forward only right after it was used. A click on the dock counts; a key
+/// another window got doesn't, but input of our own does, even one that says
+/// nothing.
+pub fn come_to_front(hwnd: HWND) {
+    if unsafe { GetForegroundWindow() } == hwnd {
+        return;
+    }
+    let nothing = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+    unsafe {
+        SendInput(&[nothing], size_of::<INPUT>() as i32);
+        let _ = SetForegroundWindow(hwnd);
+    }
+    if unsafe { GetForegroundWindow() } != hwnd {
+        crate::log::debug("a window of ours couldn't come to the front");
+    }
+}
+
+/// The window the user is in, by the order the windows lie in: for when
+/// something of Windows' is in front of it. One that is always on top says
+/// nothing, unless it is of the kind `meant`.
+pub fn topmost_task(all: &[TaskWindow], meant: impl Fn(isize) -> bool) -> Option<isize> {
+    let on_top = |h: isize| unsafe { GetWindowLongPtrW(HWND(h as *mut _), GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    all.iter().map(|t| t.hwnd).filter(|h| !is_minimised(*h)).find(|h| meant(*h) || !on_top(*h))
 }
 
 /// The foreground window, as a raw handle.

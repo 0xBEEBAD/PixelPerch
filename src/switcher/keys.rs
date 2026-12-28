@@ -1,10 +1,13 @@
 //! Alt+Tab before Windows gets it: a low-level keyboard hook on a thread of
 //! its own takes Tab while Alt is held, and a few more keys while the windows
-//! show. Alt itself always goes through. A window run as administrator in
-//! front keeps its keys from us: Windows' own Alt+Tab opens then.
+//! show. Alt itself always goes through.
+//!
+//! A window run as administrator in front (Task Manager) keeps its keys from
+//! us, and Windows' own Alt+Tab opens. From then on that one is in front, and
+//! the keys come here again: `on_front` says so, and ours takes its place.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
@@ -14,12 +17,14 @@ use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, Se
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
 };
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
-    WH_KEYBOARD_LL, WM_QUIT,
+    CallNextHookEx, EVENT_SYSTEM_FOREGROUND, GetForegroundWindow, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
+    OBJID_WINDOW, WH_KEYBOARD_LL, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_QUIT,
 };
 
 use crate::events::WM_APP_SWITCH;
+use crate::taskbar::winwatch::class_of;
 
 /// What a key asks for; in `WM_APP_SWITCH`'s wParam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,11 +38,14 @@ pub enum Says {
     Cancel,
     /// Alt was let go: the chosen window comes.
     Done,
+    /// Windows' own has opened, by Alt+Tab or with Shift: ours can take its place.
+    Instead,
+    InsteadBack,
 }
 
 impl Says {
     pub fn from_id(id: usize) -> Option<Says> {
-        [Says::Next, Says::Back, Says::CloseIt, Says::Cancel, Says::Done].into_iter().find(|s| *s as usize == id)
+        [Says::Next, Says::Back, Says::CloseIt, Says::Cancel, Says::Done, Says::Instead, Says::InsteadBack].into_iter().find(|s| *s as usize == id)
     }
 }
 
@@ -48,6 +56,9 @@ struct Held {
     shift: bool,
     /// Ctrl or the Windows key: another shortcut, Windows'.
     other: bool,
+    /// Windows' own Alt+Tab is in front: a second one over it would only be
+    /// in its way.
+    windows_own: bool,
 }
 
 /// What becomes of a key.
@@ -84,7 +95,7 @@ impl State {
         // Alt was let go without a word (the lock screen, a prompt).
         self.open &= held.alt || alt;
         if !self.open {
-            if !(is(VK_TAB) && held.alt && !held.other) {
+            if !(is(VK_TAB) && held.alt && !held.other && !held.windows_own) {
                 // It arrives, so its letting go must too: one taken before the
                 // lock screen may never have been let go here.
                 self.down.retain(|d| *d != vk);
@@ -113,6 +124,30 @@ impl State {
             self.down.push(vk);
         }
         Does::Take(says)
+    }
+}
+
+/// Ours took the place of Windows' own: the keys are for it now.
+static TAKEN: AtomicBool = AtomicBool::new(false);
+
+pub fn taken() {
+    TAKEN.store(true, Ordering::Release);
+}
+
+/// Windows' own Alt+Tab, on Windows 11 and 10. Its volume popup is of the first
+/// kind too, but never comes to the front.
+fn is_windows_own(h: HWND) -> bool {
+    ["XamlExplorerHostIslandWindow", "MultitaskingViewFrame"].contains(&class_of(h).as_str())
+}
+
+pub fn windows_own_in_front() -> bool {
+    is_windows_own(unsafe { GetForegroundWindow() })
+}
+
+/// Another window has come to the front.
+unsafe extern "system" fn on_front(_hook: HWINEVENTHOOK, _event: u32, hwnd: HWND, object: i32, _child: i32, _thread: u32, _time: u32) {
+    if object == OBJID_WINDOW.0 && is_windows_own(hwnd) && is_down(VK_MENU) && !STATE.with_borrow(|s| s.open) {
+        tell(if is_down(VK_SHIFT) { Says::InsteadBack } else { Says::Instead });
     }
 }
 
@@ -169,9 +204,12 @@ fn run(ready: &Sender<Result<u32, String>>) {
             return;
         }
     };
+    // Called on this thread, between the keys.
+    let fronts = unsafe { SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(on_front), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS) };
     let _ = ready.send(Ok(id));
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {}
     unsafe {
+        let _ = UnhookWinEvent(fronts);
         let _ = UnhookWindowsHookEx(hook);
     }
 }
@@ -194,8 +232,9 @@ unsafe extern "system" fn hook_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESUL
         let k = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
         if k.flags.0 & LLKHF_INJECTED.0 == 0 {
             let up = k.flags.0 & LLKHF_UP.0 != 0;
-            let held = Held { alt: k.flags.0 & LLKHF_ALTDOWN.0 != 0, shift: is_down(VK_SHIFT), other: is_down(VK_CONTROL) || is_down(VK_LWIN) || is_down(VK_RWIN) };
+            let held = Held { alt: k.flags.0 & LLKHF_ALTDOWN.0 != 0, shift: is_down(VK_SHIFT), other: is_down(VK_CONTROL) || is_down(VK_LWIN) || is_down(VK_RWIN), windows_own: k.vkCode == u32::from(VK_TAB.0) && !up && windows_own_in_front() };
             let (does, opened) = STATE.with_borrow_mut(|s| {
+                s.open |= TAKEN.swap(false, Ordering::Acquire);
                 let was = s.open;
                 let d = s.on_key(k.vkCode, up, held);
                 (d, s.open && !was)
@@ -224,8 +263,8 @@ unsafe extern "system" fn hook_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESUL
 mod tests {
     use super::*;
 
-    const ALT: Held = Held { alt: true, shift: false, other: false };
-    const NONE: Held = Held { alt: false, shift: false, other: false };
+    const ALT: Held = Held { alt: true, shift: false, other: false, windows_own: false };
+    const NONE: Held = Held { alt: false, shift: false, other: false, windows_own: false };
 
     fn vk(k: VIRTUAL_KEY) -> u32 {
         u32::from(k.0)
@@ -255,6 +294,19 @@ mod tests {
     }
 
     #[test]
+    fn over_windows_own_nothing_of_ours_opens_unless_it_took_its_place() {
+        let over = Held { windows_own: true, ..ALT };
+        let mut s = State::default();
+        assert_eq!(s.on_key(vk(VK_TAB), false, over), Does::Pass, "Windows' own goes on");
+        assert_eq!(s.on_key(vk(VK_TAB), true, over), Does::Pass);
+        assert_eq!(s.on_key(vk(VK_LMENU), true, ALT), Does::Pass, "and Alt chooses there");
+        // Ours took its place (`taken`), which may still be on its way out.
+        s.open = true;
+        assert_eq!(s.on_key(vk(VK_TAB), false, over), Does::Take(Some(Says::Next)));
+        assert_eq!(s.on_key(vk(VK_LMENU), true, ALT), Does::PassAnd(Says::Done));
+    }
+
+    #[test]
     fn esc_leaves_everything_as_it_was() {
         let mut s = State::default();
         s.on_key(vk(VK_TAB), false, ALT);
@@ -280,7 +332,7 @@ mod tests {
 
     #[test]
     fn what_is_said_arrives_as_it_was() {
-        for s in [Says::Next, Says::Back, Says::CloseIt, Says::Cancel, Says::Done] {
+        for s in [Says::Next, Says::Back, Says::CloseIt, Says::Cancel, Says::Done, Says::Instead, Says::InsteadBack] {
             assert_eq!(Says::from_id(s as usize), Some(s));
         }
         assert_eq!(Says::from_id(0), None);

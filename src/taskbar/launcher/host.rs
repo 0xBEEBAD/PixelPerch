@@ -3,7 +3,7 @@
 //! messages on, and doing what is asked for.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput, TME_LEAVE};
+use windows::Win32::UI::Input::KeyboardAndMouse::TME_LEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, KillTimer, SetForegroundWindow, SetTimer, WM_CLOSE, WM_MOUSEMOVE};
 
 use super::layout::{self, PARTS, Part};
@@ -139,7 +139,7 @@ impl Host {
                 if let Some(f) = &self.flyout {
                     f.flyout.show();
                 }
-                come_to_front(hwnd);
+                winwatch::come_to_front(hwnd);
                 if let Some(l) = &mut self.launcher {
                     l.search.take_keyboard(hwnd);
                     l.mark(Part::Field);
@@ -399,23 +399,6 @@ fn spot_rect(size: (f32, f32), screen: RectI, scale: f32) -> RectI {
     let left = screen.left + (screen.width() - w) / 2;
     let top = screen.top + px(layout::spot_down(screen.height() as f32 / scale));
     RectI { left, top, right: left + w, bottom: top + h }
-}
-
-/// Windows lets a program come forward only right after it was used. A click
-/// on the dock counts; a key another window got doesn't, but input of our own
-/// does, even one that says nothing.
-fn come_to_front(hwnd: HWND) {
-    if unsafe { GetForegroundWindow() } == hwnd {
-        return;
-    }
-    let nothing = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
-    unsafe {
-        SendInput(&[nothing], size_of::<INPUT>() as i32);
-        let _ = SetForegroundWindow(hwnd);
-    }
-    if unsafe { GetForegroundWindow() } != hwnd {
-        log::debug("taskbar: Start or Search couldn't come to the front");
-    }
 }
 
 #[cfg(test)]
