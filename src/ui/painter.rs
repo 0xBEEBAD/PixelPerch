@@ -17,11 +17,11 @@ use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR,
-    D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, ID2D1GradientStopCollection, D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT,
-    D2D1_STROKE_STYLE_PROPERTIES, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1DeviceContext5, ID2D1SvgDocument, ID2D1LinearGradientBrush, ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush,
-    D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
+    D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT,
+    D2D1_STROKE_STYLE_PROPERTIES, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1DeviceContext5, ID2D1SvgDocument, ID2D1BitmapBrush1, ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush,
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_OPACITY_MASK_CONTENT_GRAPHICS,
 };
-use windows::Win32::Graphics::Direct2D::Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_GRADIENT_STOP};
+use windows::Win32::Graphics::Direct2D::Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN};
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_MEASURING_MODE_NATURAL,
     DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -35,6 +35,7 @@ use windows::core::{HSTRING, Interface, PCWSTR, Result, w};
 use crate::config::{Rgba, Theme};
 use crate::i18n::Lang;
 use crate::layout::RectF;
+use crate::ui::blends::Blends;
 use crate::ui::hover::Shape;
 
 /// Drawings are this many units wide and high.
@@ -80,13 +81,8 @@ enum Family {
 #[derive(Default)]
 pub struct TextCache {
     formats: RefCell<HashMap<(u32, u16, Family, Align, bool, Lang, bool), IDWriteTextFormat>>,
-    /// The colours of gradients: making them anew is most of the work of
-    /// drawing one.
-    blends: RefCell<HashMap<(Rgba, Rgba), ID2D1GradientStopCollection>>,
+    blends: RefCell<Blends>,
 }
-
-/// Gradients that change with each frame are made anew; the rest are few.
-const MOST_BLENDS: usize = 400;
 
 fn d2d_color(c: Rgba) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r: c.0 as f32 / 255.0, g: c.1 as f32 / 255.0, b: c.2 as f32 / 255.0, a: c.3 as f32 / 255.0 }
@@ -342,30 +338,18 @@ impl Painter<'_> {
     /// The same from any point to any other.
     pub fn wash(&mut self, r: RectF, radius: f32, a: Rgba, b: Rgba, from: (f32, f32), to: (f32, f32)) {
         self.note(Shape { rect: r, radius, meant: false });
-        let Some(stops) = self.blend(a, b) else { return };
+        let Some(brush) = self.blend(a, b, Vector2 { x: from.0, y: from.1 }, Vector2 { x: to.0, y: to.1 }) else { return };
         unsafe {
-            let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { x: from.0, y: from.1 }, endPoint: Vector2 { x: to.0, y: to.1 } };
-            let Ok(brush) = self.ctx.CreateLinearGradientBrush(&props, None, &stops) else { return };
-            brush.SetOpacity(self.shows);
             let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r), radiusX: radius, radiusY: radius };
             self.ctx.FillRoundedRectangle(&rr, &brush);
         }
     }
 
-    /// The colours from `a` to `b`, kept for the next time.
-    fn blend(&self, a: Rgba, b: Rgba) -> Option<ID2D1GradientStopCollection> {
-        if let Some(s) = self.cache.blends.borrow().get(&(a, b)) {
-            return Some(s.clone());
-        }
-        let stop = |position: f32, c: Rgba| D2D1_GRADIENT_STOP { position, color: d2d_color(c) };
-        let rt: &ID2D1RenderTarget = &self.ctx;
-        let made = unsafe { rt.CreateGradientStopCollection(&[stop(0.0, a), stop(1.0, b)], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) }.ok()?;
-        let mut kept = self.cache.blends.borrow_mut();
-        if kept.len() >= MOST_BLENDS {
-            kept.clear();
-        }
-        kept.insert((a, b), made.clone());
-        Some(made)
+    /// From `a` at `from` to `b` at `to`.
+    fn blend(&self, a: Rgba, b: Rgba, from: Vector2, to: Vector2) -> Option<ID2D1BitmapBrush1> {
+        let brush = self.cache.blends.borrow_mut().brush(&self.ctx, a, b, from, to)?;
+        unsafe { brush.SetOpacity(self.shows) };
+        Some(brush)
     }
 
     /// Large, thin letters: a clock.
@@ -631,42 +615,26 @@ impl Painter<'_> {
     }
 
     /// A vertical gradient from `c` (faint) at the top of `r` to clear.
-    fn fade_brush(&self, r: RectF, c: Rgba) -> Option<ID2D1LinearGradientBrush> {
+    fn fade_brush(&self, r: RectF, c: Rgba) -> Option<ID2D1BitmapBrush1> {
         self.gradient(c, 0x55, Vector2 { x: r.x, y: r.y }, Vector2 { x: r.x, y: r.y + r.h })
     }
 
     /// `c` at `alpha` by `from`, clear by `to`.
-    fn gradient(&self, c: Rgba, alpha: u8, from: Vector2, to: Vector2) -> Option<ID2D1LinearGradientBrush> {
-        let stops = self.blend(Rgba(c.0, c.1, c.2, alpha), Rgba(c.0, c.1, c.2, 0))?;
-        unsafe {
-            let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: from, endPoint: to };
-            self.ctx.CreateLinearGradientBrush(&props, None, &stops).ok().inspect(|b| b.SetOpacity(self.shows))
-        }
+    fn gradient(&self, c: Rgba, alpha: u8, from: Vector2, to: Vector2) -> Option<ID2D1BitmapBrush1> {
+        self.blend(Rgba(c.0, c.1, c.2, alpha), Rgba(c.0, c.1, c.2, 0), from, to)
     }
 
     /// A soft round glow: `c` at the centre fading to clear at `radius`.
     pub fn glow(&mut self, cx: f32, cy: f32, radius: f32, c: Rgba) {
-        let stop = |position: f32, a: u8| D2D1_GRADIENT_STOP { position, color: d2d_color(Rgba(c.0, c.1, c.2, a)) };
-        let rt: &ID2D1RenderTarget = &self.ctx;
+        let Some(halo) = self.cache.blends.borrow_mut().halo(&self.ctx) else { return };
+        self.set(c);
+        let r = RectF { x: cx - radius, y: cy - radius, w: 2.0 * radius, h: 2.0 * radius };
         unsafe {
-            let Ok(stops) = rt.CreateGradientStopCollection(
-                &[stop(0.0, c.3), stop(0.55, c.3 / 3), stop(1.0, 0)],
-                D2D1_GAMMA_2_2,
-                D2D1_EXTEND_MODE_CLAMP,
-            ) else {
-                return;
-            };
-            let props = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
-                center: Vector2 { x: cx, y: cy },
-                gradientOriginOffset: Vector2 { x: 0.0, y: 0.0 },
-                radiusX: radius,
-                radiusY: radius,
-            };
-            if let Ok(b) = self.ctx.CreateRadialGradientBrush(&props, None, &stops) {
-                b.SetOpacity(self.shows);
-                let e = D2D1_ELLIPSE { point: Vector2 { x: cx, y: cy }, radiusX: radius, radiusY: radius };
-                self.ctx.FillEllipse(&e, &b);
-            }
+            // Windows fills through a picture only in this mode; the light has
+            // no edge that would show it.
+            self.ctx.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+            ID2D1RenderTarget::FillOpacityMask(&self.ctx, &halo, &self.brush, D2D1_OPACITY_MASK_CONTENT_GRAPHICS, Some(&d2d_rect(r)), None);
+            self.ctx.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         }
     }
 

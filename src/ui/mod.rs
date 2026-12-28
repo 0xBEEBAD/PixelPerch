@@ -9,6 +9,7 @@ pub mod scroll;
 pub mod painter;
 pub mod tabs;
 pub mod textbox;
+pub mod blends;
 pub mod brand;
 pub mod curves;
 pub mod touch;

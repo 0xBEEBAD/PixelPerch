@@ -751,78 +751,52 @@ fn live_memory_step_by_step() {
     println!("the graphics device closed: {}", memory());
 }
 
-/// EXPERIMENT: what 300 frames of one kind of drawing leave in memory.
+/// EXPERIMENT: what many small things take.
 #[test]
 #[ignore = "measures"]
-fn live_scroll_parts() {
+fn live_small_things() {
     use crate::render::device::tests::{graphics_mb, memory};
-    use crate::ui::painter::TextStyle;
-    let kind = std::env::var("NP_PART").unwrap_or_default();
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
     let _queue = crate::ui_thread().unwrap();
     let dev = RenderDevice::new().unwrap();
-    let mut l = sample(What::Start);
-    let apps: Vec<AppItem> = (0..220u8).map(|i| AppItem { name: format!("{}{} application", (b'A' + i % 26) as char, i), id: format!("app{i}") }).collect();
-    let icons: Vec<_> = apps.iter().enumerate().map(|(k, a)| {
-        let px: Vec<u8> = [k as u8, 140, 220, 255].repeat(64 * 64);
-        (entry_of(a), crate::render::image::upload_pbgra(&dev, 64, 64, &px).unwrap())
-    }).collect();
-    let bmps: Vec<_> = icons.iter().map(|i| i.1.clone()).collect();
-    for a in &apps {
-        l.shades.insert(entry_of(a), Rgba(220, 140, 60, 255));
-    }
-    l.search.filled(apps, icons, &[]);
-    l.sections = apps::sections(l.search.apps());
-    (l.lines, l.lines_h) = apps::lines(&l.sections);
-    l.go(View::Apps);
-    l.came = Instant::now() - std::time::Duration::from_secs(5);
-    let scale = 1.5;
     let (text, theme) = (crate::ui::painter::TextCache::default(), crate::config::Theme::default());
-    let place = l.arrange().into_iter().find(|(p, _)| *p == Part::Main).unwrap().1;
-    let surface = dev.create_surface(place.0.w * scale, place.0.h * scale).unwrap();
-    let r = place.0;
-    let frame = |l: &mut Launcher, k: usize| {
-        crate::ui::painter::draw_on(&surface, &dev.dwrite, &text, &theme, scale, |p| {
-            p.look_at(r.x, r.y);
-            let dy = (k as f32 * 13.7) % 48.0;
-            let cells = (0..30).map(|i| RectF { x: r.x + (i % 3) as f32 * 180.0, y: r.y + (i / 3) as f32 * 48.0 + dy, w: 36.0, h: 36.0 });
-            match kind.as_str() {
-                "clear" => {}
-                "text" => cells.enumerate().for_each(|(i, c)| p.text(&format!("Application {}", (i + k / 4 * 3) % 220), RectF { w: 130.0, ..c }, &TextStyle { size: 13.0, color: theme.text, ..TextStyle::default() })),
-                "icons" => cells.enumerate().for_each(|(i, c)| p.quick_image(&bmps[(i + k / 4 * 3) % 220], c)),
-                "plates" => cells.for_each(|c| p.round_rect(c, 10.0, Rgba(200, 90, 40, 90))),
-                _ => {
-                    l.scroll = (k as f32 * 13.7) % (l.lines_h - 400.0);
-                    l.glide.jump(l.scroll);
-                    l.draw_part(p, Part::Main, place);
-                }
-            }
-        })
-        .unwrap();
-        let how = std::env::var("NP_HOW").unwrap_or_default();
-        if how.contains("flush") {
-            unsafe { dev.d3d.GetImmediateContext().unwrap().Flush() };
-        }
-        if how.contains("pump") {
-            use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
-            let mut m = MSG::default();
+    let surface = dev.create_surface(1200.0, 900.0).unwrap();
+    let pump = || {
+        let mut m = MSG::default();
+        for _ in 0..20 {
             while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
                 unsafe { DispatchMessageW(&m) };
             }
+            std::thread::sleep(std::time::Duration::from_millis(4));
         }
-        std::thread::sleep(std::time::Duration::from_millis(5));
     };
-    frame(&mut l, 0);
-    let first = (graphics_mb(&dev), memory());
-    for k in 1..300 {
-        frame(&mut l, k);
+    let draw = |f: &dyn Fn(&mut crate::ui::painter::Painter)| {
+        crate::ui::painter::draw_on(&surface, &dev.dwrite, &text, &theme, 1.0, f).unwrap();
+        pump();
+    };
+    let at = |i: usize| RectF { x: (i % 20) as f32 * 50.0, y: (i / 20 % 15) as f32 * 50.0, w: 40.0, h: 40.0 };
+    let say = |s: &str| println!("{s:<26} graphics {:>6.1}, {}", graphics_mb(&dev), memory());
+    draw(&|p| p.round_rect(at(0), 4.0, Rgba(1, 2, 3, 255)));
+    say("at first");
+    let icons: Vec<_> = (0..220u32).map(|k| crate::render::image::upload_pbgra(&dev, 64, 64, &[k as u8, 9, 9, 255].repeat(64 * 64)).unwrap()).collect();
+    draw(&|p| icons.iter().enumerate().for_each(|(i, b)| p.quick_image(b, at(i))));
+    say("220 icons");
+    for n in 1..=2u8 {
+        draw(&|p| (0..200).for_each(|i| p.blend_rect(at(i), 8.0, Rgba(i as u8, 90 * n, 9, 200), Rgba(i as u8, 90 * n, 9, 30))));
+        say(&format!("{} gradients", 200 * n as usize));
     }
-    println!("{kind:<7} first: graphics {:.1}, {}", first.0, first.1);
-    println!("{kind:<7} after: graphics {:.1}, {}", graphics_mb(&dev), memory());
-    for _ in 0..3 {
-        dev.rest();
-        std::thread::sleep(std::time::Duration::from_millis(300));
+    draw(&|p| (0..200).for_each(|i| p.glow(at(i).x, at(i).y, 30.0, Rgba(i as u8, 9, 99, 200))));
+    say("200 glows");
+    for size in [11.0f32, 12.0, 13.0, 14.5, 16.0, 20.0, 28.0] {
+        draw(&|p| (0..100).for_each(|i| p.text("The quick brown fox jumps 0123", RectF { w: 200.0, ..at(i * 3) }, &crate::ui::painter::TextStyle { size, ..Default::default() })));
     }
-    println!("{kind:<7} rest:  graphics {:.1}, {}", graphics_mb(&dev), memory());
+    say("text in 7 sizes");
+    drop(icons);
+    pump();
+    dev.rest();
+    pump();
+    dev.rest();
+    say("icons gone, rested");
 }
 
 /// How long a frame of "All apps" takes to draw while it scrolls, on a

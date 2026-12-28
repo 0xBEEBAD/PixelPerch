@@ -738,7 +738,8 @@ mod tests {
     #[test]
     #[ignore = "measures memory, for a minute"]
     fn live_memory_of_scrolling() {
-        use crate::render::device::tests::memory;
+        use crate::render::device::tests::{graphics_mb, memory};
+        let how = std::env::var("NP_HOW").unwrap_or_default();
         use crate::ui::painter::{TextCache, TextStyle, draw_on};
         println!("at first: {}", memory());
         let (stage, mut v) = Stage::new();
@@ -760,17 +761,23 @@ mod tests {
                     }
                 })
                 .unwrap();
+                if how.contains("flush") {
+                    unsafe { stage.dev.d3d.GetImmediateContext().unwrap().Flush() };
+                }
+                if how.contains("clear") && f % 60 == 0 {
+                    unsafe { stage.dev.d2d.ClearResources(0) };
+                }
                 wait(4);
             }
         };
         for (what, name) in [(0, "nothing"), (1, "boxes"), (2, "text"), (3, "both")] {
-            for part in 0..3 {
+            for part in 0..2 {
                 draw(part * 400, 400, what);
-                println!("{name}, {} frames: {}", (part + 1) * 400, memory());
+                println!("{name}, {} frames: graphics {:.1}, {}", (part + 1) * 400, graphics_mb(&stage.dev), memory());
             }
         }
         stage.dev.rest();
-        println!("rested: {}", memory());
+        println!("rested: graphics {:.1}, {}", graphics_mb(&stage.dev), memory());
         wait(3000);
         println!("3 s later: {}", memory());
     }
