@@ -708,6 +708,8 @@ pub struct TaskbarCfg {
     pub net_speed: bool,
     /// The speaker's button; a click opens the volume, the wheel turns it (#37).
     pub sound: bool,
+    /// The battery's icon and percentage; off, they leave the dock (#392).
+    pub show_battery: bool,
     /// The quick settings button; a click does what the battery's does.
     pub quick: QuickButton,
     /// What a click on the battery opens.
@@ -778,6 +780,7 @@ impl Default for TaskbarCfg {
             network: true,
             net_speed: false,
             sound: true,
+            show_battery: true,
             quick: QuickButton::Auto,
             battery: BatteryOpens::Island,
             language: true,
@@ -1330,6 +1333,12 @@ speed = \"quick\"
         assert!(!room(""), "auto-hide gives windows the whole screen");
         assert!(room("[taskbar]\nautohide = false"));
         assert!(!room("[taskbar]\nautohide = false\nunder = true"));
+    }
+
+    #[test]
+    fn the_dock_shows_the_battery_until_it_is_turned_off() {
+        assert!(parse("").unwrap().taskbar.show_battery);
+        assert!(!parse("[taskbar]\nshow_battery = false").unwrap().taskbar.show_battery);
     }
 
     #[test]
