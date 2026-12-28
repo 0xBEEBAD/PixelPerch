@@ -29,11 +29,12 @@ Push-Location $root
 try {
     # A folder of its own, so that this copy never ends up in a release.
     Step 'Tests' { cargo test --quiet --features store --target-dir target\store }
-    Step 'Build' { cargo build --release --features store --target-dir target\store }
+    . (Join-Path $PSScriptRoot 'small.ps1')
+    Step 'Build' { Build-Small x86_64-pc-windows-msvc '--features', 'store', '--target-dir', 'target\store' }
 
     $layout = Join-Path $root 'dist\store'
     New-Item -ItemType Directory -Force "$layout\Assets" | Out-Null
-    Copy-Item 'target\store\release\pixelperch.exe' $layout -Force
+    Copy-Item 'target\store\x86_64-pc-windows-msvc\release\pixelperch.exe' $layout -Force
     Copy-Item 'package\store\Assets\*' "$layout\Assets" -Force
     $version = [regex]::Match([IO.File]::ReadAllText("$root\Cargo.toml"), '(?m)^version = "([^"]*)"').Groups[1].Value
     # The Store keeps the last number for itself: it must be 0.

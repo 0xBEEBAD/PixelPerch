@@ -56,11 +56,12 @@ try {
         [IO.File]::WriteAllText($log, $changes.Insert($first.Index, $entry))
     }
     Step 'Tests' { cargo test --quiet }
-    Step 'Build' { cargo build --release }
+    . (Join-Path $PSScriptRoot 'small.ps1')
+    Step 'Build' { Build-Small x86_64-pc-windows-msvc }
     # x64's files have the names they always had: installed copies fetch those.
-    $kinds = @(@{ Name = 'x64'; End = ''; Exe = 'target\release\pixelperch.exe' })
+    $kinds = @(@{ Name = 'x64'; End = ''; Exe = 'target\x86_64-pc-windows-msvc\release\pixelperch.exe' })
     if ($Arm64) {
-        Step 'Build for ARM64' { cargo build --release --target aarch64-pc-windows-msvc }
+        Step 'Build for ARM64' { Build-Small aarch64-pc-windows-msvc }
         $kinds += @{ Name = 'arm64'; End = '-arm64'; Exe = 'target\aarch64-pc-windows-msvc\release\pixelperch.exe' }
     }
 

@@ -14,11 +14,12 @@ New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 
 Push-Location $root
 try {
-    cargo build --release
+    . (Join-Path $PSScriptRoot 'small.ps1')
+    Build-Small x86_64-pc-windows-msvc
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 } finally { Pop-Location }
 
 $appDir = Join-Path $root 'app'
-$setup = Start-Process (Join-Path $root 'target\release\pixelperch.exe') -ArgumentList '--install-to', "`"$appDir`"" -PassThru -Wait:$false
+$setup = Start-Process (Join-Path $root 'target\x86_64-pc-windows-msvc\release\pixelperch.exe') -ArgumentList '--install-to', "`"$appDir`"" -PassThru -Wait:$false
 if (-not $setup.WaitForExit(60000) -or $setup.ExitCode -ne 0) { throw "installing failed" }
 Write-Host "Installed to $appDir\pixelperch.exe"
