@@ -140,6 +140,9 @@ const LIVE_ART: f32 = 22.0;
 const LIVE_BARS_W: f32 = 19.5;
 const LIVE_BARS_H: f32 = 14.0;
 const LIVE_PAD: f32 = 7.0;
+/// Between the text and the art or the bars, and the same beside a lyric.
+const LIVE_GAP: f32 = 9.0;
+const LIVE_LYRIC_GAP: f32 = 6.0;
 const WM_INPUT: u32 = 0x00FF;
 const WM_POWERBROADCAST: u32 = 0x0218;
 /// Cursor poll while the island is visible: hover dwell and monitor follow.
@@ -316,11 +319,12 @@ fn live_middle(size: SizeClass, clock: bool) -> LiveMiddle {
     }
 }
 
-/// Between the cover and the moving bars: where the song's title goes.
-fn live_title_area(full: RectF) -> RectF {
-    const GAP: f32 = 9.0;
-    let x = full.x + LIVE_PAD + LIVE_ART + GAP;
-    let end = full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W - GAP;
+/// Between the cover and the moving bars, which stay where they are: a lyric
+/// comes a little closer to both, as it needs the room most (#427).
+fn live_content_area(full: RectF, has_lyric: bool) -> RectF {
+    let gap = if has_lyric { LIVE_LYRIC_GAP } else { LIVE_GAP };
+    let x = full.x + LIVE_PAD + LIVE_ART + gap;
+    let end = full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W - gap;
     RectF { x, w: (end - x).max(0.0), ..full }
 }
 
@@ -334,10 +338,88 @@ fn listens_for_caps(popup: bool, size: SizeClass, ours_in_front: bool) -> bool {
     popup && size != SizeClass::Expanded && !ours_in_front
 }
 
-/// The subtitle line on the wider closed music island: the active lyric when
-/// available, otherwise the artist.
-fn live_subtitle(l: &crate::panels::Live) -> &str {
-    l.lyric.as_deref().filter(|s| !s.is_empty()).unwrap_or(&l.artist)
+/// Where the song's title goes, or the clock in its place.
+fn live_title_area(full: RectF) -> RectF {
+    live_content_area(full, false)
+}
+
+/// The lyric line sung now, if there is one with words in it.
+fn live_lyric(l: &crate::panels::Live) -> Option<&str> {
+    l.lyric.as_deref().map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// How a text on the closed music island looks, before the theme's colours.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct LiveFont {
+    size: f32,
+    weight: u16,
+    /// In the theme's text colour, else in the dimmer one.
+    bright: bool,
+    align: Align,
+}
+
+impl LiveFont {
+    fn style(self, theme: &crate::config::Theme) -> TextStyle {
+        let color = if self.bright { theme.text } else { theme.subtext };
+        TextStyle { size: self.size, weight: self.weight, color, align: self.align, ..TextStyle::default() }
+    }
+}
+
+/// The clock beside the song. Under a lyric it is as quiet as the title there.
+fn live_clock_font(has_lyric: bool) -> LiveFont {
+    if has_lyric {
+        LiveFont { size: 10.0, weight: 600, bright: false, align: Align::Right }
+    } else {
+        LiveFont { size: 12.5, weight: 600, bright: true, align: Align::Left }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct LiveLine<'a> {
+    text: &'a str,
+    rect: RectF,
+    font: LiveFont,
+}
+
+/// What stands where on the closed music island.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct LiveTextLayout<'a> {
+    primary: LiveLine<'a>,
+    secondary: Option<LiveLine<'a>>,
+    clock: Option<(RectF, LiveFont)>,
+}
+
+/// The lyric over the song's title, or without one the title over the artist.
+/// `clock_w` is the room the time needs, when it is shown: beside both lines,
+/// or under a lyric only beside the title, so the lyric keeps the whole width.
+fn live_text_layout(area: RectF, l: &crate::panels::Live, clock_w: Option<f32>) -> LiveTextLayout<'_> {
+    const CLOCK_GAP: f32 = 10.0;
+    /// How much of the width a title under a lyric may take.
+    const TITLE_SHARE: f32 = 0.65;
+    let mid = area.y + area.h / 2.0;
+    let lyric = live_lyric(l);
+    let clock_w = clock_w.map(|w| w.min(area.w / 2.0));
+    let beside_clock = clock_w.map(|w| (area.w - w - CLOCK_GAP).max(0.0));
+    let clock_at = |row: RectF| clock_w.map(|w| (RectF { x: row.x + row.w - w, w, ..row }, live_clock_font(lyric.is_some())));
+    let line = |text, rect, size, weight, bright| LiveLine { text, rect, font: LiveFont { size, weight, bright, align: Align::Left } };
+
+    if let Some(lyric) = lyric {
+        let row = RectF { y: mid, h: 14.0, ..area };
+        let title = RectF { w: beside_clock.unwrap_or(area.w * TITLE_SHARE), ..row };
+        return LiveTextLayout {
+            primary: line(lyric, RectF { y: mid - 16.0, h: 16.0, ..area }, 12.5, 600, true),
+            secondary: (!l.title.is_empty()).then(|| line(&l.title, title, 10.0, 400, false)),
+            clock: clock_at(row),
+        };
+    }
+    let song = RectF { w: beside_clock.unwrap_or(area.w), ..area };
+    let alone = l.artist.is_empty();
+    let title = if alone { RectF { y: mid - 8.0, h: 16.0, ..song } } else { RectF { y: mid - 15.0, h: 15.0, ..song } };
+    LiveTextLayout {
+        primary: line(&l.title, title, 12.0, 600, true),
+        secondary: (!alone).then(|| line(&l.artist, RectF { y: mid, h: 14.0, ..song }, 11.0, 400, false)),
+        clock: clock_at(area),
+    }
 }
 
 /// One-shot wait (ms) until the closed island's next lyric line, only while
@@ -349,28 +431,29 @@ fn closed_lyric_delay(size: SizeClass, paused: bool, presence: Presence, live: O
     live.filter(|l| l.playing)?.next_lyric_ms
 }
 
-/// The song's title over its artist (or current synced lyric), each cut short with "…".
-fn draw_live_title(p: &mut Painter, area: RectF, l: &crate::panels::Live, theme: &crate::config::Theme) {
-    let mid = area.y + area.h / 2.0;
-    let title = TextStyle { size: 12.0, weight: 600, color: theme.text, ..TextStyle::default() };
-    let sub = live_subtitle(l);
-    if sub.is_empty() {
-        p.text(&l.title, RectF { y: mid - 8.0, h: 16.0, ..area }, &title);
-        return;
+/// The lines of the song, each cut short with "…".
+fn draw_live_lines(p: &mut Painter, lines: &LiveTextLayout, theme: &crate::config::Theme) {
+    for line in std::iter::once(&lines.primary).chain(&lines.secondary) {
+        p.text(line.text, line.rect, &line.font.style(theme));
     }
-    p.text(&l.title, RectF { y: mid - 15.0, h: 15.0, ..area }, &title);
-    let artist = TextStyle { size: 11.0, color: theme.subtext, ..TextStyle::default() };
-    p.text(sub, RectF { y: mid, h: 14.0, ..area }, &artist);
 }
 
-/// The song in `area` with the time at its end, which takes the room it needs.
-fn draw_live_title_and_clock(p: &mut Painter, area: RectF, l: &crate::panels::Live, theme: &crate::config::Theme) {
-    const GAP: f32 = 10.0;
+/// The song on the closed island `full`.
+fn draw_live_title(p: &mut Painter, full: RectF, l: &crate::panels::Live, theme: &crate::config::Theme) {
+    let area = live_content_area(full, live_lyric(l).is_some());
+    draw_live_lines(p, &live_text_layout(area, l, None), theme);
+}
+
+/// The song with the time at its end, which takes the room it needs.
+fn draw_live_title_and_clock(p: &mut Painter, full: RectF, l: &crate::panels::Live, theme: &crate::config::Theme) {
+    let has_lyric = live_lyric(l).is_some();
     let time = clock::clock_text().0;
-    let st = TextStyle { size: 12.5, weight: 600, color: theme.text, ..TextStyle::default() };
-    let w = (p.text_width(&time, &st).ceil() + 1.0).min(area.w / 2.0);
-    draw_live_title(p, RectF { w: (area.w - w - GAP).max(0.0), ..area }, l, theme);
-    p.text(&time, RectF { x: area.x + area.w - w, w, ..area }, &st);
+    let w = p.text_width(&time, &live_clock_font(has_lyric).style(theme)).ceil() + 1.0;
+    let lines = live_text_layout(live_content_area(full, has_lyric), l, Some(w));
+    draw_live_lines(p, &lines, theme);
+    if let Some((rect, font)) = lines.clock {
+        p.text(&time, rect, &font.style(theme));
+    }
 }
 
 /// The unread count on the closed island (#73): small, in the accent colour.
@@ -1282,8 +1365,8 @@ impl App {
                             None => p.icon('\u{E8D6}', r, 13.0, l.color),
                         }
                         match live_middle(size, clock_on) {
-                            LiveMiddle::Title => draw_live_title(p, live_title_area(full), l, &theme),
-                            LiveMiddle::TitleAndClock => draw_live_title_and_clock(p, live_title_area(full), l, &theme),
+                            LiveMiddle::Title => draw_live_title(p, full, l, &theme),
+                            LiveMiddle::TitleAndClock => draw_live_title_and_clock(p, full, l, &theme),
                             LiveMiddle::Clock => {
                                 let dot = panels.iter().find_map(|p| p.strip_indicator());
                                 draw_idle(p, live_title_area(full), &theme, date, dot, panels.iter().find_map(|p| p.countdown()), 1.0);
@@ -3443,27 +3526,91 @@ mod tests {
         let (w, h) = island_size_dip(&cfg, SizeClass::Music);
         crate::ui::painter::shot::take("closed-song-clock", w as u32, 2 * h as u32, |p| {
             let full = RectF { x: 0.0, y: 0.0, w, h };
-            draw_live_title_and_clock(p, live_title_area(full), &live, &theme);
-            draw_live_title(p, live_title_area(RectF { y: h, ..full }), &live, &theme);
+            draw_live_title_and_clock(p, full, &live, &theme);
+            draw_live_title(p, RectF { y: h, ..full }, &live, &theme);
         });
     }
 
-    #[test]
-    fn closed_music_subtitle_prefers_lyric_and_falls_back_to_artist() {
-        let mut live = crate::panels::Live {
+    fn song(lyric: Option<&str>) -> crate::panels::Live {
+        crate::panels::Live {
             art: None,
             color: crate::config::Rgba(0xFF, 0xFF, 0xFF, 0xFF),
             playing: true,
             title: "Song".into(),
             artist: "Artist".into(),
-            lyric: Some("Current lyric line".into()),
-            next_lyric_ms: Some(2_400),
-        };
-        assert_eq!(live_subtitle(&live), "Current lyric line");
-        live.lyric = Some(String::new());
-        assert_eq!(live_subtitle(&live), "Artist");
-        live.lyric = None;
-        assert_eq!(live_subtitle(&live), "Artist");
+            lyric: lyric.map(String::from),
+            next_lyric_ms: None,
+        }
+    }
+
+    const SONG_AREA: RectF = RectF { x: 40.0, y: 0.0, w: 240.0, h: 34.0 };
+
+    #[test]
+    fn a_lyric_stands_out_over_the_song_title() {
+        // #427: the line being sung is what people look for.
+        let live = song(Some(" Current lyric line "));
+        let t = live_text_layout(SONG_AREA, &live, None);
+        let (lyric, title) = (t.primary, t.secondary.unwrap());
+        assert_eq!((lyric.text, title.text), ("Current lyric line", "Song"));
+        assert_eq!((lyric.font.size, lyric.font.weight), (12.5, 600));
+        assert_eq!((title.font.size, title.font.weight), (10.0, 400));
+        assert_eq!((lyric.rect.x, lyric.rect.w), (SONG_AREA.x, SONG_AREA.w), "the whole width");
+        assert!(title.rect.w <= SONG_AREA.w * 0.65);
+        assert!(lyric.rect.y >= SONG_AREA.y && lyric.rect.y + lyric.rect.h <= title.rect.y);
+        assert!(title.rect.y + title.rect.h <= SONG_AREA.y + SONG_AREA.h);
+        assert_eq!(t.clock, None);
+        let theme = Config::default().active_theme().clone();
+        let (lyric, title) = (lyric.font.style(&theme), title.font.style(&theme));
+        assert_eq!((lyric.color, title.color), (theme.text, theme.subtext));
+        assert!(lyric.ellipsis && title.ellipsis, "one line each");
+    }
+
+    #[test]
+    fn without_a_lyric_the_title_stays_over_the_artist() {
+        for lyric in [None, Some(""), Some("  ")] {
+            let live = song(lyric);
+            let t = live_text_layout(SONG_AREA, &live, None);
+            let (title, artist) = (t.primary, t.secondary.unwrap());
+            assert_eq!((title.text, artist.text), ("Song", "Artist"), "{lyric:?}");
+            assert_eq!((title.font.size, title.font.weight, title.font.bright), (12.0, 600, true));
+            assert_eq!((artist.font.size, artist.font.weight, artist.font.bright), (11.0, 400, false));
+            assert_eq!(title.rect, RectF { y: 2.0, h: 15.0, ..SONG_AREA });
+            assert_eq!(artist.rect, RectF { y: 17.0, h: 14.0, ..SONG_AREA });
+
+            let t = live_text_layout(SONG_AREA, &live, Some(40.0));
+            let (clock, font) = t.clock.unwrap();
+            assert_eq!(clock, RectF { x: 240.0, w: 40.0, ..SONG_AREA }, "beside both lines");
+            assert_eq!((font.size, font.weight, font.bright), (12.5, 600, true));
+            assert_eq!((t.primary.rect.w, t.secondary.unwrap().rect.w), (190.0, 190.0));
+        }
+        let live = crate::panels::Live { artist: String::new(), ..song(None) };
+        let t = live_text_layout(SONG_AREA, &live, None);
+        assert_eq!((t.primary.rect, t.secondary), (RectF { y: 9.0, h: 16.0, ..SONG_AREA }, None), "alone in the middle");
+    }
+
+    #[test]
+    fn a_lyric_gets_more_room_between_the_cover_and_the_bars() {
+        let full = RectF { x: 12.0, y: 0.0, w: 326.0, h: 34.0 };
+        let (lyric, title) = (live_content_area(full, true), live_content_area(full, false));
+        assert_eq!(title, live_title_area(full));
+        assert!(lyric.w > title.w);
+        assert!(lyric.x > full.x + LIVE_PAD + LIVE_ART, "after the cover");
+        assert!(lyric.x + lyric.w < full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W, "before the bars");
+    }
+
+    #[test]
+    fn under_a_lyric_the_clock_takes_room_from_the_title_only() {
+        let live = song(Some("Current lyric line"));
+        // The last one needs more than there is.
+        for clock_w in [30.0, 60.0, 500.0] {
+            let t = live_text_layout(SONG_AREA, &live, Some(clock_w));
+            let (title, (clock, font)) = (t.secondary.unwrap(), t.clock.unwrap());
+            assert_eq!((t.primary.rect.x, t.primary.rect.w), (SONG_AREA.x, SONG_AREA.w));
+            assert!(title.rect.w > 0.0 && title.rect.x + title.rect.w < clock.x, "a gap between them");
+            assert_eq!(clock.x + clock.w, SONG_AREA.x + SONG_AREA.w, "at the end");
+            assert_eq!((clock.y, clock.h), (title.rect.y, title.rect.h), "on the title's line");
+            assert_eq!(font, LiveFont { size: 10.0, weight: 600, bright: false, align: Align::Right });
+        }
     }
 
     #[test]
