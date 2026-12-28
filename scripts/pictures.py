@@ -2,6 +2,7 @@
 
     python scripts/pictures.py        (needs Pillow)
     python scripts/pictures.py store  (the Store's, into dist/store-pictures)
+    python scripts/pictures.py start  (only Start, the dock's Search and Alt+Tab)
 
 Tests called `picture_...` draw the tabs and the dock without a background
 (and one of the setup draws its window); this puts them on glass over a made-up wallpaper, into docs/pictures.
@@ -140,7 +141,30 @@ def main():
     strip = back.crop((230 * S, 490 * S, 870 * S, 560 * S))
     dock(strip)
     save(strip.resize((960, 105), Image.LANCZOS), "dock")
+    start(made, wallpaper(1100 * S, 560 * S))
+
+
+def start(made, back):
+    """The dock's own Start and Search, and Alt+Tab."""
+    save = lambda img, name: img.save(os.path.join(OUT, name + ".png"), optimize=True)
+    for name in ["start", "start-power", "dock-search"]:
+        d, shape = made[name], made[name + "-shape"].getchannel("A")
+        room = 18 * S
+        # Below Search is only what it found.
+        h = min(d.height, shape.getbbox()[3] + 16 * S)
+        d, shape = d.crop((0, 0, d.width, h)), shape.crop((0, 0, d.width, h))
+        img = back.resize((d.width + 2 * room, d.height + 2 * room), Image.LANCZOS)
+        put(img, d, shape, (room, room))
+        save(img.resize((960, round(960 * img.height / img.width)), Image.LANCZOS), name)
+    d = made["alt-tab"]
+    img = back.resize(d.size, Image.LANCZOS).filter(ImageFilter.GaussianBlur(12 * S))
+    img = Image.blend(img, Image.new("RGB", img.size, (0, 0, 0)), 0.45)
+    img.paste(d, (0, 0), d)
+    save(img.resize((1320, round(1320 * img.height / img.width)), Image.LANCZOS), "alt-tab")
 
 
 if __name__ == "__main__":
-    store() if sys.argv[1:] == ["store"] else main()
+    if sys.argv[1:] == ["start"]:
+        start(drawings("picture_start", "picture_alt_tab"), wallpaper(1100 * S, 560 * S))
+    else:
+        store() if sys.argv[1:] == ["store"] else main()

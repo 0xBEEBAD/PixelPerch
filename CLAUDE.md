@@ -14,6 +14,7 @@ cargo test --quiet                      # all tests; about half a minute
 cargo build --release                   # 1 to 4 minutes (LTO)
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1    # build, then install to .\app and start
 python scripts\pictures.py              # draws docs\pictures again (needs Pillow)
+python scripts\pictures.py start        # only Start, the dock's Search and Alt+Tab
 python scripts\film.py                  # the README's film, link.png and dist\film.mp4 (needs ffmpeg too)
 powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 1.2.3 -Notes "..." -Arm64 -Publish
 powershell -ExecutionPolicy Bypass -File scripts\store.ps1      # the Microsoft Store's package, into dist
@@ -740,7 +741,9 @@ New in 1.4.1 (2026-12-27):
   never let one turn off the PC.
 - **The Windows key by itself** (`numkeys.rs`): its letting go is taken, and
   sent again after a key without meaning, or Windows' Start opens too. Keys
-  other programs send go to Windows' Start.
+  other programs send go to Windows' Start. Windows doesn't call our keyboard
+  hooks while we listen for Caps Lock (raw input) and one of our windows has the
+  keyboard, so that stops meanwhile (`listens_for_caps` in `app.rs`).
 - **Our own Alt+Tab** (`switcher/`): off until chosen in Settings, General. Its
   hook takes Tab while Alt is held; a window that fills the screen, and one run
   as administrator, get Windows' own. The live pictures are Windows' (DWM

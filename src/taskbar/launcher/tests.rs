@@ -370,6 +370,96 @@ fn only_what_changed_is_drawn_again() {
     assert!(l.take_mark(Part::Hero) && !l.take_mark(Part::Main));
 }
 
+/// Made-up apps for the README: a name, a glyph and a colour.
+const MADE_UP: [(&str, char, Rgba); 15] = [
+    ("Files", '\u{E8B7}', Rgba(0xE8, 0xA8, 0x38, 0xFF)),
+    ("Browser", '\u{E774}', Rgba(0x2F, 0x80, 0xED, 0xFF)),
+    ("Mail", '\u{E715}', Rgba(0x35, 0x9C, 0xE8, 0xFF)),
+    ("Photos", '\u{EB9F}', Rgba(0xE0, 0x5A, 0x8A, 0xFF)),
+    ("Music", '\u{E8D6}', Rgba(0xE5, 0x4B, 0x4B, 0xFF)),
+    ("Calendar", '\u{E787}', Rgba(0xE8, 0x74, 0x3B, 0xFF)),
+    ("Notes", '\u{E70B}', Rgba(0xD9, 0xB4, 0x2C, 0xFF)),
+    ("Calculator", '\u{E8EF}', Rgba(0x4C, 0x9F, 0x8A, 0xFF)),
+    ("Terminal", '\u{E756}', Rgba(0x5A, 0x62, 0x70, 0xFF)),
+    ("Camera", '\u{E722}', Rgba(0x8B, 0x5C, 0xE6, 0xFF)),
+    ("Maps", '\u{E707}', Rgba(0x3A, 0xA6, 0x55, 0xFF)),
+    ("Chat", '\u{E8BD}', Rgba(0x5B, 0x6E, 0xE8, 0xFF)),
+    ("Games", '\u{E7FC}', Rgba(0x4F, 0xB0, 0x4A, 0xFF)),
+    ("Paint", '\u{E790}', Rgba(0xD8, 0x55, 0xB5, 0xFF)),
+    ("Weather", '\u{E706}', Rgba(0x3F, 0xB4, 0xD8, 0xFF)),
+];
+
+/// The pieces of `l` for the README, without glass: scripts/pictures.py puts
+/// it under them, in the shapes of a second picture.
+fn picture(name: &str, l: &mut Launcher) {
+    use crate::ui::painter::shot;
+    let size = l.size;
+    shot::clear(name, size.0 as u32, size.1 as u32, |p| {
+        let mut all = Vec::new();
+        for (n, glyph, c) in MADE_UP {
+            let icon = shot::app_icon(p, 128, glyph, c);
+            for of in [n.to_string(), format!("shell:AppsFolder\\{n}")] {
+                l.shades.insert(of.clone(), c);
+                all.push((of, icon.clone()));
+            }
+        }
+        for (i, f) in draw::FOLDERS.into_iter().enumerate() {
+            let c = [Rgba(0x6C, 0x8C, 0xC8, 0xFF), Rgba(0x3A, 0xA6, 0x75, 0xFF), Rgba(0x35, 0x9C, 0xE8, 0xFF), Rgba(0xE8, 0x74, 0x3B, 0xFF)][i];
+            all.push((f.to_string(), shot::app_icon(p, 96, ['\u{E8A5}', '\u{E896}', '\u{EB9F}', '\u{E8D6}'][i], c)));
+        }
+        l.search.filled(l.search.apps().to_vec(), all, &[]);
+        l.wall = Some(shot::landscape(p, 1280, 400, 1));
+        l.art = Some(crate::render::image::Art { bitmap: shot::landscape(p, 420, 420, 2), accent: Some(Rgba(0xF2, 0x9A, 0x5B, 0xFF)) });
+        let shown = l.arrange();
+        l.forget_absent(&shown);
+        // An open card is over the others, which are darker behind it.
+        let front = l.in_front();
+        for (part, (r, radius)) in shown {
+            if front == Some(part) {
+                p.round_rect(r, radius, Rgba(0x26, 0x24, 0x2E, 0xFF));
+            }
+            l.draw_part(p, part, (r, radius));
+            if front.is_some_and(|f| f != part) {
+                p.round_rect(r, radius, Rgba(0, 0, 0, 0x90));
+            }
+        }
+    });
+    shot::clear(&format!("{name}-shape"), size.0 as u32, size.1 as u32, |p| {
+        for (_, (r, radius)) in l.arrange() {
+            p.round_rect(r, radius, Rgba(0xFF, 0xFF, 0xFF, 0xFF));
+        }
+    });
+}
+
+fn made_up(what: What) -> Launcher {
+    let mut l = sample(what);
+    l.pins = MADE_UP.iter().map(|a| a.0.to_string()).collect();
+    l.dock = l.pins.clone();
+    l.names = MADE_UP.iter().map(|a| (a.0.to_string(), a.0.to_string())).collect();
+    let apps = MADE_UP.iter().map(|a| AppItem { name: a.0.into(), id: a.0.into() }).collect();
+    let mut s = SearchPanel::on_the_dock();
+    let app = |n: &str| Found { name: n.into(), detail: "App".into(), target: Target::App(n.into()) };
+    let file = |n: &str, d: &str| Found { name: n.into(), detail: d.into(), target: Target::File(format!("D:\\{n}")) };
+    s.filled(apps, Vec::new(), &[file("Holiday plan.docx", "D:\\Documents"), app("Photos"), file("Budget.xlsx", "D:\\Documents"), app("Music"), file("Slides.pptx", "D:\\Work"), app("Calendar"), app("Notes")]);
+    l.search = s;
+    l.media = Some(song());
+    l.size = l.wanted_size((1200.0, 900.0), (1707.0, 1067.0));
+    l
+}
+
+#[test]
+#[ignore = "pictures for the README"]
+fn picture_start_and_search() {
+    let mut l = made_up(What::Start);
+    picture("start", &mut l);
+    l.open_card(Card::Power);
+    picture("start-power", &mut l);
+    let mut l = made_up(What::Search);
+    l.search.typed("ca");
+    l.show_typed();
+    picture("dock-search", &mut l);
+}
+
 /// Opens the real thing over a preview dock for a few seconds, and keeps
 /// pictures of it from the screen (NP_SHOTS). Run:
 /// cargo test live_start_opens -- --ignored --nocapture

@@ -693,6 +693,31 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "a picture for the README"]
+    fn picture_alt_tab() {
+        use crate::ui::painter::shot;
+        let looks = [
+            ("Holiday photos", '\u{EB9F}', Rgba(0xE0, 0x5A, 0x8A, 0xFF)),
+            ("Weekend trip - Maps", '\u{E707}', Rgba(0x3A, 0xA6, 0x55, 0xFF)),
+            ("Evening Lights - Music", '\u{E8D6}', Rgba(0xE5, 0x4B, 0x4B, 0xFF)),
+        ];
+        let size = (1100.0, 460.0);
+        let card = (430.0, carousel::HEAD + 430.0 * 0.6 + carousel::PAD);
+        shot::clear("alt-tab", size.0 as u32, size.1 as u32, |p| {
+            let mut all: Vec<(usize, f32, Spot)> = (0..3).map(|i| (i, i as f32 - 1.0)).map(|(i, d)| (i, d, spot(d, card, (size.0 / 2.0, size.1 / 2.0), 1.0))).collect();
+            all.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+            let icons: Vec<_> = looks.iter().map(|(_, glyph, own)| shot::app_icon(p, 96, *glyph, *own)).collect();
+            let views: Vec<_> = [1, 0, 2].map(|k| shot::landscape(p, 960, 600, k)).into();
+            for (i, d, c) in all {
+                let (title, _, own) = looks[i];
+                let item = Item { hwnd: 1, title: title.into(), icon: String::new(), thumb: None, size: (1600.0, 1000.0) };
+                draw_card(p, &item, d, c, &(Some(icons[i].clone()), Some(own)));
+                p.image(&views[i], fitted((1600.0, 1000.0), picture(c)), 4.0);
+            }
+        });
+    }
+
     /// Goes through the real windows and back to the one in front (Esc), so
     /// nothing changes. Keeps one very small picture of the screen (NP_SHOTS),
     /// too small to read. Run: cargo test live_the_windows -- --ignored --nocapture

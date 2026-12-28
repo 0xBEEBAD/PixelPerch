@@ -298,15 +298,14 @@ Ticked ones stay on the dock, and the others go under **^**.
 With **Tray icons** set to **Main screen**, only the date and time follow
 the apps on other docks. Choose **Every screen** for all system controls.
 
-**Its own Start and Search**, if you like: in **Settings, Taskbar**, set **Start
-opens** or **Search opens** to PixelPerch. Start shows your desktop's picture
-with the time, the song that plays, your pinned apps on tiles in their own
-colours, all apps by letter, what you opened last, your account, and Lock,
-Sleep, Hibernate, Shut down and Restart. Typing searches. Search is a bar in the
-middle of the screen that grows with what it finds, with a history of its own.
+### Its own Start, Search and Alt+Tab
 
-**Its own Alt+Tab**, in **Settings, General**: live windows glide past, and the
-chosen one is large in the middle. Over a fullscreen game Windows' own opens.
+All three are off at first, and Windows' own stay until you choose these.
+
+| | |
+|---|---|
+| **Start** (Settings, Taskbar, **Start opens**): your desktop's picture with the time, the song that plays, pinned apps on tiles in their own colours, all apps by letter, and what you opened last. Typing searches.<br>![Start](docs/pictures/start.png) | **Power and account**: the round buttons grow into Lock, Sleep, Hibernate, Shut down and Restart, and into your account with **Sign out**. The Windows key opens this Start too.<br>![The power buttons in Start](docs/pictures/start-power.png) |
+| **Search** (Settings, Taskbar, **Search opens**): a bar in the middle of the screen that grows with what it finds, for apps, files and settings. It keeps its own history, and Win+S opens it too.<br>![Search on the dock](docs/pictures/dock-search.png) | **Alt+Tab** (Settings, General, **Alt+Tab shows**): your windows glide past as live pictures, the chosen one large in the middle. Over a fullscreen game Windows' own opens.<br>![Alt+Tab](docs/pictures/alt-tab.png) |
 
 Right-click PixelPerch's tray icon to switch between the Windows taskbar
 and PixelPerch's dock.
