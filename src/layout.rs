@@ -1,6 +1,6 @@
 //! Pure island geometry: where the island sits on a monitor and its size per state.
 
-use crate::config::{IslandCfg, Shape};
+use crate::config::{CLOSED_H, CLOSED_W, IslandCfg, Shape};
 
 /// Integer rectangle in physical pixels (screen coordinates). Right/bottom exclusive.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -103,13 +103,16 @@ pub fn island_size_dip(cfg: &IslandCfg, size: SizeClass) -> (f32, f32) {
         SizeClass::Idle => {
             let scale = cfg.clock_scale();
             let shoulders = 2.0 * shoulder_dip(cfg, size);
+            // Made larger than usual in Settings, it grows by as much with
+            // only the clock in it as with music (#436).
+            let more = ((cfg.collapsed_w - CLOSED_W).max(0.0), (cfg.collapsed_h - CLOSED_H).max(0.0));
             if scale <= 1.0 {
-                ((IDLE_WIDTH + shoulders).min(cfg.collapsed_w), IDLE_HEIGHT.min(cfg.collapsed_h))
+                ((IDLE_WIDTH + shoulders + more.0).min(cfg.collapsed_w), (IDLE_HEIGHT + more.1).min(cfg.collapsed_h))
             } else {
                 // Scaled idle clock (#62) is allowed to grow past the default collapsed size,
                 // while staying within the open island's bounds.
-                let w = (IDLE_WIDTH * scale + shoulders).min(cfg.expanded_w.max(OPEN_WIDTH_MIN));
-                let h = (IDLE_HEIGHT * scale).min(cfg.expanded_h);
+                let w = (IDLE_WIDTH * scale + shoulders + more.0).min(cfg.expanded_w.max(OPEN_WIDTH_MIN));
+                let h = (IDLE_HEIGHT * scale + more.1).min(cfg.expanded_h);
                 (w, h)
             }
         }
@@ -263,6 +266,19 @@ mod tests {
         assert_eq!(island_size_dip(&IslandCfg::default(), SizeClass::Idle), (172.0, 30.0));
         let small = IslandCfg { collapsed_w: 140.0, collapsed_h: 26.0, ..floating };
         assert_eq!(island_size_dip(&small, SizeClass::Idle), (140.0, 26.0));
+    }
+
+    #[test]
+    fn a_larger_closed_island_is_larger_with_only_the_clock_too() {
+        let of = |w: f32, h: f32| {
+            let cfg = IslandCfg { collapsed_w: w, collapsed_h: h, ..IslandCfg::default() };
+            island_size_dip(&cfg, SizeClass::Idle)
+        };
+        assert_eq!(of(320.0, 44.0), (292.0, 40.0));
+        // Every step of the sliders past the usual size shows (#436).
+        assert!(of(202.0, 34.0).0 > of(200.0, 34.0).0 && of(200.0, 35.0).1 > of(200.0, 34.0).1);
+        let large = IslandCfg { collapsed_w: 260.0, clock_size: 125.0, shape: Shape::Floating, ..IslandCfg::default() };
+        assert_eq!(island_size_dip(&large, SizeClass::Idle), (245.0, 37.5));
     }
 
     #[test]

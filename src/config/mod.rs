@@ -214,12 +214,16 @@ impl IslandCfg {
     }
 }
 
+/// The closed island's size until it is changed (DIP).
+pub const CLOSED_W: f32 = 200.0;
+pub const CLOSED_H: f32 = 34.0;
+
 impl Default for IslandCfg {
     fn default() -> Self {
         Self {
             shape: Shape::Hanging,
-            collapsed_w: 200.0,
-            collapsed_h: 34.0,
+            collapsed_w: CLOSED_W,
+            collapsed_h: CLOSED_H,
             expanded_w: 560.0,
             expanded_h: 260.0,
             radius_collapsed: 17.0,
