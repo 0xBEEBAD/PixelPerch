@@ -12,7 +12,7 @@ use crate::layout::RectF;
 /// Room around the pieces, for their springs.
 pub const MARGIN: f32 = 16.0;
 pub const GAP: f32 = 12.0;
-pub const BAR: f32 = 54.0;
+pub const BAR: f32 = 48.0;
 const START_W: f32 = 780.0;
 const HERO_H: f32 = 150.0;
 /// The narrow islands on the right: what plays, what was opened.
@@ -24,15 +24,15 @@ pub const TILE_H: f32 = 94.0;
 pub const COLS: usize = 5;
 /// Search is a long bar in the middle of the screen, with round buttons
 /// beside it and what it finds below.
-const SPOT_W: f32 = 720.0;
-pub const SPOT_H: f32 = 62.0;
-const SPOT_GAP: f32 = 10.0;
+const SPOT_W: f32 = 560.0;
+pub const SPOT_H: f32 = 46.0;
+const SPOT_GAP: f32 = 8.0;
 /// How far down the screen it is.
 const SPOT_DOWN: f32 = 0.2;
 /// What was opened before, in one row under the bar.
-pub const STRIP_H: f32 = 122.0;
+pub const STRIP_H: f32 = 98.0;
 pub const STRIP_COLS: usize = 7;
-const SPOT_PAD: f32 = 10.0;
+const SPOT_PAD: f32 = 8.0;
 const SPOT_ROWS: usize = 8;
 const LEAST_ROWS: usize = 2;
 const MOST_ROWS: usize = 3;
@@ -300,7 +300,7 @@ mod tests {
         assert!(apart(&idle) && apart(&typed));
         assert!(at(&idle, Part::Files).is_some() && at(&typed, Part::Files).is_none());
         assert_eq!(at(&typed, Part::Field).unwrap().w, SPOT_W);
-        assert!(at(&idle, Part::Field).unwrap().w < SPOT_W - 200.0);
+        assert!(at(&idle, Part::Field).unwrap().w < SPOT_W - 2.0 * SPOT_H);
         let h = |n| at(&spot(size, true, Some(n)), Part::Main).unwrap().h;
         assert!(h(5) > h(3) && h(8) == h(14), "more than eight scroll");
         let main = at(&spot(size, true, Some(20)), Part::Main).unwrap();

@@ -27,7 +27,10 @@ const MOST_STEPS: usize = 7;
 pub const ENTRANCE_S: f32 = RISE_S + MOST_STEPS as f32 * STEP_S;
 
 const PLATE: f32 = 58.0;
-const PLATE_ICON: f32 = 36.0;
+/// The same in the one row under Search.
+const SMALL_PLATE: f32 = 44.0;
+/// An icon takes this part of its plate.
+const PLATE_ICON: f32 = 0.62;
 /// How much of it a tile grows under the pointer.
 const GROWTH: f32 = 0.1;
 /// The letters beside "All apps", how far the pointer swells them, and how
@@ -154,6 +157,8 @@ struct Tile<'a> {
     name: &'a str,
     /// 0..=1 under the pointer, less than 0 pressed.
     grown: f32,
+    /// How large its plate is.
+    plate: f32,
 }
 
 impl Launcher {
@@ -251,7 +256,7 @@ impl Launcher {
     }
 
     fn draw_field(&mut self, p: &mut Painter, r: RectF) {
-        let size = if self.what == What::Search { 23.0 } else { 16.5 };
+        let size = if self.what == What::Search { 17.0 } else { 15.0 };
         let mut hits = Vec::new();
         self.search.draw_large_field(p, r, size, &mut hits);
         self.hits[Part::Field.index()].append(&mut hits);
@@ -351,18 +356,19 @@ impl Launcher {
         let theme = p.theme.clone();
         let up = t.grown.max(0.0);
         let k = 1.0 + GROWTH * t.grown;
-        let side = PLATE * k;
-        let (cx, cy) = (r.x + r.w / 2.0, r.y + 6.0 + PLATE / 2.0 - 2.0 * up);
+        let side = t.plate * k;
+        let (cx, cy) = (r.x + r.w / 2.0, r.y + 6.0 + t.plate / 2.0 - 2.0 * up);
         let own = t.of.and_then(|of| self.shades.get(of).copied());
-        self.draw_plate(p, RectF { x: cx - side / 2.0, y: cy - side / 2.0, w: side, h: side }, 18.0 * k, own, up);
-        let i = PLATE_ICON * (1.0 + (GROWTH + 0.05) * t.grown);
+        self.draw_plate(p, RectF { x: cx - side / 2.0, y: cy - side / 2.0, w: side, h: side }, 0.31 * side, own, up);
+        let i = t.plate * PLATE_ICON * (1.0 + (GROWTH + 0.05) * t.grown);
         let icon = RectF { x: cx - i / 2.0, y: cy - i / 2.0, w: i, h: i };
         match t.of.and_then(|of| self.search.picture(of)) {
             Some(b) => p.scaled_image(&b, icon),
-            None => p.icon(t.glyph, icon, 24.0 * k, theme.text),
+            None => p.icon(t.glyph, icon, 0.41 * side, theme.text),
         }
-        let st = TextStyle { size: 12.0, weight: if up > 0.5 { 600 } else { 400 }, color: theme.text, align: Align::Center, ..TextStyle::default() };
-        p.text(t.name, RectF { x: r.x + 4.0, y: r.y + PLATE + 12.0, w: r.w - 8.0, h: 18.0 }, &st);
+        let small = t.plate < PLATE;
+        let st = TextStyle { size: if small { 11.0 } else { 12.0 }, weight: if up > 0.5 { 600 } else { 400 }, color: theme.text, align: Align::Center, ..TextStyle::default() };
+        p.text(t.name, RectF { x: r.x + 3.0, y: r.y + t.plate + if small { 9.0 } else { 12.0 }, w: r.w - 6.0, h: 18.0 }, &st);
     }
 
     fn draw_plate(&self, p: &mut Painter, r: RectF, radius: f32, own: Option<Rgba>, up: f32) {
@@ -439,31 +445,32 @@ impl Launcher {
 
     /// Under Search with nothing typed: what was opened before, in one row.
     fn draw_strip(&mut self, p: &mut Painter, r: RectF) {
-        let row = RectF { x: r.x + 12.0, y: r.y + 14.0, w: r.w - 24.0, h: TILE_H };
+        let row = RectF { x: r.x + 10.0, y: r.y + 8.0, w: r.w - 20.0, h: TILE_H };
         let recent: Vec<Found> = self.search.recent().iter().take(layout::STRIP_COLS).cloned().collect();
         if recent.is_empty() {
             let pins: Vec<String> = self.dock.iter().take(layout::STRIP_COLS).cloned().collect();
             for (i, entry) in pins.into_iter().enumerate() {
-                self.part(p, i, |s, p| s.draw_pin(p, layout::tile(row, i, layout::STRIP_COLS), &entry, Part::Main));
+                let cell = RectF { h: r.h - 14.0, ..layout::tile(row, i, layout::STRIP_COLS) };
+                self.part(p, i, |s, p| s.draw_pin(p, cell, &entry, Part::Main, SMALL_PLATE));
             }
             return;
         }
         for (i, f) in recent.into_iter().enumerate() {
-            let cell = layout::tile(row, i, layout::STRIP_COLS);
+            let cell = RectF { h: r.h - 14.0, ..layout::tile(row, i, layout::STRIP_COLS) };
             let a = Action::Search(SearchAction::Open(i));
             self.part(p, i, |s, p| {
                 let of = source_of(&f);
                 let grown = s.growth(Part::Main, &a);
-                s.draw_tile(p, cell, &Tile { of: of.as_deref(), glyph: glyph_for(&f.target), name: f.shown_name(), grown });
+                s.draw_tile(p, cell, &Tile { of: of.as_deref(), glyph: glyph_for(&f.target), name: f.shown_name(), grown, plate: SMALL_PLATE });
                 s.hits[Part::Main.index()].push(HitRegion { rect: cell, action: a, drag: false });
             });
         }
     }
 
-    fn draw_pin(&mut self, p: &mut Painter, r: RectF, entry: &str, part: Part) {
+    fn draw_pin(&mut self, p: &mut Painter, r: RectF, entry: &str, part: Part, plate: f32) {
         let a = StartAction::Pin(entry.to_string());
         let (name, grown) = (self.name_of(entry), self.growth(part, &Action::Start(a.clone())));
-        self.draw_tile(p, r, &Tile { of: Some(entry), glyph: GLYPH_APP, name: &name, grown });
+        self.draw_tile(p, r, &Tile { of: Some(entry), glyph: GLYPH_APP, name: &name, grown, plate });
         self.hit(part, r, a);
     }
 
@@ -524,7 +531,7 @@ impl Launcher {
             let r = RectF { x: d.at.0 - w / 2.0, y: d.at.1 - TILE_H / 2.0, w, h: TILE_H };
             self.spots.insert(entry.clone(), (r.x, r.y + self.scroll));
             let name = self.name_of(&entry);
-            self.draw_tile(p, r, &Tile { of: Some(&entry), glyph: GLYPH_APP, name: &name, grown: 1.6 });
+            self.draw_tile(p, r, &Tile { of: Some(&entry), glyph: GLYPH_APP, name: &name, grown: 1.6, plate: PLATE });
         }
     }
 
@@ -539,7 +546,7 @@ impl Launcher {
         let a = StartAction::Pin(entry.to_string());
         if held != Some(entry) {
             let (name, grown) = (self.name_of(entry), self.growth(Part::Main, &Action::Start(a.clone())));
-            self.draw_tile(p, drawn, &Tile { of: Some(entry), glyph: GLYPH_APP, name: &name, grown });
+            self.draw_tile(p, drawn, &Tile { of: Some(entry), glyph: GLYPH_APP, name: &name, grown, plate: PLATE });
         }
         let y = place.y - self.scroll;
         let (top, bottom) = (y.max(grid.y), (y + place.h).min(grid.y + grid.h));

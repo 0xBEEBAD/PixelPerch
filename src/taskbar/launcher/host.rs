@@ -58,7 +58,7 @@ fn way_in(what: What, part: Part, r: RectF, from: Option<(f32, f32)>) -> ((f32, 
             Part::Main => ((0.0, -34.0), if from.is_some() { 90.0 } else { 0.0 }),
             Part::Apps | Part::Files | Part::Pages => {
                 let nth = (part.index() - Part::Apps.index()) as f32;
-                ((-(nth + 1.0) * 46.0, 0.0), 50.0 + nth * 45.0)
+                ((-(nth + 1.0) * 36.0, 0.0), 50.0 + nth * 45.0)
             }
             _ => ((0.0, 0.0), 0.0),
         };

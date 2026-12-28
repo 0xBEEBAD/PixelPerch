@@ -42,10 +42,10 @@ const ICON: f32 = 18.0;
 const ICON_PX: i32 = 32;
 const DOCK_ICON_PX: i32 = 64;
 /// What the dock's Search finds stands in larger rows.
-pub const DOCK_ROW_H: f32 = 46.0;
-const DOCK_ROW_ICON: f32 = 28.0;
+pub const DOCK_ROW_H: f32 = 38.0;
+const DOCK_ROW_ICON: f32 = 22.0;
 /// A sum's answer is what was looked for: it is written large.
-const ANSWER_TEXT: f32 = 22.0;
+const ANSWER_TEXT: f32 = 18.0;
 const MOST_ICONS: usize = 300;
 const DETAIL_W: f32 = 190.0;
 const SHOW_W: f32 = 26.0;
@@ -492,14 +492,14 @@ impl SearchPanel {
         let r = RectF { y: r.y + 1.0, h: r.h - 2.0, ..r };
         let (ink, soft) = if here { (ink_on(theme.accent), faint(ink_on(theme.accent), 0xB0)) } else { (theme.text, theme.subtext) };
         if here {
-            p.round_rect(r, 13.0, theme.accent);
+            p.round_rect(r, 11.0, theme.accent);
         }
         hits.push(HitRegion { rect: r, action: Action::Search(SearchAction::Open(i)), drag: false });
         let inner = if matches!(f.target, Target::Window(_)) { RectF { x: r.x + WINDOW_IN, w: r.w - WINDOW_IN, ..r } } else { r };
         let icon = RectF { x: inner.x + 11.0, y: r.y + (r.h - DOCK_ROW_ICON) / 2.0, w: DOCK_ROW_ICON, h: DOCK_ROW_ICON };
         match icon_of(&f.target).and_then(|of| self.icons.get(&of)) {
             Some(bmp) => p.scaled_image(bmp, icon),
-            None => p.icon(glyph_of(&f.target), icon, 18.0, ink),
+            None => p.icon(glyph_of(&f.target), icon, 15.0, ink),
         }
         let x = icon.x + icon.w + 13.0;
         let mut right = r.x + r.w - 14.0;
@@ -508,16 +508,16 @@ impl SearchPanel {
             _ => self.is_running(&f.target).then_some(GLYPH_NEW),
         };
         if let Some(glyph) = button {
-            let b = RectF { x: right - 28.0, y: r.y + (r.h - 28.0) / 2.0, w: 28.0, h: 28.0 };
-            p.round_rect(b, 14.0, faint(ink, 0x20));
-            p.icon(glyph, b, 12.0, ink);
+            let b = RectF { x: right - 24.0, y: r.y + (r.h - 24.0) / 2.0, w: 24.0, h: 24.0 };
+            p.round_rect(b, 12.0, faint(ink, 0x20));
+            p.icon(glyph, b, 11.0, ink);
             hits.push(HitRegion { rect: b, action: Action::Search(SearchAction::Show(i)), drag: false });
             right = b.x - 10.0;
         }
         let answer = matches!(f.target, Target::Answer(_));
-        let st = TextStyle { size: if answer { ANSWER_TEXT } else { 14.5 }, weight: if here { 600 } else { 400 }, color: ink, ..TextStyle::default() };
+        let st = TextStyle { size: if answer { ANSWER_TEXT } else { 13.5 }, weight: if here { 600 } else { 400 }, color: ink, ..TextStyle::default() };
         let detail = if here && self.failed { tr("Couldn't be opened") } else { f.shown_detail() };
-        let dst = TextStyle { size: 12.0, color: soft, align: Align::Right, ..TextStyle::default() };
+        let dst = TextStyle { size: 11.5, color: soft, align: Align::Right, ..TextStyle::default() };
         let detail_w = (p.text_width(detail, &dst).ceil() + 4.0).min((right - x) * 0.45);
         p.text(f.shown_name(), RectF { x, w: right - x - detail_w - 12.0, ..r }, &st);
         p.text(detail, RectF { x: right - detail_w, w: detail_w, ..r }, &dst);
