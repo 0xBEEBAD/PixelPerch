@@ -571,6 +571,7 @@ Start settings
 Start with Windows
 Startup apps
 Startup, updates and where the island shows
+Stay visible on notifications
 Sticky keys
 Sticky keys aren't available
 Stopped; the rest wasn't converted
@@ -753,6 +754,7 @@ Windows' search isn't running, so files are left out
 Wired
 With Auto-hide off: maximised windows fill the screen
 With Auto-hide on
+With Auto-hide on: keep the dock out while an app has an unread notification or flashes
 With more than one screen
 Without it, right-click the island for Settings and Quit
 Without it, the strip lights up only under the pointer

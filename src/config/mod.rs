@@ -679,6 +679,9 @@ pub struct TaskbarCfg {
     pub under: bool,
     /// When it hides, with `autohide` on.
     pub hide: BarHide,
+    /// With `autohide` on: keep the dock out while an app on it has an
+    /// unread notification or flashes for attention.
+    pub show_on_notification: bool,
     pub apps: BarApps,
     /// Which screens show the tray icons and "^" button (#112).
     pub tray: BarMonitors,
@@ -766,6 +769,7 @@ impl Default for TaskbarCfg {
             autohide: true,
             under: false,
             hide: BarHide::Maximized,
+            show_on_notification: false,
             apps: BarApps::All,
             tray: BarMonitors::Primary,
             compact_status_icons: false,
@@ -1502,5 +1506,11 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
     fn closed_lyrics_defaults_off_and_parses() {
         assert!(!parse("").unwrap().music.closed_lyrics);
         assert!(parse("[music]\nclosed_lyrics = true\n").unwrap().music.closed_lyrics);
+    }
+
+    #[test]
+    fn show_on_notification_defaults_off_and_parses() {
+        assert!(!parse("").unwrap().taskbar.show_on_notification);
+        assert!(parse("[taskbar]\nshow_on_notification = true\n").unwrap().taskbar.show_on_notification);
     }
 }

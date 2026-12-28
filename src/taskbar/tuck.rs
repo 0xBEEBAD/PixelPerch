@@ -157,7 +157,12 @@ impl Host {
             let here: Vec<Seen> = windows.iter().filter(|(id, s)| *id == screen.id || monitors::is_desktop(&s.class)).map(|(_, s)| s.clone()).collect();
             let cover = cover_of(&here, screen.rect, dock, self.cfg.hiding(), game);
             let busy = self.in_use(i);
-            let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(panel_here(&screen.id), busy);
+            let alert = self.bar_has_alert(i);
+            let next = self.bars[i]
+                .hiding
+                .set_cover(cover, busy)
+                .set_panel(panel_here(&screen.id), busy)
+                .set_alert(alert, busy);
             self.apply_hiding(i, next);
             let full = wants_full(self.cfg.width, here.iter().any(|s| s.maximised));
             if self.bars[i].full != full {
@@ -264,10 +269,36 @@ impl Host {
         self.apply_hiding(i, next);
     }
 
+    /// Whether an app on dock `i` has an unread notification or is flashing
+    /// while `show_on_notification` is enabled.
+    pub(super) fn bar_has_alert(&self, i: usize) -> bool {
+        if !self.cfg.show_on_notification {
+            return false;
+        }
+        self.bar_groups(i)
+            .iter()
+            .any(|g| g.flashing || self.badges.count(&self.app_ids(g)) > 0)
+    }
+
+    /// Updates each dock's notification hold without re-enumerating windows.
+    pub(super) fn sync_alerts(&mut self) {
+        for i in 0..self.bars.len() {
+            let alert = self.bar_has_alert(i);
+            let busy = self.in_use(i);
+            let next = self.bars[i].hiding.set_alert(alert, busy);
+            self.apply_hiding(i, next);
+        }
+    }
+
     /// Window `w` began to flash: the tucked docks with its button come out
-    /// for a moment. The one in front needs no showing.
+    /// for a moment (or stay out while `show_on_notification` is on). The one
+    /// in front needs no showing.
     pub(super) fn show_flash(&mut self, w: isize) {
         if self.tasks.active() == Some(w) {
+            return;
+        }
+        if self.cfg.show_on_notification {
+            self.sync_alerts();
             return;
         }
         for i in 0..self.bars.len() {
